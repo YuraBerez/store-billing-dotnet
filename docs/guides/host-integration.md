@@ -86,8 +86,15 @@ public async Task ProcessAsync(InboxRow row, CancellationToken ct)
         return; // for example a summary: nothing to refresh
     }
 
+    // ProductId and TransactionId are nullable in the signed data. Without them there is nothing
+    // to look up, so send the row to the dead-letter queue instead of guessing.
+    if (transaction.ProductId is not { } productId || transaction.TransactionId is not { } transactionId)
+    {
+        throw new InvalidOperationException("The notification has no product ID or transaction ID.");
+    }
+
     // Fresh state from the store, never the state inside the notification.
-    var proof = new PurchaseProof(Store.AppStore, transaction.ProductId, transaction.TransactionId);
+    var proof = new PurchaseProof(Store.AppStore, productId, transactionId);
     SubscriptionSnapshot snapshot = await verifier.VerifySubscriptionAsync(proof, ct);
     await access.ApplyAsync(snapshot, ct);
 }
@@ -136,8 +143,11 @@ app.MapPost("/purchases/app-store", async (ISubscriptionVerifier verifier, Purch
 When your endpoint was down, find what you missed.
 
 - **App Store.** Read the notification history. Use `AppStoreNotificationHistory`: it pages through
-  the history and verifies each notification like a pushed one. Put every result in the inbox. The
-  unique key on `NotificationId` removes the ones you already have. See "Recovering missed
+  the history and verifies each notification like a pushed one. For every result with an `Item`,
+  put `item.SignedPayload` (the raw payload) in the inbox, the same row as a pushed notification.
+  The unique key on `NotificationId` (from `item.Notification.NotificationId`) removes the ones you
+  already have. A result with a `Failure` does not stop the recovery: write its reason, page number,
+  index and send attempts to the log or the dead-letter queue. The failure has no payload. See "Recovering missed
   notifications" in the README. Apple keeps the history for 180 days in Production and 30 days in
   Sandbox, so recover before that time ends.
 - **Google Play.** Voided purchases (refunds and chargebacks) can be listed from the Play
@@ -156,8 +166,11 @@ Decide access only from a fresh snapshot.
 - `Pending`, `OnHold` and `Paused` give no access. `Unknown` also gives none: handle it as an alert,
   not as a grant. Always keep a `default` branch when you switch on `SubscriptionStatus`, because
   new states can come in minor versions.
-- Bind the purchase to one account. Compare `snapshot.AccountToken` with the user who sent the
-  proof. If they differ, do not grant. A store receipt can be sent by another user.
+- Bind the purchase to one account. If `snapshot.AccountToken` is missing, do not grant: a null
+  token would match every user who has none. Otherwise compare it with the account token of the
+  user who sent the proof, as UUIDs and not as strings: Apple returns the UUID in lower case, and
+  your value can have another case. If they differ, do not grant. A store receipt can be sent by
+  another user.
 - Grant from `snapshot.ProductIds`, not from the product ID in the request.
 - On Google Play, acknowledge a purchase only after you granted access. An unacknowledged purchase
   is refunded by Google after about three days. `ISubscriptionVerifier.AcknowledgeAsync` does
@@ -165,7 +178,11 @@ Decide access only from a fresh snapshot.
 
 ```csharp
 var snapshot = await verifier.VerifySubscriptionAsync(proof, ct);
-if (snapshot.AccountToken != currentUser.AccountToken)
+// A missing token binds to nobody: do not grant, or verify the user in another way.
+// Parse both values as UUIDs, so a different letter case does not matter.
+if (!Guid.TryParse(snapshot.AccountToken, out var purchaseToken)
+    || !Guid.TryParse(currentUser.AccountToken, out var userToken)
+    || purchaseToken != userToken)
 {
     return Results.Forbid();
 }
