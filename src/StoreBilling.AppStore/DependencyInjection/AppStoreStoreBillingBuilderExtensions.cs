@@ -23,7 +23,8 @@ public static class AppStoreStoreBillingBuilderExtensions
     /// <param name="configure">Sets the options.</param>
     /// <param name="configureHttpClient">
     /// Changes the HTTP client of the API client, for example to add a resilience handler. The
-    /// default timeout is 30 seconds. The library does not retry.
+    /// default timeout is 30 seconds. The library does not retry. The HTTP client logs no header
+    /// value, so the <c>Authorization</c> token never reaches the logs.
     /// </param>
     /// <returns>The same builder, so you can add another store.</returns>
     public static StoreBillingBuilder AddAppStore(
@@ -49,7 +50,8 @@ public static class AppStoreStoreBillingBuilderExtensions
                 provider.GetRequiredService<IOptions<AppStoreOptions>>(),
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ILogger<AppStoreServerApiClient>>()))
-            .ConfigureHttpClient(httpClient => httpClient.Timeout = DefaultTimeout);
+            .ConfigureHttpClient(httpClient => httpClient.Timeout = DefaultTimeout)
+            .RedactLoggedHeaders(_ => true);
         configureHttpClient?.Invoke(httpClientBuilder);
 
         services.TryAddTransient<AppStoreVerifier>();

@@ -49,11 +49,13 @@ internal sealed class AppStoreOptionsValidator : IValidateOptions<AppStoreOption
             failures.Add("AppStoreOptions.OnlineCheckTimeout must be greater than zero.");
         }
 
-        if (options.ProductionBaseUrl is not { IsAbsoluteUri: true } || options.SandboxBaseUrl is not { IsAbsoluteUri: true })
+        if (!IsHttps(options.ProductionBaseUrl) || !IsHttps(options.SandboxBaseUrl))
         {
-            failures.Add("AppStoreOptions.ProductionBaseUrl and SandboxBaseUrl must be absolute URLs.");
+            failures.Add("AppStoreOptions.ProductionBaseUrl and SandboxBaseUrl must be absolute https URLs.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
+
+    private static bool IsHttps(Uri? url) => url is { IsAbsoluteUri: true } && url.Scheme == Uri.UriSchemeHttps;
 }

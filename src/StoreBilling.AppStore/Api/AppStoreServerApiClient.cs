@@ -26,7 +26,7 @@ namespace StoreBilling.AppStore;
 /// <see cref="SignedDataVerifier"/> before you use them.
 /// </para>
 /// </remarks>
-public sealed class AppStoreServerApiClient
+public sealed class AppStoreServerApiClient : IDisposable
 {
     private const string NotFoundRetryableAccount = "4040002";
     private const string NotFoundRetryableApp = "4040004";
@@ -35,11 +35,13 @@ public sealed class AppStoreServerApiClient
     private readonly AppStoreOptions options;
     private readonly TimeProvider timeProvider;
     private readonly ILogger logger;
+    private readonly bool ownsTokenGenerator;
 
     /// <summary>
-    /// Creates the client. The client imports the private key from the options. When you use
-    /// dependency injection, call <c>AddAppStore</c> instead: it shares one imported key between
-    /// all clients.
+    /// Creates the client. The client imports the private key from the options and owns it:
+    /// call <see cref="Dispose"/> when you stop to use the client. When you use dependency
+    /// injection, call <c>AddAppStore</c> instead: it shares one imported key between all clients
+    /// and the container owns that key.
     /// </summary>
     /// <param name="httpClient">The HTTP client. The client does not dispose it.</param>
     /// <param name="options">The App Store options. The API credentials are required for a call.</param>
@@ -51,8 +53,9 @@ public sealed class AppStoreServerApiClient
         IOptions<AppStoreOptions> options,
         TimeProvider timeProvider,
         ILogger<AppStoreServerApiClient> logger)
-        : this(httpClient, new AppStoreTokenGenerator(options, timeProvider), options, timeProvider, logger)
+        : this(httpClient, CreateGenerator(options, timeProvider), options, timeProvider, logger)
     {
+        ownsTokenGenerator = true;
     }
 
     internal AppStoreServerApiClient(
@@ -77,6 +80,18 @@ public sealed class AppStoreServerApiClient
 
     internal AppStoreTokenGenerator TokenGenerator { get; }
 
+    /// <summary>
+    /// Releases the private key when this client created it (the public constructor). A client
+    /// that dependency injection created does not own the key, so this call does nothing.
+    /// </summary>
+    public void Dispose()
+    {
+        if (ownsTokenGenerator)
+        {
+            TokenGenerator.Dispose();
+        }
+    }
+
     /// <summary>Gets one transaction (<c>GET /inApps/v1/transactions/{transactionId}</c>).</summary>
     /// <param name="environment">The environment to call.</param>
     /// <param name="transactionId">Any transaction ID.</param>
@@ -96,6 +111,7 @@ public sealed class AppStoreServerApiClient
             HttpMethod.Get,
             "inApps/v1/transactions/" + Uri.EscapeDataString(transactionId),
             AppStoreJsonContext.Default.TransactionInfoResponse,
+            r => !string.IsNullOrEmpty(r.SignedTransactionInfo),
             cancellationToken);
     }
 
@@ -120,6 +136,7 @@ public sealed class AppStoreServerApiClient
             HttpMethod.Get,
             "inApps/v2/history/" + Uri.EscapeDataString(transactionId) + HistoryQuery(request),
             AppStoreJsonContext.Default.HistoryResponse,
+            r => r.SignedTransactions is not null && r.SignedTransactions.All(t => !string.IsNullOrEmpty(t)),
             cancellationToken);
     }
 
@@ -142,6 +159,7 @@ public sealed class AppStoreServerApiClient
             HttpMethod.Get,
             "inApps/v1/subscriptions/" + Uri.EscapeDataString(transactionId),
             AppStoreJsonContext.Default.StatusResponse,
+            r => r.Data is not null && r.Data.All(g => g?.LastTransactions is not null && g.LastTransactions.All(t => t is not null)),
             cancellationToken);
     }
 
@@ -160,7 +178,11 @@ public sealed class AppStoreServerApiClient
             HttpMethod.Post,
             "inApps/v1/notifications/test",
             AppStoreJsonContext.Default.SendTestNotificationResponse,
+            r => !string.IsNullOrEmpty(r.TestNotificationToken),
             cancellationToken);
+
+    private static AppStoreTokenGenerator CreateGenerator(IOptions<AppStoreOptions> options, TimeProvider timeProvider) =>
+        new(options, timeProvider);
 
     private static string HistoryQuery(TransactionHistoryRequest? request)
     {
@@ -220,6 +242,7 @@ public sealed class AppStoreServerApiClient
         HttpMethod method,
         string path,
         JsonTypeInfo<T> typeInfo,
+        Func<T, bool> isWellFormed,
         CancellationToken cancellationToken)
     {
         var uri = BuildUri(environment, path);
@@ -240,7 +263,7 @@ public sealed class AppStoreServerApiClient
                 throw Failure(endpoint, response, status, body);
             }
 
-            return Deserialize(endpoint, body, typeInfo);
+            return Deserialize(endpoint, body, typeInfo, isWellFormed);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -260,12 +283,15 @@ public sealed class AppStoreServerApiClient
         }
     }
 
-    private static T Deserialize<T>(string endpoint, byte[] body, JsonTypeInfo<T> typeInfo)
+    private static T Deserialize<T>(string endpoint, byte[] body, JsonTypeInfo<T> typeInfo, Func<T, bool> isWellFormed)
     {
         try
         {
-            return JsonSerializer.Deserialize(body, typeInfo)
+            var value = JsonSerializer.Deserialize(body, typeInfo)
                 ?? throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} returned an empty body.", isTransient: false);
+            return isWellFormed(value)
+                ? value
+                : throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} returned a body that is not valid.", isTransient: false);
         }
         catch (JsonException e)
         {

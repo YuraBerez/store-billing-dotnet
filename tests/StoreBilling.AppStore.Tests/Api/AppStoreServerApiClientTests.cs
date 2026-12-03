@@ -321,6 +321,59 @@ public sealed class AppStoreServerApiClientTests : IDisposable
         Assert.Equal(Store.AppStore, e.Store);
     }
 
+    [Theory]
+    [InlineData("""{"signedTransactionInfo":null}""")]
+    [InlineData("""{"signedTransactionInfo":""}""")]
+    public async Task Null_signed_transaction_is_a_malformed_response(string body)
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(HttpStatusCode.OK, body), ApiHarness.Options(key));
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(() => client.GetTransactionInfoAsync(StoreEnvironment.Production, "1"));
+
+        Assert.False(e.IsTransient);
+    }
+
+    [Theory]
+    [InlineData("""{"signedTransactions":null}""")]
+    [InlineData("""{"signedTransactions":["a.b.c",null]}""")]
+    public async Task Null_history_data_is_a_malformed_response(string body)
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(HttpStatusCode.OK, body), ApiHarness.Options(key));
+
+        await Assert.ThrowsAsync<StoreApiException>(() => client.GetTransactionHistoryAsync(StoreEnvironment.Production, "1"));
+    }
+
+    [Theory]
+    [InlineData("""{"data":null}""")]
+    [InlineData("""{"data":[null]}""")]
+    [InlineData("""{"data":[{"lastTransactions":null}]}""")]
+    [InlineData("""{"data":[{"lastTransactions":[null]}]}""")]
+    public async Task Null_status_data_is_a_malformed_response(string body)
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(HttpStatusCode.OK, body), ApiHarness.Options(key));
+
+        await Assert.ThrowsAsync<StoreApiException>(() => client.GetAllSubscriptionStatusesAsync(StoreEnvironment.Production, "1"));
+    }
+
+    [Fact]
+    public async Task Null_test_notification_token_is_a_malformed_response()
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(HttpStatusCode.OK, """{"testNotificationToken":null}"""), ApiHarness.Options(key));
+
+        await Assert.ThrowsAsync<StoreApiException>(() => client.RequestTestNotificationAsync(StoreEnvironment.Production));
+    }
+
+    [Fact]
+    public void Public_constructor_owns_the_key_and_dispose_is_safe_to_repeat()
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(HttpStatusCode.OK, TransactionInfo), ApiHarness.Options(key));
+
+        client.Dispose();
+        client.Dispose();
+
+        Assert.ThrowsAny<ObjectDisposedException>(() => client.TokenGenerator.CreateToken());
+    }
+
     [Fact]
     public async Task Arguments_are_checked()
     {

@@ -21,7 +21,7 @@ public sealed class AppStoreNotificationParserTests : IDisposable
         Assert.Equal(NotificationKind.SubscriptionRecovered, notification.Kind);
         Assert.Equal("DID_RENEW", notification.RawType);
         Assert.Equal("BILLING_RECOVERY", notification.RawSubtype);
-        Assert.Equal("002e14d5-51f5-4503-b5a8-c3a1af68eb20", notification.NotificationId);
+        Assert.Equal(TestPayloads.NotificationUuid, notification.NotificationId);
         Assert.Equal(TestPayloads.SignedDate, notification.SentAt);
         Assert.Equal(StoreEnvironment.Sandbox, notification.Environment);
         Assert.NotNull(notification.Transaction);

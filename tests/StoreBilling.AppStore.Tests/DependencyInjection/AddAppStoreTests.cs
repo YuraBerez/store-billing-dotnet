@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StoreBilling.AppStore.Api;
+using StoreBilling.AppStore.Tests.Fakes;
 using StoreBilling.AppStore.Tests.TestPki;
 
 namespace StoreBilling.AppStore.Tests.DependencyInjection;
@@ -91,6 +93,8 @@ public sealed class AddAppStoreTests : IDisposable
         { "AcceptedEnvironments", o => o.AcceptedEnvironments = StoreEnvironments.None },
         { "OnlineCheckTimeout", o => o.OnlineCheckTimeout = TimeSpan.Zero },
         { "BaseUrl", o => o.SandboxBaseUrl = new Uri("relative", UriKind.Relative) },
+        { "https", o => o.ProductionBaseUrl = new Uri("http://api.storekit.apple.com") },
+        { "https", o => o.SandboxBaseUrl = new Uri("ftp://example.com") },
     };
 
     [Theory]
@@ -107,6 +111,30 @@ public sealed class AddAppStoreTests : IDisposable
 
         Assert.Contains(expected, e.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("BEGIN", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Http_logging_at_trace_never_writes_the_token()
+    {
+        var logs = new CapturingLoggerProvider();
+        var handler = FakeHttpMessageHandler.Json(System.Net.HttpStatusCode.OK, """{"testNotificationToken":"test-token-1"}""");
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
+        services.AddStoreBilling().AddAppStore(
+            o =>
+            {
+                o.AcceptedEnvironments = StoreEnvironments.Sandbox;
+                Valid(o);
+            },
+            http => http.ConfigurePrimaryHttpMessageHandler(() => handler));
+        using var provider = services.BuildServiceProvider();
+
+        await provider.GetRequiredService<AppStoreServerApiClient>().RequestTestNotificationAsync(StoreEnvironment.Sandbox);
+
+        var token = Assert.Single(handler.Requests).Authorization?["Bearer ".Length..];
+        Assert.False(string.IsNullOrEmpty(token));
+        Assert.Contains(logs.Messages, m => m.Contains("Authorization", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Messages, m => m.Contains(token, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -164,5 +192,29 @@ public sealed class AddAppStoreTests : IDisposable
             },
             http);
         return services.BuildServiceProvider();
+    }
+}
+
+internal sealed class CapturingLoggerProvider : ILoggerProvider
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> messages = new();
+
+    public IReadOnlyCollection<string> Messages => messages;
+
+    public ILogger CreateLogger(string categoryName) => new Capture(messages);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Capture(System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            sink.Enqueue(formatter(state, exception));
     }
 }

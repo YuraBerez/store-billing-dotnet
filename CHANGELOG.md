@@ -36,7 +36,9 @@ All notable changes are listed here. The format follows
   Statuses and Request a Test Notification. A new ES256 token for each request; Production and
   Sandbox base URLs from the options; Apple errors map to `StoreApiException` (429, 5xx, network
   errors, timeouts and the retryable 404 codes `4040002` and `4040004` are transient). No retries
-  in the library. Response models: `TransactionInfoResponse`, `HistoryResponse`, `StatusResponse`,
+  in the library. The client logs no header value, base URLs must use https, a response with a
+  null signed field is a `StoreApiException`, and a client you create yourself is `IDisposable`
+  (it owns its key). Response models: `TransactionInfoResponse`, `HistoryResponse`, `StatusResponse`,
   `SubscriptionGroupIdentifierItem`, `LastTransactionsItem`, `SendTestNotificationResponse`,
   `TransactionHistoryRequest`.
 - `AppStoreMapper`: maps verified transactions and renewal info to `SubscriptionSnapshot` and
