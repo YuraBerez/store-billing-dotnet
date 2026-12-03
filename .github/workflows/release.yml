@@ -8,7 +8,26 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.framework }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        framework: [net8.0, net10.0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - name: Test
+        shell: bash
+        run: dotnet test StoreBilling.slnx -c Release -f ${{ matrix.framework }}
+
   publish:
+    needs: test
     runs-on: ubuntu-latest
     environment: nuget
     steps:

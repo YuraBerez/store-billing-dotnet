@@ -47,4 +47,4 @@ scripts/check-content.sh      forbidden-content check used by CI
 
 `.github/workflows/ci.yml` runs on GitHub-hosted runners: `lint` (build with warnings as
 errors + `dotnet format`), `test` (xUnit + coverage) and `content-check`. All three are required
-on `main`. A `v*` tag runs `release.yml`, which publishes to NuGet; only a maintainer tags.
+on `main`. CI tests on Linux only; `cross-platform.yml` runs the tests on Linux, Windows and macOS (by hand, or on a PR that changes chain or certificate code), and `release.yml` needs them on all three before it publishes. A `v*` tag runs `release.yml`, which publishes to NuGet; only a maintainer tags.
