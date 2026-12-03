@@ -1,1 +1,225 @@
 #nullable enable
+StoreBilling.AppStore.AppStoreOptions
+StoreBilling.AppStore.AppStoreOptions.AcceptedEnvironments.get -> StoreBilling.StoreEnvironments
+StoreBilling.AppStore.AppStoreOptions.AcceptedEnvironments.set -> void
+StoreBilling.AppStore.AppStoreOptions.AppAppleId.get -> long?
+StoreBilling.AppStore.AppStoreOptions.AppAppleId.set -> void
+StoreBilling.AppStore.AppStoreOptions.AppStoreOptions() -> void
+StoreBilling.AppStore.AppStoreOptions.BundleId.get -> string!
+StoreBilling.AppStore.AppStoreOptions.BundleId.set -> void
+StoreBilling.AppStore.AppStoreOptions.EnableOnlineChecks.get -> bool
+StoreBilling.AppStore.AppStoreOptions.EnableOnlineChecks.set -> void
+StoreBilling.AppStore.AppStoreOptions.IssuerId.get -> string!
+StoreBilling.AppStore.AppStoreOptions.IssuerId.set -> void
+StoreBilling.AppStore.AppStoreOptions.KeyId.get -> string!
+StoreBilling.AppStore.AppStoreOptions.KeyId.set -> void
+StoreBilling.AppStore.AppStoreOptions.OnlineCheckTimeout.get -> System.TimeSpan
+StoreBilling.AppStore.AppStoreOptions.OnlineCheckTimeout.set -> void
+StoreBilling.AppStore.AppStoreOptions.PrivateKeyPem.get -> string!
+StoreBilling.AppStore.AppStoreOptions.PrivateKeyPem.set -> void
+StoreBilling.AppStore.AppStoreOptions.ProductionBaseUrl.get -> System.Uri!
+StoreBilling.AppStore.AppStoreOptions.ProductionBaseUrl.set -> void
+StoreBilling.AppStore.AppStoreOptions.RootCertificates.get -> System.Collections.Generic.IList<byte[]!>!
+StoreBilling.AppStore.AppStoreOptions.SandboxBaseUrl.get -> System.Uri!
+StoreBilling.AppStore.AppStoreOptions.SandboxBaseUrl.set -> void
+StoreBilling.AppStore.JwsRenewalInfo
+StoreBilling.AppStore.JwsRenewalInfo.<Clone>$() -> StoreBilling.AppStore.JwsRenewalInfo!
+StoreBilling.AppStore.JwsRenewalInfo.AdvancedCommerceInfo.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.JwsRenewalInfo.AdvancedCommerceInfo.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.AppAccountToken.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.AppAccountToken.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.AppTransactionId.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.AppTransactionId.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.AutoRenewProductId.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.AutoRenewProductId.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.AutoRenewStatus.get -> int?
+StoreBilling.AppStore.JwsRenewalInfo.AutoRenewStatus.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.CommitmentInfo.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.JwsRenewalInfo.CommitmentInfo.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.Currency.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.Currency.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.EligibleWinBackOfferIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+StoreBilling.AppStore.JwsRenewalInfo.EligibleWinBackOfferIds.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.Environment.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.Environment.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.Equals(StoreBilling.AppStore.JwsRenewalInfo? other) -> bool
+StoreBilling.AppStore.JwsRenewalInfo.ExpirationIntent.get -> int?
+StoreBilling.AppStore.JwsRenewalInfo.ExpirationIntent.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.GracePeriodExpiresDate.get -> long?
+StoreBilling.AppStore.JwsRenewalInfo.GracePeriodExpiresDate.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.IsInBillingRetryPeriod.get -> bool?
+StoreBilling.AppStore.JwsRenewalInfo.IsInBillingRetryPeriod.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.JwsRenewalInfo() -> void
+StoreBilling.AppStore.JwsRenewalInfo.MultiSeatInfo.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.JwsRenewalInfo.MultiSeatInfo.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.OfferDiscountType.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.OfferDiscountType.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.OfferIdentifier.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.OfferIdentifier.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.OfferPeriod.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.OfferPeriod.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.OfferType.get -> int?
+StoreBilling.AppStore.JwsRenewalInfo.OfferType.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.OriginalTransactionId.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.OriginalTransactionId.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.PriceIncreaseStatus.get -> int?
+StoreBilling.AppStore.JwsRenewalInfo.PriceIncreaseStatus.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.ProductId.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.ProductId.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.RecentSubscriptionStartDate.get -> long?
+StoreBilling.AppStore.JwsRenewalInfo.RecentSubscriptionStartDate.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.RenewalBillingPlanType.get -> string?
+StoreBilling.AppStore.JwsRenewalInfo.RenewalBillingPlanType.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.RenewalDate.get -> long?
+StoreBilling.AppStore.JwsRenewalInfo.RenewalDate.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.RenewalPrice.get -> long?
+StoreBilling.AppStore.JwsRenewalInfo.RenewalPrice.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.RenewalQuantity.get -> int?
+StoreBilling.AppStore.JwsRenewalInfo.RenewalQuantity.init -> void
+StoreBilling.AppStore.JwsRenewalInfo.SignedDate.get -> long?
+StoreBilling.AppStore.JwsRenewalInfo.SignedDate.init -> void
+StoreBilling.AppStore.JwsTransaction
+StoreBilling.AppStore.JwsTransaction.<Clone>$() -> StoreBilling.AppStore.JwsTransaction!
+StoreBilling.AppStore.JwsTransaction.AdditionalTransactionReason.get -> string?
+StoreBilling.AppStore.JwsTransaction.AdditionalTransactionReason.init -> void
+StoreBilling.AppStore.JwsTransaction.AdvancedCommerceInfo.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.JwsTransaction.AdvancedCommerceInfo.init -> void
+StoreBilling.AppStore.JwsTransaction.AppAccountToken.get -> string?
+StoreBilling.AppStore.JwsTransaction.AppAccountToken.init -> void
+StoreBilling.AppStore.JwsTransaction.AppTransactionId.get -> string?
+StoreBilling.AppStore.JwsTransaction.AppTransactionId.init -> void
+StoreBilling.AppStore.JwsTransaction.BillingPlanType.get -> string?
+StoreBilling.AppStore.JwsTransaction.BillingPlanType.init -> void
+StoreBilling.AppStore.JwsTransaction.BundleId.get -> string?
+StoreBilling.AppStore.JwsTransaction.BundleId.init -> void
+StoreBilling.AppStore.JwsTransaction.CommitmentInfo.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.JwsTransaction.CommitmentInfo.init -> void
+StoreBilling.AppStore.JwsTransaction.Currency.get -> string?
+StoreBilling.AppStore.JwsTransaction.Currency.init -> void
+StoreBilling.AppStore.JwsTransaction.Environment.get -> string?
+StoreBilling.AppStore.JwsTransaction.Environment.init -> void
+StoreBilling.AppStore.JwsTransaction.Equals(StoreBilling.AppStore.JwsTransaction? other) -> bool
+StoreBilling.AppStore.JwsTransaction.ExpiresDate.get -> long?
+StoreBilling.AppStore.JwsTransaction.ExpiresDate.init -> void
+StoreBilling.AppStore.JwsTransaction.InAppOwnershipType.get -> string?
+StoreBilling.AppStore.JwsTransaction.InAppOwnershipType.init -> void
+StoreBilling.AppStore.JwsTransaction.IsUpgraded.get -> bool?
+StoreBilling.AppStore.JwsTransaction.IsUpgraded.init -> void
+StoreBilling.AppStore.JwsTransaction.JwsTransaction() -> void
+StoreBilling.AppStore.JwsTransaction.MultiSeatInfo.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.JwsTransaction.MultiSeatInfo.init -> void
+StoreBilling.AppStore.JwsTransaction.OfferDiscountType.get -> string?
+StoreBilling.AppStore.JwsTransaction.OfferDiscountType.init -> void
+StoreBilling.AppStore.JwsTransaction.OfferIdentifier.get -> string?
+StoreBilling.AppStore.JwsTransaction.OfferIdentifier.init -> void
+StoreBilling.AppStore.JwsTransaction.OfferPeriod.get -> string?
+StoreBilling.AppStore.JwsTransaction.OfferPeriod.init -> void
+StoreBilling.AppStore.JwsTransaction.OfferType.get -> int?
+StoreBilling.AppStore.JwsTransaction.OfferType.init -> void
+StoreBilling.AppStore.JwsTransaction.OriginalPurchaseDate.get -> long?
+StoreBilling.AppStore.JwsTransaction.OriginalPurchaseDate.init -> void
+StoreBilling.AppStore.JwsTransaction.OriginalTransactionId.get -> string?
+StoreBilling.AppStore.JwsTransaction.OriginalTransactionId.init -> void
+StoreBilling.AppStore.JwsTransaction.PreviousOriginalTransactionId.get -> string?
+StoreBilling.AppStore.JwsTransaction.PreviousOriginalTransactionId.init -> void
+StoreBilling.AppStore.JwsTransaction.Price.get -> long?
+StoreBilling.AppStore.JwsTransaction.Price.init -> void
+StoreBilling.AppStore.JwsTransaction.ProductId.get -> string?
+StoreBilling.AppStore.JwsTransaction.ProductId.init -> void
+StoreBilling.AppStore.JwsTransaction.PurchaseDate.get -> long?
+StoreBilling.AppStore.JwsTransaction.PurchaseDate.init -> void
+StoreBilling.AppStore.JwsTransaction.Quantity.get -> int?
+StoreBilling.AppStore.JwsTransaction.Quantity.init -> void
+StoreBilling.AppStore.JwsTransaction.RevocationDate.get -> long?
+StoreBilling.AppStore.JwsTransaction.RevocationDate.init -> void
+StoreBilling.AppStore.JwsTransaction.RevocationPercentage.get -> int?
+StoreBilling.AppStore.JwsTransaction.RevocationPercentage.init -> void
+StoreBilling.AppStore.JwsTransaction.RevocationReason.get -> int?
+StoreBilling.AppStore.JwsTransaction.RevocationReason.init -> void
+StoreBilling.AppStore.JwsTransaction.RevocationType.get -> string?
+StoreBilling.AppStore.JwsTransaction.RevocationType.init -> void
+StoreBilling.AppStore.JwsTransaction.SignedDate.get -> long?
+StoreBilling.AppStore.JwsTransaction.SignedDate.init -> void
+StoreBilling.AppStore.JwsTransaction.Storefront.get -> string?
+StoreBilling.AppStore.JwsTransaction.Storefront.init -> void
+StoreBilling.AppStore.JwsTransaction.StorefrontId.get -> string?
+StoreBilling.AppStore.JwsTransaction.StorefrontId.init -> void
+StoreBilling.AppStore.JwsTransaction.SubscriptionGroupIdentifier.get -> string?
+StoreBilling.AppStore.JwsTransaction.SubscriptionGroupIdentifier.init -> void
+StoreBilling.AppStore.JwsTransaction.TransactionId.get -> string?
+StoreBilling.AppStore.JwsTransaction.TransactionId.init -> void
+StoreBilling.AppStore.JwsTransaction.TransactionReason.get -> string?
+StoreBilling.AppStore.JwsTransaction.TransactionReason.init -> void
+StoreBilling.AppStore.JwsTransaction.Type.get -> string?
+StoreBilling.AppStore.JwsTransaction.Type.init -> void
+StoreBilling.AppStore.JwsTransaction.WebOrderLineItemId.get -> string?
+StoreBilling.AppStore.JwsTransaction.WebOrderLineItemId.init -> void
+StoreBilling.AppStore.NotificationData
+StoreBilling.AppStore.NotificationData.<Clone>$() -> StoreBilling.AppStore.NotificationData!
+StoreBilling.AppStore.NotificationData.AppAppleId.get -> long?
+StoreBilling.AppStore.NotificationData.AppAppleId.init -> void
+StoreBilling.AppStore.NotificationData.BundleId.get -> string?
+StoreBilling.AppStore.NotificationData.BundleId.init -> void
+StoreBilling.AppStore.NotificationData.BundleVersion.get -> string?
+StoreBilling.AppStore.NotificationData.BundleVersion.init -> void
+StoreBilling.AppStore.NotificationData.ConsumptionRequestReason.get -> string?
+StoreBilling.AppStore.NotificationData.ConsumptionRequestReason.init -> void
+StoreBilling.AppStore.NotificationData.Environment.get -> string?
+StoreBilling.AppStore.NotificationData.Environment.init -> void
+StoreBilling.AppStore.NotificationData.Equals(StoreBilling.AppStore.NotificationData? other) -> bool
+StoreBilling.AppStore.NotificationData.NotificationData() -> void
+StoreBilling.AppStore.NotificationData.SignedRenewalInfo.get -> string?
+StoreBilling.AppStore.NotificationData.SignedRenewalInfo.init -> void
+StoreBilling.AppStore.NotificationData.SignedTransactionInfo.get -> string?
+StoreBilling.AppStore.NotificationData.SignedTransactionInfo.init -> void
+StoreBilling.AppStore.NotificationData.Status.get -> int?
+StoreBilling.AppStore.NotificationData.Status.init -> void
+StoreBilling.AppStore.NotificationPayload
+StoreBilling.AppStore.NotificationPayload.<Clone>$() -> StoreBilling.AppStore.NotificationPayload!
+StoreBilling.AppStore.NotificationPayload.AppData.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.NotificationPayload.AppData.init -> void
+StoreBilling.AppStore.NotificationPayload.Data.get -> StoreBilling.AppStore.NotificationData?
+StoreBilling.AppStore.NotificationPayload.Data.init -> void
+StoreBilling.AppStore.NotificationPayload.Equals(StoreBilling.AppStore.NotificationPayload? other) -> bool
+StoreBilling.AppStore.NotificationPayload.ExternalPurchaseToken.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.NotificationPayload.ExternalPurchaseToken.init -> void
+StoreBilling.AppStore.NotificationPayload.NotificationPayload() -> void
+StoreBilling.AppStore.NotificationPayload.NotificationType.get -> string!
+StoreBilling.AppStore.NotificationPayload.NotificationType.init -> void
+StoreBilling.AppStore.NotificationPayload.NotificationUuid.get -> string!
+StoreBilling.AppStore.NotificationPayload.NotificationUuid.init -> void
+StoreBilling.AppStore.NotificationPayload.SignedDate.get -> long
+StoreBilling.AppStore.NotificationPayload.SignedDate.init -> void
+StoreBilling.AppStore.NotificationPayload.Subtype.get -> string?
+StoreBilling.AppStore.NotificationPayload.Subtype.init -> void
+StoreBilling.AppStore.NotificationPayload.Summary.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.NotificationPayload.Summary.init -> void
+StoreBilling.AppStore.NotificationPayload.UnclaimInfo.get -> System.Text.Json.JsonElement?
+StoreBilling.AppStore.NotificationPayload.UnclaimInfo.init -> void
+StoreBilling.AppStore.NotificationPayload.Version.get -> string?
+StoreBilling.AppStore.NotificationPayload.Version.init -> void
+StoreBilling.AppStore.SignedDataVerifier
+StoreBilling.AppStore.SignedDataVerifier.SignedDataVerifier(Microsoft.Extensions.Options.IOptions<StoreBilling.AppStore.AppStoreOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.AppStore.SignedDataVerifier!>! logger) -> void
+StoreBilling.AppStore.SignedDataVerifier.VerifyNotificationAsync(string! signedPayload, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.NotificationPayload!>!
+StoreBilling.AppStore.SignedDataVerifier.VerifyRenewalInfoAsync(string! signedRenewalInfo, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.JwsRenewalInfo!>!
+StoreBilling.AppStore.SignedDataVerifier.VerifyTransactionAsync(string! signedTransaction, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.JwsTransaction!>!
+override StoreBilling.AppStore.JwsRenewalInfo.Equals(object? obj) -> bool
+override StoreBilling.AppStore.JwsRenewalInfo.GetHashCode() -> int
+override StoreBilling.AppStore.JwsRenewalInfo.ToString() -> string!
+override StoreBilling.AppStore.JwsTransaction.Equals(object? obj) -> bool
+override StoreBilling.AppStore.JwsTransaction.GetHashCode() -> int
+override StoreBilling.AppStore.JwsTransaction.ToString() -> string!
+override StoreBilling.AppStore.NotificationData.Equals(object? obj) -> bool
+override StoreBilling.AppStore.NotificationData.GetHashCode() -> int
+override StoreBilling.AppStore.NotificationData.ToString() -> string!
+override StoreBilling.AppStore.NotificationPayload.Equals(object? obj) -> bool
+override StoreBilling.AppStore.NotificationPayload.GetHashCode() -> int
+override StoreBilling.AppStore.NotificationPayload.ToString() -> string!
+static StoreBilling.AppStore.JwsRenewalInfo.operator !=(StoreBilling.AppStore.JwsRenewalInfo? left, StoreBilling.AppStore.JwsRenewalInfo? right) -> bool
+static StoreBilling.AppStore.JwsRenewalInfo.operator ==(StoreBilling.AppStore.JwsRenewalInfo? left, StoreBilling.AppStore.JwsRenewalInfo? right) -> bool
+static StoreBilling.AppStore.JwsTransaction.operator !=(StoreBilling.AppStore.JwsTransaction? left, StoreBilling.AppStore.JwsTransaction? right) -> bool
+static StoreBilling.AppStore.JwsTransaction.operator ==(StoreBilling.AppStore.JwsTransaction? left, StoreBilling.AppStore.JwsTransaction? right) -> bool
+static StoreBilling.AppStore.NotificationData.operator !=(StoreBilling.AppStore.NotificationData? left, StoreBilling.AppStore.NotificationData? right) -> bool
+static StoreBilling.AppStore.NotificationData.operator ==(StoreBilling.AppStore.NotificationData? left, StoreBilling.AppStore.NotificationData? right) -> bool
+static StoreBilling.AppStore.NotificationPayload.operator !=(StoreBilling.AppStore.NotificationPayload? left, StoreBilling.AppStore.NotificationPayload? right) -> bool
+static StoreBilling.AppStore.NotificationPayload.operator ==(StoreBilling.AppStore.NotificationPayload? left, StoreBilling.AppStore.NotificationPayload? right) -> bool
