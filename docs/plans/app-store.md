@@ -36,7 +36,11 @@ before the PR that uses it.
 | JWT header | `alg=ES256`, `kid=<key ID>`, `typ=JWT` | verified |
 | JWT claims | `iss`, `iat`, `exp` (at most 60 min after `iat`), `aud=appstoreconnect-v1`, `bid` | verified |
 | JWT reuse | Apple says: "Generate a new signed JWT for each new request." | verified |
-| Error body | `{ errorCode: int64, errorMessage: string }`; `4040010` = transaction ID not found | verified |
+| Error body | `{ errorCode: int64, errorMessage: string }`; `4040010` = transaction ID not found (permanent) | verified |
+| Retryable 404 | `4040002` (`AccountNotFoundRetryableError`) and `4040004` (`AppNotFoundRetryableError`): Apple asks clients to retry | verified (Get All Subscription Statuses reference) |
+| Renewal info fields | `JWSRenewalInfoDecodedPayload` has no `bundleId`; it has `environment`, `originalTransactionId`, `appAccountToken`, `signedDate` | verified |
+| `revocationType` | `REFUND_FULL`, `REFUND_PRORATED`, `FAMILY_REVOKE` (on `JWSTransactionDecodedPayload`) | verified |
+| Transaction `type` | `Auto-Renewable Subscription`, `Non-Consumable`, `Consumable`, `Non-Renewing Subscription` | verified |
 | Rate limit | HTTP 429 with a `Retry-After` header; Sandbox limits are 10% of Production | verified |
 | `x5c` order | leaf (signing key), intermediate with extension `1.2.840.113635.100.6.2.1`, Apple root | verified |
 | Leaf extension OID | `1.2.840.113635.100.6.11.1` | unverified (Apple libraries; the reference only points to the WWDR CPS) |
@@ -102,6 +106,8 @@ public static class StoreEnvironmentsExtensions
 }
 
 public sealed record PurchaseProof(Store Store, string ProductId, string Token); // ToString hides Token
+// XML docs on ProductId: the client sends it, so it is not trusted. For a subscription, the host
+// grants access from the snapshot (SubscriptionSnapshot.ProductIds), never from the proof.
 
 public interface ISubscriptionVerifier
 {
@@ -121,7 +127,7 @@ public sealed class CompositeSubscriptionVerifier : ISubscriptionVerifier
 public enum PurchaseState { Unknown, Pending, Purchased, Canceled, Refunded }
 public enum Ownership { Unknown, Purchased, FamilyShared, Assigned }
 public enum OfferType { None, Introductory, Promotional, OfferCode, WinBack, Retention, Unknown }
-public enum RevocationReason { None, Unknown, Other, AppIssue } // Google values come with #3
+public enum RevocationReason { None, Unknown, Other, AppIssue } // store-neutral (decided); Google values come with #3; the raw value stays on JwsTransaction
 
 public sealed record LineItem
 {
@@ -151,6 +157,7 @@ public sealed record PurchaseSnapshot
 //   string? LatestTransactionId; DateTimeOffset? StartedAt; string? RenewalProductId;
 //   OfferType OfferType; decimal? Price; string? Currency; Ownership Ownership;
 //   RevocationReason RevocationReason
+// XML docs on ProductIds: the host grants access from this list, never from PurchaseProof.ProductId.
 
 public enum NotificationKind { /* see 4.3 */ }
 
@@ -199,9 +206,9 @@ public sealed class AppStoreOptions
 {
     public string BundleId { get; set; } = "";                         // required
     public long? AppAppleId { get; set; }                              // required when Production is accepted
-    public string IssuerId { get; set; } = "";                         // required
-    public string KeyId { get; set; } = "";                            // required
-    public string PrivateKeyPem { get; set; } = "";                    // required; PKCS#8 P-256 (.p8)
+    public string IssuerId { get; set; } = "";                         // API credentials: all three or none
+    public string KeyId { get; set; } = "";                            // (see 5.2); a host that only parses
+    public string PrivateKeyPem { get; set; } = "";                    // notifications sets none. PKCS#8 P-256 (.p8)
     public StoreEnvironments AcceptedEnvironments { get; set; } = StoreEnvironments.Production | StoreEnvironments.Sandbox;
     public bool EnableOnlineChecks { get; set; }                       // default false
     public TimeSpan OnlineCheckTimeout { get; set; } = TimeSpan.FromSeconds(10);
@@ -305,7 +312,8 @@ public static class AppStoreStoreBillingBuilderExtensions
 }
 ```
 
-DI types (place depends on open question Q1):
+DI types (decided, Q1: they live in the core package; ADR-0003 is amended in PR-A to allow
+`Microsoft.Extensions.DependencyInjection.Abstractions` there, and only that package):
 
 ```csharp
 public static class StoreBillingServiceCollectionExtensions
@@ -320,6 +328,14 @@ public sealed class StoreBillingBuilder { public IServiceCollection Services { g
 with validation and `ValidateOnStart`, `SignedDataVerifier` (singleton), the typed client
 `AppStoreServerApiClient`, `AppStoreVerifier` as `IStoreVerifier` and as a keyed service
 `Store.AppStore`, and `IAppStoreNotificationParser`.
+
+Lifetimes: `SignedDataVerifier`, `AppStoreTokenGenerator` (holds the imported `ECDsa` key) and
+`AppStoreNotificationParser` are singletons. `AppStoreServerApiClient` is a typed client from
+`AddHttpClient` (transient; the factory pools the handlers). `AppStoreVerifier` is registered as
+transient, so it does not keep one `HttpClient` forever; it holds no state of its own. The
+`ECDsa` key never lives in the typed client. The composite is transient and takes the
+`IStoreVerifier` list. A test resolves the verifier twice and checks that the clients differ and
+the token generator is the same instance.
 
 ### 4.3 NotificationKind (store-neutral)
 
@@ -368,13 +384,19 @@ in brackets):
    input).
 2. Header `alg` must be `ES256` [`UnsupportedAlgorithm`]. `x5c` must have exactly 3 entries
    (standard base64 DER) [`InvalidCertificateChain`].
-3. Read `environment` from the payload (notification: `data.environment`, or none). `Xcode` and
+3. Read `environment` from the payload. A notification has the environment in whichever of `data`,
+   `summary`, `appData`, `externalPurchaseToken` or `unclaimInfo` is present (field names
+   confirmed in PR-B); a transaction has it in the payload. `Xcode` and
    `LocalTesting` → [`EnvironmentNotAccepted`] before chain work, with a clear message
    ("StoreKit testing data is not signed by Apple"). Unknown values → [`EnvironmentNotAccepted`].
 4. Chain: `X509ChainPolicy` with `TrustMode = CustomRootTrust`, `CustomTrustStore` = configured
-   roots (default: embedded G3), `ExtraStore` = `x5c[1]`. `x5c[2]` is not trusted; only the
-   configured roots are. Leaf must have extension `1.2.840.113635.100.6.11.1`, intermediate
-   must have `1.2.840.113635.100.6.2.1` [`InvalidCertificateChain`].
+   roots (default: embedded G3), `ExtraStore` = `x5c[1]`, and `DisableCertificateDownloads = true`
+   in both modes (no AIA fetch; revocation is controlled only by `RevocationMode`; confirm on the
+   three OSes, risk row 1). `x5c[2]` is not trusted; only the configured roots are. After
+   `Build`, require `ChainElements.Count == 3`, element 0 equal to the leaf, element 1 equal to
+   `x5c[1]`, and element 2 equal to one of the configured roots [`InvalidCertificateChain`]. Then
+   run the OID checks on these elements: leaf extension `1.2.840.113635.100.6.11.1`,
+   intermediate extension `1.2.840.113635.100.6.2.1` [`InvalidCertificateChain`].
 5. Chain validation time (architecture, Security):
    - `EnableOnlineChecks = false`: `VerificationTime` = payload `signedDate`,
      `VerificationTimeIgnored = false`, `RevocationMode = NoCheck`. As in Apple's libraries.
@@ -388,25 +410,38 @@ in brackets):
      15 minutes, keyed by the SHA-256 of leaf + intermediate (bounded, at most 32 entries).
 6. Signature: `ECDsa` public key from the leaf; must be P-256; signature must be 64 bytes
    (IEEE P1363 `r||s`); `VerifyData(header.payload, signature, SHA256)` [`InvalidSignature`].
-7. App identity: `bundleId` must equal `BundleId`; for `Production` data with an `appAppleId`
-   (notification `data`, API responses), it must equal `AppAppleId` [`AppIdentityMismatch`].
+7. App identity: read `bundleId`, `appAppleId` and `environment` from the payload (for a
+   notification, from whichever block is present, see step 3). `bundleId` must be present and
+   equal `BundleId`. For `Production`, `appAppleId` must be present and equal `AppAppleId`
+   [`AppIdentityMismatch`]. A payload with no bundle ID in any block is rejected with
+   `AppIdentityMismatch` (fail closed). `VerifyRenewalInfoAsync` has no bundle ID (the payload
+   has none): it checks `environment` only (and the chain and signature). Whoever pairs a
+   renewal info with a transaction (parser, facade 5.3) requires equal `originalTransactionId`
+   and equal `environment`, else `AppIdentityMismatch`.
 8. Environment must be in `AcceptedEnvironments` [`EnvironmentNotAccepted`].
 
 Notification payloads: the outer JWS is checked with steps 1–8. The nested
 `signedTransactionInfo` and `signedRenewalInfo` are verified by the parser with the same
-verifier, and their `bundleId` and `environment` must equal the outer values. Payloads with
-`summary`, `appData`, `externalPurchaseToken` or `unclaimInfo` and without `data`: the bundle ID
-check uses `summary.bundleId` / `appData.bundleId` when present (unverified for `appData`);
-otherwise the payload is returned with `Kind` and no snapshot.
+verifier. A nested transaction's `bundleId` and `environment` must equal the outer values. A
+nested renewal info's `environment` must equal the outer value, and its `originalTransactionId`
+must equal the transaction's (no bundle ID check; the payload has none). A payload without
+`data` (`summary`, `appData`, `externalPurchaseToken`, `unclaimInfo`) is bound to the app through
+the IDs in its own block. No ID in any block → `AppIdentityMismatch`. Such a payload returns
+`Kind` and no snapshot.
 
 ### 5.2 AppStoreServerApiClient
 
 - Absolute URIs from `ProductionBaseUrl` / `SandboxBaseUrl` (no `BaseAddress`), path segments
   escaped with `Uri.EscapeDataString`.
 - A new ES256 JWT for each request, as Apple says (`iat` = now, `exp` = now + 5 minutes). The
-  ECDsa key is imported once from `PrivateKeyPem` (`ECDsa.ImportFromPem`) and kept for the
-  lifetime of the client factory handler. The `kid`, `iss`, `bid` come from the options. The
-  key must be P-256, else `StoreConfigurationException` at start.
+  ECDsa key is imported once from `PrivateKeyPem` (`ECDsa.ImportFromPem`) and kept in the
+  singleton `AppStoreTokenGenerator`. The `kid`, `iss`, `bid` come from the options. The key
+  must be P-256, else `StoreConfigurationException` at start. No Apple token is cached (decided,
+  Q2). PR-A clarifies ADR-0001: it allows a token cache but does not require one, and the App
+  Store adapter makes a new JWT for each request, as Apple says.
+- API credentials (`IssuerId`, `KeyId`, `PrivateKeyPem`) are optional as a group. The options
+  validator fails when only some are set. When none are set, any API call (client or facade)
+  throws `StoreConfigurationException`; the notification parser needs no credentials.
 - Default `HttpClient.Timeout` = 30 s; the host changes it or adds a resilience handler through
   `configureHttpClient`. The library adds no retry of its own.
 - Error mapping (`StoreApiException`, `Store.AppStore`):
@@ -415,6 +450,7 @@ otherwise the payload is returned with `Kind` and no snapshot.
   |---|---|---|
   | 2xx | — | deserialize with the source-generated context |
   | 400, 401, 403, 404 | false | `ErrorCode` from the body when present; 404 + `4040010` is "not found" |
+  | 404 with `4040002` or `4040004` | true | Apple asks for a retry; never a "not found" and never a Sandbox fallback |
   | 429 | true | `RetryAfter` from `Retry-After` |
   | 5xx | true | |
   | `HttpRequestException`, timeout (`TaskCanceledException` without caller cancellation) | true | inner exception kept |
@@ -430,25 +466,37 @@ otherwise the payload is returned with `Kind` and no snapshot.
 - `proof.Token` is a JWS when it has two `.` characters; else it is a transaction ID.
 - JWS: verify with `SignedDataVerifier`, take `environment` and the transaction ID from it, call
   the API in that environment only.
-- Transaction ID: call Production; on 404 with `4040010`, call Sandbox when Sandbox is accepted.
-  Only Sandbox accepted → call Sandbox only.
-- `VerifySubscriptionAsync`: Get All Subscription Statuses → find the `lastTransactions` item with
-  the proof's `originalTransactionId` → verify both signed values → `AppStoreMapper`.
-  No item → `StoreApiException` (not transient, `StatusCode = 404`).
-- `VerifyPurchaseAsync`: Get Transaction Info → verify → `ToPurchaseSnapshot`.
-- `ProductId` check: see open question Q4.
+- Transaction ID: call Production; on 404 with `4040010` only, call Sandbox when Sandbox is
+  accepted. Any other error, including `4040002` / `4040004` (transient), does not trigger the
+  fallback. Only Sandbox accepted → call Sandbox only.
+- `VerifySubscriptionAsync`: first get the `originalTransactionId`. A JWS proof has it after
+  verification. A plain transaction ID may be any transaction of the subscription (for example a
+  renewal), so call Get Transaction Info, verify the result, and take `originalTransactionId`
+  from it. Then Get All Subscription Statuses → find the `lastTransactions` item with that
+  `originalTransactionId` → verify both signed values → check the pair (equal
+  `originalTransactionId` and `environment`, 5.1 step 7) → `AppStoreMapper`. No item →
+  `StoreApiException` (not transient, `StatusCode = 404`). No product check: the host grants from
+  the snapshot (decided, Q4); the XML docs and README say so.
+- `VerifyPurchaseAsync`: Get Transaction Info → verify → accept only `type == "Non-Consumable"`;
+  any other type (`Auto-Renewable Subscription`, `Consumable`, `Non-Renewing Subscription`, or
+  unknown) throws `SignatureVerificationException(ProductMismatch)` (consumables and non-renewing
+  subscriptions are out of scope). The transaction `productId` must equal `proof.ProductId`, else
+  `ProductMismatch` (decided, Q4). Then `ToPurchaseSnapshot`.
 - `AcknowledgeAsync`: returns a completed task (App Store has no acknowledgement).
 
 ### 5.4 Mapping rules
 
-- `status` 1 → `Active`, 2 → `Expired`, 3 → `OnHold`, 4 → `GracePeriod`, 5 → `Refunded` when
-  the transaction has `revocationDate` and `revocationReason` is set and the ownership is
+- `status` 1 → `Active`, 2 → `Expired`, 3 → `OnHold`, 4 → `GracePeriod`. Status 5: use
+  `revocationType` first (`REFUND_FULL` / `REFUND_PRORATED` → `Refunded`, `FAMILY_REVOKE` →
+  `Revoked`). Only when `revocationType` is missing, fall back to: `Refunded` when the
+  transaction has `revocationDate` and `revocationReason` is set and the ownership is
   `PURCHASED`; otherwise `Revoked`. No status → `Unknown`.
 - `AutoRenews` = `autoRenewStatus == 1`; `RenewalProductId` = `autoRenewProductId`.
 - Dates from milliseconds; `Price` = `price / 1000m`.
 - `offerType`, `inAppOwnershipType`, `revocationReason` → core enums; unknown → `Unknown`.
-- Purchase: `State` = `Refunded` when `revocationDate` is set, else `Purchased`. One `LineItem`
-  (`productId`, `quantity`).
+- Purchase: with `revocationDate` set, `State` = `Canceled` when `revocationType` is
+  `FAMILY_REVOKE`, else `Refunded`; without it, `Purchased`. One `LineItem` (`productId`,
+  `quantity`).
 
 ## 6. Files
 
@@ -472,6 +520,11 @@ src/StoreBilling/Exceptions/StoreBillingException.cs, SignatureVerificationExcep
                             VerificationFailure.cs, StoreApiException.cs, StoreConfigurationException.cs
 src/StoreBilling.AppStore/PublicAPI.*.txt, src/StoreBilling.GooglePlay/PublicAPI.*.txt (empty)
 tests/StoreBilling.Tests/...                (snapshot, composite, flags, ToString redaction, exceptions)
+src/StoreBilling/StoreBilling.csproj        + Microsoft.Extensions.DependencyInjection.Abstractions
+                                             (8.0.x line; the only package the core may reference)
+docs/adr/0003-*.md                          amendment: the core may reference that package only
+docs/adr/0001-*.md                          clarification: a token cache is allowed, not required;
+                                             the App Store adapter makes a new JWT per request
 CHANGELOG.md
 ```
 
@@ -499,7 +552,7 @@ CHANGELOG.md, README.md (verification sample)
 ### PR-C: API client, mapper, facades, notifications, DI
 
 ```text
-src/StoreBilling/ (or the DI location from Q1) StoreBillingBuilder.cs,
+src/StoreBilling/ (decided, Q1)            StoreBillingBuilder.cs,
                   StoreBillingServiceCollectionExtensions.cs
 src/StoreBilling.AppStore/StoreBilling.AppStore.csproj   + Microsoft.Extensions.Http
 src/StoreBilling.AppStore/Models/TransactionInfoResponse.cs, HistoryResponse.cs, StatusResponse.cs,
@@ -539,13 +592,25 @@ CHANGELOG.md, README.md (end-to-end App Store sample), docs/architecture.md (cor
 - **API client:** `FakeHttpMessageHandler` returns recorded-shape JSON (written by hand from the
   reference, synthetic values). Cases: URL and method per endpoint and environment; JWT header
   and claims (decode and verify with the public key of a generated test key); 401, 404 +
-  `4040010`, 429 + `Retry-After`, 500, network error, timeout, caller cancellation, invalid JSON.
-- **Facade:** Production → Sandbox fallback on `4040010` only; no fallback when Sandbox is not
-  accepted; JWS proof calls only its own environment; subscription item not found.
-- **Mapper:** table tests for status, offer type, ownership, revocation, dates, price, every
+  `4040010`, `4040002` and `4040004` (transient), 429 + `Retry-After`, 500, network error,
+  timeout, caller cancellation, invalid JSON; no credentials → `StoreConfigurationException`.
+- **Facade:** Production → Sandbox fallback on `4040010` only (not on `4040002` / `4040004`); no
+  fallback when Sandbox is not accepted; JWS proof calls only its own environment; subscription
+  item not found; a proof that is a non-original (renewal) transaction ID finds the item through
+  Get Transaction Info; purchase accepts only `Non-Consumable`, one test per `type` value
+  (`Auto-Renewable Subscription`, `Consumable`, `Non-Consumable`, `Non-Renewing Subscription`);
+  purchase `productId` mismatch → `ProductMismatch`; a renewal info with another
+  `originalTransactionId` or `environment` → `AppIdentityMismatch`.
+- **Notifications without `data`:** table test per payload kind (`summary`, `appData`,
+  `externalPurchaseToken`, `unclaimInfo`): own-block IDs match → accepted, no snapshot; wrong
+  bundle ID → rejected; no bundle ID in any block → `AppIdentityMismatch`; Production without
+  `appAppleId` → `AppIdentityMismatch`.
+- **Chain pinning:** `x5c[1]` replaced by another intermediate under the same test root →
+  rejected; no certificate download in offline mode.
+- **Mapper:** table tests for status (including status 5 with each `revocationType` and with none), offer type, ownership, revocation, dates, price, every
   notification type and subtype.
 - **DI:** the container builds; `ValidateOnStart` fails for a missing `BundleId`, a bad key, and
-  Production without `AppAppleId`; `ISubscriptionVerifier` is the composite; keyed service.
+  Production without `AppAppleId`, and only some API credentials set; none set builds and the API call throws `StoreConfigurationException`; `ISubscriptionVerifier` is the composite; keyed service; lifetimes (see 4.2).
 - **Time.** `FakeTimeProvider` from the package `Microsoft.Extensions.TimeProvider.Testing`
   (namespace `Microsoft.Extensions.Time.Testing`, targets `net8.0` and `net10.0`). This is a new
   **test-only** dependency in `tests/StoreBilling.AppStore.Tests` (and `tests/StoreBilling.Tests`
@@ -588,25 +653,20 @@ CHANGELOG.md, README.md (end-to-end App Store sample), docs/architecture.md (cor
 | Apple adds fields or enum values | Raw models keep raw strings and ints; mapper maps to `Unknown` |
 | Apple changes hosts | Base URLs are options |
 | Leaf OID and `Xcode` / `LocalTesting` strings are not on the reference pages | Confirm against Apple's open-source libraries in PR-B; mark in code comments |
-| `Microsoft.Extensions.Http` 11.x has no `net8.0` target | Reference the 8.0.x line (lowest version for both targets); hosts can upgrade |
+| `Microsoft.Extensions.Http` 11.x has no `net8.0` target | Reference the 8.0.x line (lowest version for both targets), also for `DependencyInjection.Abstractions`; hosts can upgrade |
 | A record `ToString()` leaks a token | `PrintMembers` override + tests |
 | Public API grows too fast before 1.0 | PublicApiAnalyzers diff in every PR |
 
-## 11. Open questions
+## 11. Decisions on the former open questions
 
-- **Q1. Where does `AddStoreBilling()` live?** ADR-0003 gives the core no package dependencies,
-  but `AddStoreBilling(this IServiceCollection)` needs
-  `Microsoft.Extensions.DependencyInjection.Abstractions`. Options: (a) amend ADR-0003 to allow
-  only that package in the core (recommended); (b) a small `StoreBilling.DependencyInjection`
-  package; (c) drop `AddStoreBilling()` and let each `AddAppStore(this IServiceCollection)`
-  register the composite with `TryAdd` (changes the documented API).
-- **Q2. JWT reuse.** ADR-0001 allows a cache of the signed API token; Apple says to make a new
-  JWT for each request. Plan: a new JWT each request (ES256 signing is cheap). Confirm.
-- **Q3. API credentials optional?** A host that only parses notifications does not need
-  `IssuerId`, `KeyId`, `PrivateKeyPem`. Plan: required. Alternative: optional, and the verifier
-  throws `StoreConfigurationException` when they are missing.
-- **Q4. `ProductId` mismatch.** Purchase: the transaction `productId` must equal
-  `proof.ProductId`, else `SignatureVerificationException(ProductMismatch)`? Subscription: after an
-  upgrade the product changes; plan: no check for subscriptions. Confirm both.
-- **Q5. `RevocationReason` shape.** A store-neutral enum (plan) or the raw store value only.
-- **Q6. Status 5 mapping.** `Refunded` vs `Revoked` rule in 5.4; confirm.
+All six are closed by the owner.
+
+- **Q1.** The core may depend on `Microsoft.Extensions.DependencyInjection.Abstractions` only.
+  `AddStoreBilling()` lives in the core. PR-A amends ADR-0003 (scope in section 6).
+- **Q2.** A new JWT for each request. No Apple token cache. PR-A clarifies ADR-0001.
+- **Q3.** API credentials are optional as a group (all three or none). An API call without them
+  throws `StoreConfigurationException`.
+- **Q4.** One-time purchase: a product mismatch throws `ProductMismatch`. Subscriptions are not
+  checked; the docs say to grant access from the snapshot.
+- **Q5.** `RevocationReason` stays a store-neutral enum.
+- **Q6.** Status 5 uses `revocationType` first; the rule in 5.4 is the fallback.
