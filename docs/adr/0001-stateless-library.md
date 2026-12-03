@@ -9,7 +9,7 @@ Backends store purchases and entitlements in very different ways (SQL, document 
 
 ## Decision
 
-StoreBilling never stores purchases, users or notifications. It verifies data, calls the store APIs and returns store-neutral models. The only state is in-memory caches of certificates and of the signed App Store API token. Every `StoreNotification` carries a `NotificationId` so that the host can deduplicate.
+StoreBilling never stores purchases, users or notifications. It verifies data, calls the store APIs and returns store-neutral models. The only state is in-memory caches of certificates and of Google access tokens. A cache of signed API tokens is allowed but not required: the App Store adapter makes a new JWT for each request, as Apple recommends, and keeps no token cache. Every `StoreNotification` carries a `NotificationId` so that the host can deduplicate.
 
 ## Consequences
 

@@ -180,9 +180,9 @@ services.AddStoreBilling()
 
 | Topic | Decision | ADR |
 |---|---|---|
-| State | Stateless; only in-memory caches of certificates, Google keys and access tokens | [0001](adr/0001-stateless-library.md) |
+| State | Stateless; only in-memory caches of certificates, Google keys and Google access tokens (no App Store JWT cache; a new JWT for each request) | [0001](adr/0001-stateless-library.md) |
 | Errors | `StoreBillingException` hierarchy; expected business states never throw | [0002](adr/0002-errors-as-exceptions.md) |
-| Dependencies | Core: none; store packages: `Microsoft.Extensions.*` + one store dependency at most | [0003](adr/0003-dependency-policy.md) |
+| Dependencies | Core: `Microsoft.Extensions.DependencyInjection.Abstractions` only; store packages: `Microsoft.Extensions.*` + one store dependency at most | [0003](adr/0003-dependency-policy.md) |
 | Public API | `PublicApiAnalyzers`, SemVer, breaks in `CHANGELOG.md` | [0004](adr/0004-public-api-tracking.md) |
 | Google Play API access | Own REST client + `Google.Apis.Auth` instead of the generated client | [0005](adr/0005-google-play-rest-client.md) |
 | Time | `TimeProvider` injected everywhere a clock is read | — |

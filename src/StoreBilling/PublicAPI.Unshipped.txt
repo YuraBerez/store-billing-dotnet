@@ -1,0 +1,248 @@
+#nullable enable
+StoreBilling.CompositeSubscriptionVerifier
+StoreBilling.CompositeSubscriptionVerifier.AcknowledgeAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.CompositeSubscriptionVerifier.CompositeSubscriptionVerifier(System.Collections.Generic.IEnumerable<StoreBilling.IStoreVerifier!>! verifiers) -> void
+StoreBilling.CompositeSubscriptionVerifier.VerifyPurchaseAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.PurchaseSnapshot!>!
+StoreBilling.CompositeSubscriptionVerifier.VerifySubscriptionAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.SubscriptionSnapshot!>!
+StoreBilling.IStoreVerifier
+StoreBilling.IStoreVerifier.Store.get -> StoreBilling.Store
+StoreBilling.ISubscriptionVerifier
+StoreBilling.ISubscriptionVerifier.AcknowledgeAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.ISubscriptionVerifier.VerifyPurchaseAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.PurchaseSnapshot!>!
+StoreBilling.ISubscriptionVerifier.VerifySubscriptionAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.SubscriptionSnapshot!>!
+StoreBilling.LineItem
+StoreBilling.LineItem.<Clone>$() -> StoreBilling.LineItem!
+StoreBilling.LineItem.Equals(StoreBilling.LineItem? other) -> bool
+StoreBilling.LineItem.LineItem() -> void
+StoreBilling.LineItem.OfferId.get -> string?
+StoreBilling.LineItem.OfferId.init -> void
+StoreBilling.LineItem.ProductId.get -> string!
+StoreBilling.LineItem.ProductId.init -> void
+StoreBilling.LineItem.PurchaseOptionId.get -> string?
+StoreBilling.LineItem.PurchaseOptionId.init -> void
+StoreBilling.LineItem.Quantity.get -> int
+StoreBilling.LineItem.Quantity.init -> void
+StoreBilling.NotificationKind
+StoreBilling.NotificationKind.ConsentRevoked = 23 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.ConsumptionRequest = 20 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.ExternalPurchaseToken = 24 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.MetadataUpdate = 21 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.Migration = 22 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.PurchaseCompleted = 16 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.RefundDeclined = 18 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.RefundReversed = 19 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.Refunded = 17 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SeatsChanged = 25 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionExpired = 11 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionGracePeriodExpired = 10 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionInGracePeriod = 9 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionOfferRedeemed = 15 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionPlanChanged = 7 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionPriceChange = 13 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionPurchased = 2 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionRecovered = 4 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionRenewalDisabled = 5 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionRenewalEnabled = 6 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionRenewalExtended = 14 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionRenewalFailed = 8 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionRenewed = 3 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionRevoked = 12 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.Test = 1 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.Unknown = 0 -> StoreBilling.NotificationKind
+StoreBilling.OfferType
+StoreBilling.OfferType.Introductory = 1 -> StoreBilling.OfferType
+StoreBilling.OfferType.None = 0 -> StoreBilling.OfferType
+StoreBilling.OfferType.OfferCode = 3 -> StoreBilling.OfferType
+StoreBilling.OfferType.Promotional = 2 -> StoreBilling.OfferType
+StoreBilling.OfferType.Retention = 5 -> StoreBilling.OfferType
+StoreBilling.OfferType.Unknown = 6 -> StoreBilling.OfferType
+StoreBilling.OfferType.WinBack = 4 -> StoreBilling.OfferType
+StoreBilling.Ownership
+StoreBilling.Ownership.Assigned = 3 -> StoreBilling.Ownership
+StoreBilling.Ownership.FamilyShared = 2 -> StoreBilling.Ownership
+StoreBilling.Ownership.Purchased = 1 -> StoreBilling.Ownership
+StoreBilling.Ownership.Unknown = 0 -> StoreBilling.Ownership
+StoreBilling.PurchaseProof
+StoreBilling.PurchaseProof.<Clone>$() -> StoreBilling.PurchaseProof!
+StoreBilling.PurchaseProof.Deconstruct(out StoreBilling.Store Store, out string! ProductId, out string! Token) -> void
+StoreBilling.PurchaseProof.Equals(StoreBilling.PurchaseProof? other) -> bool
+StoreBilling.PurchaseProof.ProductId.get -> string!
+StoreBilling.PurchaseProof.ProductId.init -> void
+StoreBilling.PurchaseProof.PurchaseProof(StoreBilling.Store Store, string! ProductId, string! Token) -> void
+StoreBilling.PurchaseProof.Store.get -> StoreBilling.Store
+StoreBilling.PurchaseProof.Store.init -> void
+StoreBilling.PurchaseProof.Token.get -> string!
+StoreBilling.PurchaseProof.Token.init -> void
+StoreBilling.PurchaseSnapshot
+StoreBilling.PurchaseSnapshot.<Clone>$() -> StoreBilling.PurchaseSnapshot!
+StoreBilling.PurchaseSnapshot.AccountToken.get -> string?
+StoreBilling.PurchaseSnapshot.AccountToken.init -> void
+StoreBilling.PurchaseSnapshot.Environment.get -> StoreBilling.StoreEnvironment
+StoreBilling.PurchaseSnapshot.Environment.init -> void
+StoreBilling.PurchaseSnapshot.Equals(StoreBilling.PurchaseSnapshot? other) -> bool
+StoreBilling.PurchaseSnapshot.GrantsAccess() -> bool
+StoreBilling.PurchaseSnapshot.IsAcknowledged.get -> bool
+StoreBilling.PurchaseSnapshot.IsAcknowledged.init -> void
+StoreBilling.PurchaseSnapshot.LineItems.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.LineItem!>!
+StoreBilling.PurchaseSnapshot.LineItems.init -> void
+StoreBilling.PurchaseSnapshot.Ownership.get -> StoreBilling.Ownership
+StoreBilling.PurchaseSnapshot.Ownership.init -> void
+StoreBilling.PurchaseSnapshot.PurchaseSnapshot() -> void
+StoreBilling.PurchaseSnapshot.PurchaseToken.get -> string?
+StoreBilling.PurchaseSnapshot.PurchaseToken.init -> void
+StoreBilling.PurchaseSnapshot.PurchasedAt.get -> System.DateTimeOffset?
+StoreBilling.PurchaseSnapshot.PurchasedAt.init -> void
+StoreBilling.PurchaseSnapshot.State.get -> StoreBilling.PurchaseState
+StoreBilling.PurchaseSnapshot.State.init -> void
+StoreBilling.PurchaseSnapshot.Store.get -> StoreBilling.Store
+StoreBilling.PurchaseSnapshot.Store.init -> void
+StoreBilling.PurchaseSnapshot.TransactionId.get -> string?
+StoreBilling.PurchaseSnapshot.TransactionId.init -> void
+StoreBilling.PurchaseState
+StoreBilling.PurchaseState.Canceled = 3 -> StoreBilling.PurchaseState
+StoreBilling.PurchaseState.Pending = 1 -> StoreBilling.PurchaseState
+StoreBilling.PurchaseState.Purchased = 2 -> StoreBilling.PurchaseState
+StoreBilling.PurchaseState.Refunded = 4 -> StoreBilling.PurchaseState
+StoreBilling.PurchaseState.Unknown = 0 -> StoreBilling.PurchaseState
+StoreBilling.RevocationReason
+StoreBilling.RevocationReason.AppIssue = 3 -> StoreBilling.RevocationReason
+StoreBilling.RevocationReason.None = 0 -> StoreBilling.RevocationReason
+StoreBilling.RevocationReason.Other = 2 -> StoreBilling.RevocationReason
+StoreBilling.RevocationReason.Unknown = 1 -> StoreBilling.RevocationReason
+StoreBilling.SignatureVerificationException
+StoreBilling.SignatureVerificationException.Failure.get -> StoreBilling.VerificationFailure
+StoreBilling.SignatureVerificationException.SignatureVerificationException(StoreBilling.VerificationFailure failure, string! message, System.Exception? inner = null) -> void
+StoreBilling.Store
+StoreBilling.Store.AppStore = 0 -> StoreBilling.Store
+StoreBilling.Store.GooglePlay = 1 -> StoreBilling.Store
+StoreBilling.StoreApiException
+StoreBilling.StoreApiException.ErrorCode.get -> string?
+StoreBilling.StoreApiException.IsTransient.get -> bool
+StoreBilling.StoreApiException.RetryAfter.get -> System.TimeSpan?
+StoreBilling.StoreApiException.StatusCode.get -> int?
+StoreBilling.StoreApiException.Store.get -> StoreBilling.Store
+StoreBilling.StoreApiException.StoreApiException(StoreBilling.Store store, string! message, bool isTransient, int? statusCode = null, string? errorCode = null, System.TimeSpan? retryAfter = null, System.Exception? inner = null) -> void
+StoreBilling.StoreBillingException
+StoreBilling.StoreBillingException.StoreBillingException() -> void
+StoreBilling.StoreBillingException.StoreBillingException(string! message) -> void
+StoreBilling.StoreBillingException.StoreBillingException(string! message, System.Exception? innerException) -> void
+StoreBilling.StoreConfigurationException
+StoreBilling.StoreConfigurationException.StoreConfigurationException(string! message) -> void
+StoreBilling.StoreConfigurationException.StoreConfigurationException(string! message, System.Exception? innerException) -> void
+StoreBilling.StoreEnvironment
+StoreBilling.StoreEnvironment.Production = 0 -> StoreBilling.StoreEnvironment
+StoreBilling.StoreEnvironment.Sandbox = 1 -> StoreBilling.StoreEnvironment
+StoreBilling.StoreEnvironments
+StoreBilling.StoreEnvironments.None = 0 -> StoreBilling.StoreEnvironments
+StoreBilling.StoreEnvironments.Production = 1 -> StoreBilling.StoreEnvironments
+StoreBilling.StoreEnvironments.Sandbox = 2 -> StoreBilling.StoreEnvironments
+StoreBilling.StoreEnvironmentsExtensions
+StoreBilling.StoreNotification
+StoreBilling.StoreNotification.Environment.get -> StoreBilling.StoreEnvironment?
+StoreBilling.StoreNotification.Environment.init -> void
+StoreBilling.StoreNotification.Kind.get -> StoreBilling.NotificationKind
+StoreBilling.StoreNotification.Kind.init -> void
+StoreBilling.StoreNotification.NotificationId.get -> string!
+StoreBilling.StoreNotification.NotificationId.init -> void
+StoreBilling.StoreNotification.RawSubtype.get -> string?
+StoreBilling.StoreNotification.RawSubtype.init -> void
+StoreBilling.StoreNotification.RawType.get -> string!
+StoreBilling.StoreNotification.RawType.init -> void
+StoreBilling.StoreNotification.SentAt.get -> System.DateTimeOffset
+StoreBilling.StoreNotification.SentAt.init -> void
+StoreBilling.StoreNotification.Store.get -> StoreBilling.Store
+StoreBilling.StoreNotification.Store.init -> void
+StoreBilling.StoreNotification.StoreNotification() -> void
+StoreBilling.StoreNotification.StoreNotification(StoreBilling.StoreNotification! original) -> void
+StoreBilling.SubscriptionSnapshot
+StoreBilling.SubscriptionSnapshot.<Clone>$() -> StoreBilling.SubscriptionSnapshot!
+StoreBilling.SubscriptionSnapshot.AccountToken.get -> string?
+StoreBilling.SubscriptionSnapshot.AccountToken.init -> void
+StoreBilling.SubscriptionSnapshot.AutoRenews.get -> bool
+StoreBilling.SubscriptionSnapshot.AutoRenews.init -> void
+StoreBilling.SubscriptionSnapshot.Currency.get -> string?
+StoreBilling.SubscriptionSnapshot.Currency.init -> void
+StoreBilling.SubscriptionSnapshot.Environment.get -> StoreBilling.StoreEnvironment
+StoreBilling.SubscriptionSnapshot.Environment.init -> void
+StoreBilling.SubscriptionSnapshot.Equals(StoreBilling.SubscriptionSnapshot? other) -> bool
+StoreBilling.SubscriptionSnapshot.ExpiresAt.get -> System.DateTimeOffset?
+StoreBilling.SubscriptionSnapshot.ExpiresAt.init -> void
+StoreBilling.SubscriptionSnapshot.GracePeriodEndsAt.get -> System.DateTimeOffset?
+StoreBilling.SubscriptionSnapshot.GracePeriodEndsAt.init -> void
+StoreBilling.SubscriptionSnapshot.GrantsAccess(System.DateTimeOffset now) -> bool
+StoreBilling.SubscriptionSnapshot.IsAcknowledged.get -> bool
+StoreBilling.SubscriptionSnapshot.IsAcknowledged.init -> void
+StoreBilling.SubscriptionSnapshot.LatestTransactionId.get -> string?
+StoreBilling.SubscriptionSnapshot.LatestTransactionId.init -> void
+StoreBilling.SubscriptionSnapshot.LinkedPurchaseToken.get -> string?
+StoreBilling.SubscriptionSnapshot.LinkedPurchaseToken.init -> void
+StoreBilling.SubscriptionSnapshot.OfferType.get -> StoreBilling.OfferType
+StoreBilling.SubscriptionSnapshot.OfferType.init -> void
+StoreBilling.SubscriptionSnapshot.Ownership.get -> StoreBilling.Ownership
+StoreBilling.SubscriptionSnapshot.Ownership.init -> void
+StoreBilling.SubscriptionSnapshot.Price.get -> decimal?
+StoreBilling.SubscriptionSnapshot.Price.init -> void
+StoreBilling.SubscriptionSnapshot.ProductIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+StoreBilling.SubscriptionSnapshot.ProductIds.init -> void
+StoreBilling.SubscriptionSnapshot.RenewalProductId.get -> string?
+StoreBilling.SubscriptionSnapshot.RenewalProductId.init -> void
+StoreBilling.SubscriptionSnapshot.RevocationReason.get -> StoreBilling.RevocationReason
+StoreBilling.SubscriptionSnapshot.RevocationReason.init -> void
+StoreBilling.SubscriptionSnapshot.StartedAt.get -> System.DateTimeOffset?
+StoreBilling.SubscriptionSnapshot.StartedAt.init -> void
+StoreBilling.SubscriptionSnapshot.Status.get -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionSnapshot.Status.init -> void
+StoreBilling.SubscriptionSnapshot.Store.get -> StoreBilling.Store
+StoreBilling.SubscriptionSnapshot.Store.init -> void
+StoreBilling.SubscriptionSnapshot.SubscriptionId.get -> string!
+StoreBilling.SubscriptionSnapshot.SubscriptionId.init -> void
+StoreBilling.SubscriptionSnapshot.SubscriptionSnapshot() -> void
+StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.Active = 2 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.Expired = 6 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.GracePeriod = 3 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.OnHold = 4 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.Paused = 5 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.Pending = 1 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.Refunded = 8 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.Revoked = 7 -> StoreBilling.SubscriptionStatus
+StoreBilling.SubscriptionStatus.Unknown = 0 -> StoreBilling.SubscriptionStatus
+StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.AppIdentityMismatch = 5 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.EnvironmentNotAccepted = 6 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.InvalidCertificateChain = 3 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.InvalidSignature = 4 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.MalformedData = 1 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.ProductMismatch = 7 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.Unknown = 0 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.UnsupportedAlgorithm = 2 -> StoreBilling.VerificationFailure
+abstract StoreBilling.StoreNotification.<Clone>$() -> StoreBilling.StoreNotification!
+override StoreBilling.LineItem.Equals(object? obj) -> bool
+override StoreBilling.LineItem.GetHashCode() -> int
+override StoreBilling.LineItem.ToString() -> string!
+override StoreBilling.PurchaseProof.Equals(object? obj) -> bool
+override StoreBilling.PurchaseProof.GetHashCode() -> int
+override StoreBilling.PurchaseProof.ToString() -> string!
+override StoreBilling.PurchaseSnapshot.Equals(object? obj) -> bool
+override StoreBilling.PurchaseSnapshot.GetHashCode() -> int
+override StoreBilling.PurchaseSnapshot.ToString() -> string!
+override StoreBilling.StoreNotification.Equals(object? obj) -> bool
+override StoreBilling.StoreNotification.GetHashCode() -> int
+override StoreBilling.StoreNotification.ToString() -> string!
+override StoreBilling.SubscriptionSnapshot.Equals(object? obj) -> bool
+override StoreBilling.SubscriptionSnapshot.GetHashCode() -> int
+override StoreBilling.SubscriptionSnapshot.ToString() -> string!
+static StoreBilling.LineItem.operator !=(StoreBilling.LineItem? left, StoreBilling.LineItem? right) -> bool
+static StoreBilling.LineItem.operator ==(StoreBilling.LineItem? left, StoreBilling.LineItem? right) -> bool
+static StoreBilling.PurchaseProof.operator !=(StoreBilling.PurchaseProof? left, StoreBilling.PurchaseProof? right) -> bool
+static StoreBilling.PurchaseProof.operator ==(StoreBilling.PurchaseProof? left, StoreBilling.PurchaseProof? right) -> bool
+static StoreBilling.PurchaseSnapshot.operator !=(StoreBilling.PurchaseSnapshot? left, StoreBilling.PurchaseSnapshot? right) -> bool
+static StoreBilling.PurchaseSnapshot.operator ==(StoreBilling.PurchaseSnapshot? left, StoreBilling.PurchaseSnapshot? right) -> bool
+static StoreBilling.StoreEnvironmentsExtensions.Includes(this StoreBilling.StoreEnvironments set, StoreBilling.StoreEnvironment environment) -> bool
+static StoreBilling.StoreNotification.operator !=(StoreBilling.StoreNotification? left, StoreBilling.StoreNotification? right) -> bool
+static StoreBilling.StoreNotification.operator ==(StoreBilling.StoreNotification? left, StoreBilling.StoreNotification? right) -> bool
+static StoreBilling.SubscriptionSnapshot.operator !=(StoreBilling.SubscriptionSnapshot? left, StoreBilling.SubscriptionSnapshot? right) -> bool
+static StoreBilling.SubscriptionSnapshot.operator ==(StoreBilling.SubscriptionSnapshot? left, StoreBilling.SubscriptionSnapshot? right) -> bool
+virtual StoreBilling.StoreNotification.EqualityContract.get -> System.Type!
+virtual StoreBilling.StoreNotification.Equals(StoreBilling.StoreNotification? other) -> bool
+virtual StoreBilling.StoreNotification.PrintMembers(System.Text.StringBuilder! builder) -> bool
