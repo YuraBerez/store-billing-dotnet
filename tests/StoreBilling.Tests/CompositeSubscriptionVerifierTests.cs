@@ -70,15 +70,31 @@ public class CompositeSubscriptionVerifierTests
     }
 
     [Fact]
+    public void Missing_verifier_is_reported_through_the_task_not_at_the_call()
+    {
+        var composite = new CompositeSubscriptionVerifier([new FakeVerifier(Store.AppStore)]);
+        var proof = new PurchaseProof(Store.GooglePlay, "premium_monthly", "token");
+
+        var task = composite.VerifySubscriptionAsync(proof);
+
+        Assert.True(task.IsFaulted);
+        Assert.IsType<StoreConfigurationException>(task.Exception!.InnerException);
+    }
+
+    [Fact]
+    public void Null_verifier_in_the_sequence_is_rejected() =>
+        Assert.Throws<ArgumentException>(() => new CompositeSubscriptionVerifier([null!]));
+
+    [Fact]
     public void Two_verifiers_for_one_store_throw_a_configuration_exception() =>
         Assert.Throws<StoreConfigurationException>(() =>
             new CompositeSubscriptionVerifier([new FakeVerifier(Store.AppStore), new FakeVerifier(Store.AppStore)]));
 
     [Fact]
-    public async Task Null_arguments_are_rejected()
+    public void Null_arguments_are_rejected_synchronously()
     {
         Assert.Throws<ArgumentNullException>(() => new CompositeSubscriptionVerifier(null!));
         var composite = new CompositeSubscriptionVerifier([]);
-        await Assert.ThrowsAsync<ArgumentNullException>(() => composite.VerifySubscriptionAsync(null!));
+        Assert.Throws<ArgumentNullException>(() => { _ = composite.VerifySubscriptionAsync(null!); });
     }
 }
