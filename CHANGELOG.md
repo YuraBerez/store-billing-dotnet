@@ -10,6 +10,7 @@ All notable changes are listed here. The format follows
 
 - Targets `net8.0` and `net10.0`.
 - Solution, CI (lint, tests, content check) and release workflow.
+- Security checks: security analyzers as build errors, NuGetAudit, gitleaks and vulnerable-package scan in CI.
 - `SubscriptionSnapshot`, `SubscriptionStatus`, `Store` and `StoreEnvironment` in `StoreBilling`.
 - Core types: `StoreEnvironments`, `PurchaseProof`, `ISubscriptionVerifier`, `IStoreVerifier`,
   `CompositeSubscriptionVerifier`, `PurchaseSnapshot`, `LineItem`, `PurchaseState`, `Ownership`,
