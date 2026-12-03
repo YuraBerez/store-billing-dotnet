@@ -250,3 +250,9 @@ static StoreBilling.SubscriptionSnapshot.operator ==(StoreBilling.SubscriptionSn
 virtual StoreBilling.StoreNotification.EqualityContract.get -> System.Type!
 virtual StoreBilling.StoreNotification.Equals(StoreBilling.StoreNotification? other) -> bool
 virtual StoreBilling.StoreNotification.PrintMembers(System.Text.StringBuilder! builder) -> bool
+StoreBilling.NotificationKind.SubscriptionOnHold = 26 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionPaused = 27 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionPauseScheduleChanged = 28 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionPendingPurchaseCanceled = 29 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.PurchaseCanceled = 30 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.RefundReviewRequested = 31 -> StoreBilling.NotificationKind

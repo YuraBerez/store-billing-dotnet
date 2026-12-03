@@ -28,7 +28,9 @@ adds security risk.
 - Our public API has no Google types, and hosts configure HTTP through `IHttpClientFactory`.
 - We maintain the models for the endpoints we use.
 - `Google.Apis.Auth` pulls in Google's core library and its JSON stack, so the Google Play
-  package is not marked AOT-compatible until that changes. Verify this when the package is built.
+  package is not marked AOT-compatible until that changes. Checked with `Google.Apis.Auth`
+  1.78.0 (2026-12-03): `Google.Apis.Core` depends on `Newtonsoft.Json`, which uses reflection. Our
+  own JSON code is source-generated.
 - One-time purchases are read with `purchases.productsv2.getproductpurchasev2`, not
   `purchases.products.get`. The v2 resource returns line items (`productLineItem[]` with
   `productId` and `productOfferDetails`: `purchaseOptionId`, `offerId`, `quantity`,
@@ -38,7 +40,16 @@ adds security risk.
   marked deprecated, but it does not model purchase options or several line items.
 - `purchases.productsv2` has no acknowledge method. One-time purchases are acknowledged with
   `purchases.products.acknowledge`, subscriptions with `purchases.subscriptions.acknowledge`.
-  Confirm both endpoints against the reference when the Google Play package is implemented.
+  Confirmed against the discovery document (revision `20261203`): `purchases.subscriptionsv2` and
+  `purchases.productsv2` have no acknowledge method, and the two acknowledge methods are not
+  deprecated.
+- Service account credentials are read with `CredentialFactory.FromJson<ServiceAccountCredential>`.
+  `GoogleCredential.FromJson`, `FromStream` and `FromFile` are obsolete in 1.78.0 (they accept any
+  credential type).
+- `Google.Apis.Auth` uses its own HTTP stack. The library gives it the handler of a named client
+  from `IHttpMessageHandlerFactory`, with a 30-second timeout and a single try. Its push token
+  check reads an `aud` array as an empty list and then accepts any audience, so the library also
+  checks `aud` itself.
 
 ## Links
 

@@ -1,6 +1,6 @@
 # Plan: Google Play package and release 0.1.0
 
-Status: DRAFT (plan review, fix round 1; owner decisions in section 12)
+Status: APPROVED (7a50948). PR-A implemented; the results of its checks are in section 12.2
 Issues: #3 (Google Play), #4 (the parts that are not done yet: Google Play DI, README sample for
 both stores, release 0.1.0)
 Source of truth: [architecture](../architecture.md), [ADRs](../adr/README.md),
@@ -177,7 +177,8 @@ public sealed record TestNotification { ... }
 // Layer 2: verification
 public sealed class PushTokenVerifier
 {
-    public PushTokenVerifier(IOptions<GooglePlayOptions> options, ILogger<PushTokenVerifier> logger);
+    public PushTokenVerifier(IOptions<GooglePlayOptions> options,
+        IHttpMessageHandlerFactory handlerFactory, ILogger<PushTokenVerifier> logger); // PR-A: handlerFactory added (5.5)
     // Verifies the Authorization header value ("Bearer <JWT>"). Throws
     // SignatureVerificationException, or StoreApiException (transient) when Google keys cannot be read.
     public Task VerifyAsync(string? authorizationHeader, CancellationToken ct = default);
@@ -302,7 +303,9 @@ Order of checks (`SignatureVerificationException` with the `VerificationFailure`
 2. Header missing, not `Bearer <token>` (scheme case-insensitive), or longer than 8 KiB →
    [`MalformedData`].
 3. Decode the JWT header with `System.Text.Json`: `alg` must be `RS256` [`UnsupportedAlgorithm`].
-   This rejects `none`, `HS256` and `ES256` before `Google.Apis.Auth` sees the token.
+   This rejects `none`, `HS256` and `ES256` before `Google.Apis.Auth` sees the token. (PR-A) The
+   header and the claims are also parsed with the `Google.Apis.Auth` serializer here; a claim of
+   the wrong type is [`MalformedData`]. So every later error is a token error or a key error.
 4. `JsonWebSignature.VerifySignedTokenAsync(token, options)` with `TrustedIssuers =
    ["https://accounts.google.com", "accounts.google.com"]`, `TrustedAudiences = [PushAudience]`,
    `IssuedAtClockTolerance = ExpiryClockTolerance = 60 s` (architecture, Clock skew),
@@ -310,7 +313,11 @@ Order of checks (`SignatureVerificationException` with the `VerificationFailure`
    adapter (5.5). `InvalidJwtException` → [`InvalidSignature`] (signature, issuer, audience,
    expiry; the library does not tell them apart, and the message is not parsed).
    `HttpRequestException` or a timeout while it reads the keys → `StoreApiException(Store.GooglePlay,
-   isTransient: true)` (fail closed). Caller cancellation propagates.
+   isTransient: true)` (fail closed). Caller cancellation propagates. (PR-A) A key document that is
+   not a valid JWKS is also a transient `StoreApiException`.
+   (PR-A) `aud` is checked again here: `Google.Apis.Auth` 1.78.0 reads an `aud` array as an empty
+   list and then accepts any audience (and a missing `aud`). `aud` must be `PushAudience`, or a
+   non-empty array in which every value is `PushAudience` [`InvalidSignature`].
 5. Decode the verified payload part with `System.Text.Json` (internal `PushTokenClaims`: `email`,
    `email_verified` as bool or `"true"`). This avoids a `Newtonsoft.Json` attribute in our code.
    `email` must equal `PushServiceAccountEmail` (ordinal, ignore case) and `email_verified` must be
@@ -448,10 +455,14 @@ Google wraps the handler in its own `ConfigurableMessageHandler` and `Configurab
 (default timeout 100 s, and its own retry and back-off). The adapter therefore sets both
 explicitly on the client that Google creates:
 
-- Timeout: it overrides `CreateHttpClient` and sets `Timeout = 30 s` on the created client (or, if
-  the override is not possible, adds a timeout `DelegatingHandler`; PR-A confirms which one works).
-- Retries: it sets the Google-side retry count to a single try (`NumTries = 1`, no retry on
-  unsuccessful responses or exceptions, no back-off), so the library does not retry (5.2).
+- Timeout: (PR-A) `HttpClientFactory.CreateHttpClient` is not virtual in 1.78.0, so the adapter
+  implements `Google.Apis.Http.IHttpClientFactory` directly. It builds the
+  `ConfigurableMessageHandler` and the `ConfigurableHttpClient` itself (as Google's factory does)
+  and sets `Timeout = 30 s` on the client.
+- Retries: it sets `NumTries = 1` after the initializers run. With one try, Google's back-off
+  handlers neither wait nor retry (`SupportsRetry` is false), so the library does not retry (5.2).
+- Dispose: (PR-A) Google disposes its client after each key download, and that disposes the inner
+  handler. The adapter wraps the factory handler in a handler that never disposes it.
 
 Tests (7.3): a key endpoint that never answers fails after about 30 s of fake time or wall time
 (not 100 s), and a key endpoint that returns 500 gets exactly one request. The same two tests run
@@ -597,8 +608,8 @@ from the discovery schema. It records the request (method, URI, headers, body) f
    `iat = now`, `exp = now + 1 h`. Expiry tests use `exp = now - 5 min` (outside the 60 s
    tolerance) and `exp = now - 30 s` (inside, accepted). No test depends on a fixed date.
 
-The JWKS format that `Google.Apis.Auth` reads (JWKS vs. PEM map) is confirmed in PR-A; if it reads
-only one format, `TestOidc` serves that format.
+The JWKS format that `Google.Apis.Auth` reads (JWKS vs. PEM map) is confirmed in PR-A: it reads
+only a JWKS (`keys` with `n` and `e`); `TestOidc` serves that format.
 
 Cases: valid token; missing header; wrong scheme; header too long; `alg` `none`, `HS256`,
 `ES256`; bad signature; unknown `kid`; other key; wrong `aud`; wrong `iss`; both trusted `iss`
@@ -723,7 +734,7 @@ Release:
 | Risk | Mitigation |
 |---|---|
 | `Google.Apis.Auth` checks token time with the system clock | Documented (10.4); tests use relative times; our own checks use no clock |
-| The adapter gives a factory-owned handler to Google's `ConfigurableHttpClient`, which may dispose it | Confirm in PR-A with a test that runs two validations after a dispose; if it disposes, wrap the handler in a non-disposing `DelegatingHandler` |
+| The adapter gives a factory-owned handler to Google's `ConfigurableHttpClient`, which may dispose it | (PR-A) Google disposes it; the adapter wraps it in a non-disposing handler. Tests: two key downloads on one factory, and a dispose test on the adapter |
 | Static key cache in `Google.Apis.Auth` mixes tests | Unique `PushCertificatesUrl` per test |
 | `Newtonsoft.Json` or `System.Management` gets a CVE | NuGetAudit and the `security` job fail; update `Google.Apis.Auth` |
 | Google changes RTDN codes or adds blocks | `Unknown` with raw values; the parser does not fail on an unknown block |
@@ -756,8 +767,16 @@ Release:
 
 ### 12.2 Unverified points to confirm in the PRs
 
-- **PR-A:** `Google.Apis.Auth` caches the Google keys per `CertificatesUrl`. The test design (7.3,
-  unique URL per test) depends on it. Confirm with a test that two URLs do not share keys.
+- **PR-A (confirmed):** `Google.Apis.Auth` 1.78.0 caches the Google keys in one static cache with
+  the `CertificatesUrl` string as the key, for one hour. Test `Keys_are_cached_per_url`: two URLs
+  with different keys do not share keys, and each URL is read once.
+- **PR-A (confirmed):** adapter timeout and single try (5.5). Tests: the created client has a
+  30-second timeout and `NumTries = 1`; a key endpoint that does not answer fails at the adapter
+  timeout (a 300 ms timeout in the test, not Google's 100 s); a 500 or a network error gets
+  exactly one request, also with Google's back-off initializer. The token endpoint uses the same
+  adapter; its tests come with PR-B (7.4).
+- **PR-A (found):** the `aud` array behavior of `Google.Apis.Auth` (5.1 step 4); the library checks
+  `aud` itself.
 - **PR-B:** redelivery on non-transient errors for old voided tokens. The parser (5.6 step 5)
   returns a notification without a snapshot for a non-transient error on a voided notification.
   Confirm how Pub/Sub and Google behave for a token that is too old (410), and that a 2xx answer
