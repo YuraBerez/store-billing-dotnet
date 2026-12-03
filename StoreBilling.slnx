@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StoreBilling.AppStore/StoreBilling.AppStore.csproj" />
+    <Project Path="src/StoreBilling.GooglePlay/StoreBilling.GooglePlay.csproj" />
+    <Project Path="src/StoreBilling/StoreBilling.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StoreBilling.Tests/StoreBilling.Tests.csproj" />
+  </Folder>
+</Solution>
