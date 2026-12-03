@@ -49,9 +49,9 @@ Every layer is public, so advanced users can skip the facade.
 
 | # | Layer | App Store | Google Play |
 |---|---|---|---|
-| 1 | Raw models (own records, `System.Text.Json` source-generated) | `JwsTransaction`, `JwsRenewalInfo`, `NotificationPayload` | `SubscriptionPurchaseV2` with `lineItems`, `ProductPurchase`, `DeveloperNotification` |
+| 1 | Raw models (own records, `System.Text.Json` source-generated) | `JwsTransaction`, `JwsRenewalInfo`, `NotificationPayload` | `SubscriptionPurchaseV2` with `lineItems`, `ProductPurchaseV2` with `productLineItem`, `DeveloperNotification` |
 | 2 | Verification | `SignedDataVerifier`: JWS `x5c` chain to the bundled Apple Root CA G3, OID checks, ES256 signature, bundle ID, environment, optional online revocation check | `PushTokenVerifier`: Pub/Sub push OIDC token (issuer, audience, service account email); package name check |
-| 3 | Store API client (`IHttpClientFactory`) | `AppStoreServerApiClient`: JWT ES256 auth; Production and Sandbox base URLs | `PlayDeveloperApiClient`: REST calls to `purchases.subscriptionsv2.get`, `purchases.subscriptions.acknowledge`, one-time product purchase read and acknowledge (ADR-0005) |
+| 3 | Store API client (`IHttpClientFactory`) | `AppStoreServerApiClient`: JWT ES256 auth; Production and Sandbox base URLs | `PlayDeveloperApiClient`: REST calls to `purchases.subscriptionsv2.get`, `purchases.productsv2.getproductpurchasev2`, `purchases.subscriptions.acknowledge`, `purchases.products.acknowledge` (ADR-0005) |
 | 4 | Mapping | `AppStoreMapper` → snapshots, `AppStoreNotification` | `GooglePlayMapper` → snapshots, `GooglePlayNotification` |
 | 5 | Facade | `AppStoreVerifier` : `IStoreVerifier`; `AppStoreNotificationParser` | `GooglePlayVerifier` : `IStoreVerifier`; `GooglePlayNotificationParser` |
 
@@ -110,9 +110,17 @@ with `AutoRenews = false`. `GrantsAccess(now)` is `true` for `Active` before `Ex
 
 ### PurchaseSnapshot
 
-`Store`, `Environment`, `ProductId`, `TransactionId` (Apple) or `OrderId` (Google),
-`PurchaseToken` (Google), `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`),
-`PurchasedAt`, `Quantity`, `AccountToken`, `Ownership`, `IsAcknowledged`.
+| Field | App Store source | Google Play source (`productsv2`) |
+|---|---|---|
+| `Store`, `Environment` | `environment` | `testPurchaseContext` |
+| `TransactionId` | `transactionId` | `orderId` (may be empty) |
+| `PurchaseToken` | — | the token the app sent |
+| `LineItems` (list of `ProductId`, `Quantity`, `PurchaseOptionId`, `OfferId`) | one item: `productId`, `quantity` | `productLineItem[]` with `productOfferDetails` |
+| `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`) | `revocationDate` → `Refunded` | `purchaseStateContext.purchaseState` |
+| `PurchasedAt` | `purchaseDate` | `purchaseCompletionTime` |
+| `AccountToken` | `appAccountToken` | `obfuscatedExternalAccountId` |
+| `Ownership` | `inAppOwnershipType` | purchased |
+| `IsAcknowledged` | always `true` | `acknowledgementState` |
 
 ### Notifications
 

@@ -29,5 +29,19 @@ adds security risk.
 - We maintain the models for the endpoints we use.
 - `Google.Apis.Auth` pulls in Google's core library and its JSON stack, so the Google Play
   package is not marked AOT-compatible until that changes. Verify this when the package is built.
-- Open question: Google offers a newer one-time products API with purchase options. Choose
-  between it and `purchases.products` when the one-time purchase work starts.
+- One-time purchases are read with `purchases.productsv2.getproductpurchasev2`, not
+  `purchases.products.get`. The v2 resource returns line items (`productLineItem[]` with
+  `productId` and `productOfferDetails`: `purchaseOptionId`, `offerId`, `quantity`,
+  `refundableQuantity`, `consumptionState`), `purchaseStateContext.purchaseState`
+  (`PURCHASED`, `CANCELLED`, `PENDING`), `acknowledgementState`, `orderId`, `testPurchaseContext`,
+  `obfuscatedExternalAccountId` and `obfuscatedExternalProfileId`. `purchases.products.get` is not
+  marked deprecated, but it does not model purchase options or several line items.
+- `purchases.productsv2` has no acknowledge method. One-time purchases are acknowledged with
+  `purchases.products.acknowledge`, subscriptions with `purchases.subscriptions.acknowledge`.
+  Confirm both endpoints against the reference when the Google Play package is implemented.
+
+## Links
+
+- https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2
+- https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.productsv2/getproductpurchasev2
+- https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/get
