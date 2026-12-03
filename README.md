@@ -146,6 +146,11 @@ await foreach (AppStoreNotificationHistoryResult result in history.GetAllAsync(S
 - To read the raw records, call `AppStoreServerApiClient.GetNotificationHistoryAsync`. The signed
   payloads are then not verified.
 
+## Guides
+
+- [Host integration guide](docs/guides/host-integration.md): inbox, retries, reconciliation, recovery
+  after an outage, access rules and monitoring.
+
 ## Build
 
 ```bash

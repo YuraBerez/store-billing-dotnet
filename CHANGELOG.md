@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- Host integration guide: `docs/guides/host-integration.md`.
 - Targets `net8.0` and `net10.0`.
 - Solution, CI (lint, tests, content check) and release workflow.
 - Security checks: security analyzers as build errors, NuGetAudit, gitleaks and vulnerable-package scan in CI.
