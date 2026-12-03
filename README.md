@@ -116,9 +116,18 @@ var request = new NotificationHistoryRequest
     OnlyFailures = true, // only notifications that did not reach your server
 };
 
-await foreach (AppStoreNotification notification in history.GetAllAsync(StoreEnvironment.Production, request))
+await foreach (AppStoreNotificationHistoryResult result in history.GetAllAsync(StoreEnvironment.Production, request))
 {
-    // Deduplicate on notification.NotificationId, then handle it as a pushed notification.
+    if (result.Item is { } item)
+    {
+        // Store item.SignedPayload in your inbox (as for a pushed notification), or use
+        // item.Notification directly. Deduplicate on item.Notification.NotificationId.
+    }
+    else if (result.Failure is { } failure)
+    {
+        // Log failure.Reason, failure.PageNumber, failure.Index and failure.SendAttempts.
+        // A failure never holds the payload.
+    }
 }
 ```
 
@@ -127,7 +136,13 @@ await foreach (AppStoreNotification notification in history.GetAllAsync(StoreEnv
 - Filters: `NotificationType`, `NotificationSubtype` (needs a type), `TransactionId` (not with a
   type) and `OnlyFailures`. A request that breaks these rules throws `ArgumentException`.
 - Apple can list a notification that your server already got, so deduplicate on `NotificationId`.
-- A payload that fails verification throws `SignatureVerificationException`.
+- A record that fails verification or is not well formed does not stop the call. `GetPageAsync`
+  returns the good ones in `Items` (each with its raw `SignedPayload`) and the others in
+  `Failures` (reason, index, send attempts; never the payload). `GetAllAsync` yields one result
+  for each record: an `Item` or a `Failure`. A transient `StoreApiException` and cancellation
+  still throw.
+- If Apple says `HasMore` but gives no pagination token, `GetAllAsync` throws
+  `StoreApiException`, so a gap is never silent.
 - To read the raw records, call `AppStoreServerApiClient.GetNotificationHistoryAsync`. The signed
   payloads are then not verified.
 

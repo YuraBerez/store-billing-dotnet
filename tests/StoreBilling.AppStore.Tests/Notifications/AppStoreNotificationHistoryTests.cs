@@ -28,7 +28,7 @@ public sealed class AppStoreNotificationHistoryTests : IDisposable
         Assert.True(page.HasMore);
         Assert.Equal("next", page.PaginationToken);
         Assert.Collection(
-            page.Notifications,
+            page.Items.Select(i => i.Notification),
             n =>
             {
                 Assert.Equal("DID_RENEW", n.RawType);
@@ -39,13 +39,88 @@ public sealed class AppStoreNotificationHistoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Notification_that_fails_verification_stops_the_call()
+    public async Task Notification_that_fails_verification_is_a_failure_and_the_good_ones_stay()
+    {
+        var good = SignedNotification("DID_RENEW");
+        var forged = SignedNotification("DID_RENEW") + "x";
+        var handler = FakeHttpMessageHandler.Json(HttpStatusCode.OK, Page(false, null, good, forged, "not-a-jws"));
+
+        var page = await History(handler).GetPageAsync(StoreEnvironment.Sandbox, Request());
+
+        var item = Assert.Single(page.Items);
+        Assert.Equal(good, item.SignedPayload);
+        Assert.Equal("DID_RENEW", item.Notification.RawType);
+        Assert.Collection(
+            page.Failures,
+            f =>
+            {
+                Assert.Equal(1, f.Index);
+                Assert.Equal(VerificationFailure.InvalidSignature, f.Reason);
+            },
+            f =>
+            {
+                Assert.Equal(2, f.Index);
+                Assert.Equal(VerificationFailure.MalformedData, f.Reason);
+            });
+    }
+
+    [Fact]
+    public async Task Failure_and_item_have_the_send_attempts_and_the_failure_has_no_payload()
     {
         var forged = SignedNotification("DID_RENEW") + "x";
-        var handler = FakeHttpMessageHandler.Json(HttpStatusCode.OK, Page(false, null, SignedNotification("DID_RENEW"), forged));
+        var attempts = new JsonArray(new JsonObject { ["attemptDate"] = 1000, ["sendAttemptResult"] = "TIMED_OUT" });
+        var page = new JsonObject
+        {
+            ["notificationHistory"] = new JsonArray(
+                new JsonObject { ["signedPayload"] = forged, ["sendAttempts"] = attempts.DeepClone() },
+                new JsonObject { ["signedPayload"] = SignedNotification("SUBSCRIBED"), ["sendAttempts"] = attempts.DeepClone() }),
+            ["hasMore"] = false,
+        };
 
-        await Assert.ThrowsAsync<SignatureVerificationException>(
-            () => History(handler).GetPageAsync(StoreEnvironment.Sandbox, Request()));
+        var result = await History(FakeHttpMessageHandler.Json(HttpStatusCode.OK, page.ToJsonString()))
+            .GetPageAsync(StoreEnvironment.Sandbox, Request());
+
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal("TIMED_OUT", Assert.Single(failure.SendAttempts).SendAttemptResult);
+        Assert.DoesNotContain(forged, failure.ToString(), StringComparison.Ordinal);
+        Assert.Equal("TIMED_OUT", Assert.Single(Assert.Single(result.Items).SendAttempts).SendAttemptResult);
+    }
+
+    [Fact]
+    public async Task GetAll_yields_notifications_and_failures_with_the_page_number()
+    {
+        var handler = new FakeHttpMessageHandler((request, _) => Task.FromResult(request.RequestUri!.Query switch
+        {
+            "" => FakeHttpMessageHandler.Response(HttpStatusCode.OK, Page(true, "t2", SignedNotification("DID_RENEW"))),
+            _ => FakeHttpMessageHandler.Response(HttpStatusCode.OK, Page(false, null, "bad", SignedNotification("EXPIRED"))),
+        }));
+
+        var results = new List<AppStoreNotificationHistoryResult>();
+        await foreach (var result in History(handler).GetAllAsync(StoreEnvironment.Sandbox, Request()))
+        {
+            results.Add(result);
+        }
+
+        Assert.Equal(["DID_RENEW", "EXPIRED"], results.Where(r => r.Item is not null).Select(r => r.Item!.Notification.RawType));
+        var failure = Assert.Single(results, r => r.Failure is not null).Failure!;
+        Assert.Equal(1, failure.PageNumber);
+        Assert.Equal(0, failure.Index);
+        Assert.All(results, r => Assert.True((r.Item is null) != (r.Failure is null)));
+    }
+
+    [Fact]
+    public async Task Api_error_in_a_later_page_still_throws()
+    {
+        var handler = new FakeHttpMessageHandler((request, _) => Task.FromResult(request.RequestUri!.Query == ""
+            ? FakeHttpMessageHandler.Response(HttpStatusCode.OK, Page(true, "t2", SignedNotification("DID_RENEW")))
+            : FakeHttpMessageHandler.Error(HttpStatusCode.TooManyRequests, 4290000)));
+
+        await Assert.ThrowsAsync<StoreApiException>(async () =>
+        {
+            await foreach (var unused in History(handler).GetAllAsync(StoreEnvironment.Sandbox, Request()))
+            {
+            }
+        });
     }
 
     [Fact]
@@ -78,7 +153,7 @@ public sealed class AppStoreNotificationHistoryTests : IDisposable
         var types = new List<string?>();
         await foreach (var notification in History(handler).GetAllAsync(StoreEnvironment.Sandbox, Request()))
         {
-            types.Add(notification.RawType);
+            types.Add(notification.Item!.Notification.RawType);
         }
 
         Assert.Equal(["DID_RENEW", "SUBSCRIBED", "EXPIRED"], types);
@@ -86,17 +161,21 @@ public sealed class AppStoreNotificationHistoryTests : IDisposable
     }
 
     [Fact]
-    public async Task GetAll_stops_when_more_pages_have_no_token()
+    public async Task GetAll_throws_when_more_pages_have_no_token()
     {
         var handler = FakeHttpMessageHandler.Json(HttpStatusCode.OK, Page(true, null, SignedNotification("DID_RENEW")));
 
-        var count = 0;
-        await foreach (var unused in History(handler).GetAllAsync(StoreEnvironment.Sandbox, Request()))
+        var seen = 0;
+        var e = await Assert.ThrowsAsync<StoreApiException>(async () =>
         {
-            count++;
-        }
+            await foreach (var unused in History(handler).GetAllAsync(StoreEnvironment.Sandbox, Request()))
+            {
+                seen++;
+            }
+        });
 
-        Assert.Equal(1, count);
+        Assert.False(e.IsTransient);
+        Assert.Equal(1, seen);
         Assert.Single(handler.Requests);
     }
 

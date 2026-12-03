@@ -57,7 +57,11 @@ All notable changes are listed here. The format follows
 - `StoreBilling.AppStore` references `Microsoft.Extensions.Http`.
 - `AppStoreServerApiClient.GetNotificationHistoryAsync` (Get Notification History) with the
   `NotificationHistoryRequest` filters and paging, and `AppStoreNotificationHistory`, which
-  verifies and parses each recovered notification like a pushed one.
+  verifies and parses each recovered notification like a pushed one. A record that fails
+  verification becomes an `AppStoreNotificationHistoryFailure` (reason, index, send attempts; no
+  payload) and does not stop the page; each good `AppStoreNotificationHistoryItem` keeps its raw
+  `SignedPayload`. `GetAllAsync` yields `AppStoreNotificationHistoryResult`, and throws
+  `StoreApiException` when `HasMore` is true and the pagination token is empty.
 
 ### Changed
 
