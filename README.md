@@ -98,6 +98,11 @@ app.MapPost("/notifications/app-store", async (IAppStoreNotificationParser parse
   retry; add a resilience handler with the `configureHttpClient` argument of `AddAppStore`. The
   default timeout is 30 seconds.
 
+## Guides
+
+- [Host integration guide](docs/guides/host-integration.md): inbox, retries, reconciliation, recovery
+  after an outage, access rules and monitoring.
+
 ## Build
 
 ```bash
