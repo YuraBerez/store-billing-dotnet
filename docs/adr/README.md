@@ -6,3 +6,4 @@
 | [0002](0002-errors-as-exceptions.md) | Errors as exceptions | ACCEPTED |
 | [0003](0003-dependency-policy.md) | Dependency policy | ACCEPTED |
 | [0004](0004-public-api-tracking.md) | Public API tracking and versioning | ACCEPTED |
+| [0005](0005-google-play-rest-client.md) | Google Play through an own REST client | ACCEPTED |

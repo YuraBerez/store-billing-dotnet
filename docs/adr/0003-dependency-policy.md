@@ -9,9 +9,15 @@ Every dependency of a library becomes a dependency of its users and can cause ve
 
 ## Decision
 
-`StoreBilling` has no package dependencies. `StoreBilling.AppStore` uses only the .NET base library for JWS, X.509 and ES256 plus `Microsoft.Extensions.*.Abstractions` (options, DI, HTTP, logging). `StoreBilling.GooglePlay` adds only the official `Google.Apis.AndroidPublisher.v3` and `Google.Apis.Auth`. A new dependency needs an ADR.
+- `StoreBilling` has no package dependencies.
+- Store packages may use `Microsoft.Extensions.Http`, `Microsoft.Extensions.Options` and
+  `Microsoft.Extensions.Logging.Abstractions` (DI, typed HTTP clients, options validation,
+  logging).
+- `StoreBilling.AppStore` uses the .NET base library for JWS, X.509 and ES256; no JWT package.
+- `StoreBilling.GooglePlay` adds only `Google.Apis.Auth` (ADR-0005).
+- A new dependency needs an ADR.
 
 ## Consequences
 
 - Small install footprint and few conflicts.
-- JWS and JWT handling is written and tested here instead of taken from a JWT package.
+- JWS and JWT handling is written and tested here.

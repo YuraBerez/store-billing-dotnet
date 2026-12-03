@@ -1,39 +1,43 @@
 # Architecture
 
-StoreBilling is a server-side .NET SDK for App Store and Google Play purchases. It answers two
+StoreBilling is a server-side .NET SDK for App Store and Google Play purchases. It answers three
 questions for a backend:
 
 1. "Is this purchase real, and what is its state now?" (`ISubscriptionVerifier`)
-2. "What does this store notification mean?" (`IStoreNotificationParser`)
+2. "What does this store notification mean?" (store-specific notification parsers)
+3. "Tell the store that I granted access." (`AcknowledgeAsync`, Google Play)
 
 It does not store anything and does not decide who gets access. Storage, entitlements,
-deduplication of notifications and business rules belong to the host application.
+deduplication and ordering of notifications, and business rules belong to the host application.
 
 ## Goals and non-goals
 
-| Goals | Non-goals |
+| Goals (0.x) | Non-goals |
 |---|---|
 | Verify that data really comes from Apple or Google | Persist purchases or users |
 | Read subscription state from the store APIs | Grant or revoke access in the host app |
-| Map both stores to one store-neutral model | Client-side (device) purchase flows |
-| Parse store server notifications | Web payments, other stores |
 | Read one-time (non-consumable) purchases | Consumables, consumption info, refund requests (after 1.0) |
+| Map both stores to one store-neutral model | StoreKit 1 receipts (`verifyReceipt`, deprecated by Apple) |
+| Parse store server notifications | Client-side (device) purchase flows, web payments, other stores |
+| Acknowledge Google Play purchases | More than one app per registration (planned, see "Later") |
 
 ## Packages
 
 ```text
                  host application (storage, entitlements, deduplication)
-                       │  ISubscriptionVerifier · IStoreNotificationParser
+          ISubscriptionVerifier · IAppStoreNotificationParser · IGooglePlayNotificationParser
 ┌──────────────────────┴───────────────────────────────────────────┐
-│ StoreBilling — no dependencies outside the .NET base library     │
-│  SubscriptionSnapshot · SubscriptionStatus · PurchaseSnapshot    │
-│  StoreNotification · NotificationKind · PurchaseProof · Store    │
-│  StoreBillingException hierarchy                                 │
+│ StoreBilling — no package dependencies                           │
+│  SubscriptionSnapshot · PurchaseSnapshot · StoreNotification     │
+│  SubscriptionStatus · PurchaseState · NotificationKind           │
+│  PurchaseProof · Store · StoreEnvironment · exceptions           │
+│  CompositeSubscriptionVerifier (dispatches on PurchaseProof.Store)│
 └────────────┬─────────────────────────────────────┬───────────────┘
 ┌────────────┴──────────────────────┐ ┌────────────┴──────────────────────┐
 │ StoreBilling.AppStore             │ │ StoreBilling.GooglePlay           │
-│ deps: Microsoft.Extensions.*      │ │ deps: Google.Apis.AndroidPublisher│
-│       abstractions only           │ │       .v3, Google.Apis.Auth       │
+│ deps: Microsoft.Extensions.Http,  │ │ deps: Microsoft.Extensions.Http,  │
+│ .Options, .Logging.Abstractions   │ │ .Options, .Logging.Abstractions,  │
+│ (JWS, X.509, ES256: base library) │ │ Google.Apis.Auth (ADR-0005)       │
 └───────────────────────────────────┘ └───────────────────────────────────┘
 ```
 
@@ -41,100 +45,175 @@ deduplication of notifications and business rules belong to the host application
 
 ## Layers inside a store package
 
-Each store package has the same five layers. Every layer is public, so advanced users can skip the
-facade and use the raw store data.
+Every layer is public, so advanced users can skip the facade.
 
 | # | Layer | App Store | Google Play |
 |---|---|---|---|
-| 1 | Raw models | `JwsTransaction`, `JwsRenewalInfo`, `ResponseBodyV2` / notification payload | `SubscriptionPurchaseV2`, `ProductPurchase` (official client), `RtdnMessage` |
-| 2 | Verification | `SignedDataVerifier`: JWS `x5c` chain to the bundled Apple root certificates, certificate OID checks, signature (ES256), bundle ID, environment, optional online revocation check | `PushTokenVerifier`: Pub/Sub push OIDC token (issuer, audience, service account email) |
-| 3 | Store API client | `AppStoreServerApiClient`: JWT ES256 auth, Production and Sandbox base URLs | `PlayPurchasesClient`: `purchases.subscriptionsv2.get`, `acknowledge`, `products.get` |
-| 4 | Mapping | `AppStoreMapper` → `SubscriptionSnapshot` / `PurchaseSnapshot` / `StoreNotification` | `GooglePlayMapper` → same |
-| 5 | Facade | `AppStoreVerifier` : `ISubscriptionVerifier`, `IStoreNotificationParser` | `GooglePlayVerifier` : same |
+| 1 | Raw models (own records, `System.Text.Json` source-generated) | `JwsTransaction`, `JwsRenewalInfo`, `NotificationPayload` | `SubscriptionPurchaseV2` with `lineItems`, `ProductPurchase`, `DeveloperNotification` |
+| 2 | Verification | `SignedDataVerifier`: JWS `x5c` chain to the bundled Apple Root CA G3, OID checks, ES256 signature, bundle ID, environment, optional online revocation check | `PushTokenVerifier`: Pub/Sub push OIDC token (issuer, audience, service account email); package name check |
+| 3 | Store API client (`IHttpClientFactory`) | `AppStoreServerApiClient`: JWT ES256 auth; Production and Sandbox base URLs | `PlayDeveloperApiClient`: REST calls to `purchases.subscriptionsv2.get`, `purchases.subscriptions.acknowledge`, one-time product purchase read and acknowledge (ADR-0005) |
+| 4 | Mapping | `AppStoreMapper` → snapshots, `AppStoreNotification` | `GooglePlayMapper` → snapshots, `GooglePlayNotification` |
+| 5 | Facade | `AppStoreVerifier` : `IStoreVerifier`; `AppStoreNotificationParser` | `GooglePlayVerifier` : `IStoreVerifier`; `GooglePlayNotificationParser` |
 
 ## Core model
 
 ```csharp
 public sealed record PurchaseProof(Store Store, string ProductId, string Token);
-// App Store: Token = signed transaction (JWS) or transaction ID; Google Play: purchase token.
+// App Store: Token = signed transaction (JWS) or transaction ID. Google Play: purchase token.
 
-public interface ISubscriptionVerifier
+public interface ISubscriptionVerifier          // implemented per store and by the composite
 {
     Task<SubscriptionSnapshot> VerifySubscriptionAsync(PurchaseProof proof, CancellationToken ct = default);
     Task<PurchaseSnapshot> VerifyPurchaseAsync(PurchaseProof proof, CancellationToken ct = default);
+    Task AcknowledgeAsync(PurchaseProof proof, CancellationToken ct = default); // no-op on App Store
 }
 
-public interface IStoreNotificationParser
+public interface IAppStoreNotificationParser
 {
-    Task<StoreNotification> ParseAsync(ReadOnlyMemory<byte> body, IReadOnlyDictionary<string, string> headers,
-        CancellationToken ct = default);
+    Task<AppStoreNotification> ParseAsync(string signedPayload, CancellationToken ct = default);
 }
 
-public sealed record StoreNotification(
-    Store Store,
-    string NotificationId,          // notificationUUID or Pub/Sub messageId: the host deduplicates on it
-    NotificationKind Kind,          // Subscribed, Renewed, RenewalFailed, GracePeriod, Expired, Refunded, Revoked, ...
-    DateTimeOffset SentAt,
-    bool IsSandbox,
-    SubscriptionSnapshot? Subscription,
-    PurchaseSnapshot? Purchase,
-    object Raw);                    // the store-specific payload
+public interface IGooglePlayNotificationParser
+{
+    // Push subscription: body + the Authorization header (OIDC token is verified).
+    Task<GooglePlayNotification> ParsePushAsync(ReadOnlyMemory<byte> body, string? authorizationHeader,
+        CancellationToken ct = default);
+    // Pull subscription: the message data the host received from Pub/Sub (no OIDC token).
+    Task<GooglePlayNotification> ParseMessageAsync(string messageId, ReadOnlyMemory<byte> data,
+        DateTimeOffset publishTime, CancellationToken ct = default);
+}
 ```
 
-`SubscriptionSnapshot` and `SubscriptionStatus` already exist in `StoreBilling`.
-`PurchaseSnapshot` describes a one-time purchase: store, product, transaction, purchase time,
-`IsRefunded`, `IsSandbox`.
+### SubscriptionSnapshot
+
+| Field | App Store source | Google Play source |
+|---|---|---|
+| `Store`, `Environment` | `environment` | test purchase flag |
+| `SubscriptionId` | `originalTransactionId` | purchase token |
+| `LatestTransactionId` | `transactionId` | latest order ID |
+| `LinkedPurchaseToken` | — | `linkedPurchaseToken` (upgrade, downgrade, resubscribe) |
+| `ProductIds` (list) | `productId` | `lineItems[].productId` |
+| `Status` | renewal info + transaction | `subscriptionState` |
+| `StartedAt`, `ExpiresAt`, `GracePeriodEndsAt` | `originalPurchaseDate`, `expiresDate`, `gracePeriodExpiresDate` | `startTime`, `lineItems[].expiryTime`, grace end |
+| `AutoRenews`, `RenewalProductId` | `autoRenewStatus`, `autoRenewProductId` | `autoRenewingPlan` |
+| `OfferType` | `offerType` (intro, promotional, offer code, win-back) | offer phase of the line item |
+| `Price`, `Currency` | `price`, `currency` | line item price (when present) |
+| `AccountToken` | `appAccountToken` | `externalAccountIdentifiers.obfuscatedExternalAccountId` |
+| `Ownership` | `inAppOwnershipType` (purchased, family shared) | purchased |
+| `IsAcknowledged` | always `true` | `acknowledgementState` |
+| `RevocationReason` | `revocationReason` | canceled-state reason |
+
+`SubscriptionStatus`: `Pending`, `Active`, `GracePeriod`, `OnHold` (billing retry, no access),
+`Paused`, `Expired`, `Revoked`, `Refunded`, `Unknown`. "Canceled but still active" is `Active`
+with `AutoRenews = false`. `GrantsAccess(now)` is `true` for `Active` before `ExpiresAt` and for
+`GracePeriod` before `GracePeriodEndsAt`.
+
+### PurchaseSnapshot
+
+`Store`, `Environment`, `ProductId`, `TransactionId` (Apple) or `OrderId` (Google),
+`PurchaseToken` (Google), `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`),
+`PurchasedAt`, `Quantity`, `AccountToken`, `Ownership`, `IsAcknowledged`.
+
+### Notifications
+
+`StoreNotification` is an abstract record with `Store`, `NotificationId` (Apple
+`notificationUUID`, Pub/Sub `messageId`), `Kind`, `RawType`, `RawSubtype`, `SentAt`,
+`Environment`. Derived types carry the typed store payload:
+
+- `AppStoreNotification`: the decoded payload, plus `Subscription` or `Purchase` mapped from the
+  signed transaction and renewal info inside it.
+- `GooglePlayNotification`: package name, purchase token, product ID and the RTDN payload. Google
+  notifications carry no state. With `GooglePlayOptions.ResolveState = true` (default) the parser
+  calls the Developer API and fills `Subscription` or `Purchase`; otherwise the host calls
+  `VerifySubscriptionAsync` with the token.
+
+`NotificationKind` covers every Apple `notificationType`/`subtype` and every Google RTDN code
+(subscription 1–13, 19, 20; one-time product; voided purchase), plus `Test` and `Unknown`.
+New store values map to `Unknown` with the raw strings preserved, so hosts never break on new
+store events. Hosts must use a `default` branch in `switch` statements on library enums.
+
+## Dependency injection
+
+```csharp
+services.AddStoreBilling()
+    .AddAppStore(o =>
+    {
+        o.BundleId = "com.example.app";
+        o.AppAppleId = 1234567890;                     // required for Production
+        o.IssuerId = "...";
+        o.KeyId = "...";
+        o.PrivateKeyPem = configuration["AppStore:PrivateKey"];
+        o.AcceptedEnvironments = StoreEnvironments.Production | StoreEnvironments.Sandbox;
+    })
+    .AddGooglePlay(o =>
+    {
+        o.PackageName = "com.example.app";
+        o.ServiceAccountJson = configuration["GooglePlay:ServiceAccount"];
+        o.PushAudience = "https://example.com/notifications/google-play";
+        o.PushServiceAccountEmail = "pubsub-push@example.iam.gserviceaccount.com";
+    });
+```
+
+- `ISubscriptionVerifier` resolves to `CompositeSubscriptionVerifier`, which dispatches on
+  `PurchaseProof.Store`. Store verifiers are also registered as keyed services (`Store.AppStore`,
+  `Store.GooglePlay`).
+- Each `Add…` returns an `IHttpClientBuilder` hook so the host can add retries and timeouts.
+- Options are validated on start (`ValidateOnStart`).
+
+## Environments (App Store)
+
+- `AcceptedEnvironments` defaults to Production and Sandbox, because App Review uses Sandbox
+  against a production backend.
+- When the proof is a JWS, the library reads `environment` from it and calls that base URL.
+  Only a bare transaction ID uses "Production, then Sandbox on 404".
+- `Xcode` and `LocalTesting` data does not chain to Apple Root CA G3 and is rejected.
 
 ## Cross-cutting decisions
 
 | Topic | Decision | ADR |
 |---|---|---|
-| State | Stateless. Only caches: Apple and Google certificates, the signed API token | [0001](adr/0001-stateless-library.md) |
-| Errors | Exceptions: `SignatureVerificationException`, `StoreApiException` (with `IsTransient`), `StoreConfigurationException`, all derived from `StoreBillingException` | [0002](adr/0002-errors-as-exceptions.md) |
-| Dependencies | Core: none. App Store: BCL crypto + `Microsoft.Extensions.*.Abstractions`. Google Play: official Google client only | [0003](adr/0003-dependency-policy.md) |
-| Public API | Tracked with `Microsoft.CodeAnalysis.PublicApiAnalyzers`; SemVer; breaking changes listed in `CHANGELOG.md` | [0004](adr/0004-public-api-tracking.md) |
+| State | Stateless; only in-memory caches of certificates, Google keys and access tokens | [0001](adr/0001-stateless-library.md) |
+| Errors | `StoreBillingException` hierarchy; expected business states never throw | [0002](adr/0002-errors-as-exceptions.md) |
+| Dependencies | Core: none; store packages: `Microsoft.Extensions.*` + one store dependency at most | [0003](adr/0003-dependency-policy.md) |
+| Public API | `PublicApiAnalyzers`, SemVer, breaks in `CHANGELOG.md` | [0004](adr/0004-public-api-tracking.md) |
+| Google Play API access | Own REST client + `Google.Apis.Auth` instead of the generated client | [0005](adr/0005-google-play-rest-client.md) |
 | Time | `TimeProvider` injected everywhere a clock is read | — |
-| HTTP | Typed clients through `IHttpClientFactory`; the host adds retries and timeouts on the returned `IHttpClientBuilder` | — |
-| Configuration | `AppStoreOptions`, `GooglePlayOptions` with `ValidateOnStart`; the host supplies secrets (key PEM, service account) | — |
-| Environments | App Store: try Production, then Sandbox when the API says the data is from Sandbox; the result shows `IsSandbox` | — |
-| JSON | `System.Text.Json` with source generators (trimming and Native AOT friendly) | — |
-| Logging | `ILogger` with event IDs; tokens, signed data and receipts are never logged | — |
-| Targets | `net8.0` and `net10.0` | — |
-
-## Registration
-
-```csharp
-services.AddAppStoreBilling(o =>
-{
-    o.BundleId = "com.example.app";
-    o.AppAppleId = 1234567890;          // required in Production
-    o.IssuerId = "...";
-    o.KeyId = "...";
-    o.PrivateKeyPem = configuration["AppStore:PrivateKey"];
-});
-
-services.AddGooglePlayBilling(o =>
-{
-    o.PackageName = "com.example.app";
-    o.ServiceAccountJson = configuration["GooglePlay:ServiceAccount"];
-    o.PushAudience = "https://example.com/notifications/google-play";
-});
-```
+| JSON | `System.Text.Json` with source generators | — |
+| Logging | `ILogger` with event IDs; no tokens, payloads, keys or receipts in logs or exception messages | — |
+| Targets | `net8.0` and `net10.0`. App Store and core packages are trimming and AOT friendly; Google Play is not while it depends on `Google.Apis.Auth` | — |
 
 ## Security
 
-- Apple root certificates are embedded in the package; a host can replace them through options.
-- A notification or signed transaction is accepted only if the chain, signature, bundle ID or
-  package name, and environment all match the options.
-- Google Pub/Sub pushes are accepted only with a valid OIDC token for the configured audience and
-  service account.
-- Never log tokens, signed payloads, purchase tokens or private keys.
+- **User binding.** The library is stateless, so it cannot stop a client from sending another
+  user's valid purchase. Hosts must: set `appAccountToken` (Apple) and
+  `obfuscatedExternalAccountId` (Google) on the device, compare `AccountToken` with the current
+  user, and keep `SubscriptionId` unique per user.
+- **Signatures.** Data is accepted only if the chain, signature, bundle ID or package name, and
+  environment match the options. Apple root certificates are embedded; a host can replace them.
+- **Chain validation time.** With online checks off, the chain is validated at the payload's
+  `signedDate` (as Apple's own libraries do); with online checks on, at the current time with an
+  OCSP check. If the OCSP responder cannot be reached, verification fails with a transient
+  `StoreApiException` (fail closed).
+- **Clock skew.** 60 seconds tolerance for OIDC tokens; Apple API JWTs are issued for 5 minutes.
+- **Google push.** Accepted only with a valid OIDC token for `PushAudience` and
+  `PushServiceAccountEmail`, and only for the configured package name.
+- **Ordering and replay.** Notifications can arrive late, twice or out of order. Hosts deduplicate
+  on `NotificationId` and compare `SentAt` (or fetch fresh state) before they change an
+  entitlement.
+- **Acknowledgement.** Google refunds purchases that are not acknowledged within 3 days. Hosts call
+  `AcknowledgeAsync` after they grant access.
 
 ## Testing
 
 - A test certificate authority in the test project signs synthetic JWS payloads; tests replace the
   root certificates through options.
 - A fake `HttpMessageHandler` returns recorded-shape responses for both store APIs.
-- `TimeProvider` fakes control expiry and certificate validity.
+- `TimeProvider` fakes control expiry, grace periods and certificate validity.
 - Public test vectors from Apple's MIT-licensed server libraries may be used with attribution
   after a license check.
+
+## Later (after 0.1.0)
+
+- `StoreBilling.AspNetCore`: `MapAppStoreNotifications()`, `MapGooglePlayNotifications()`.
+- Recovery after an outage: Apple Notification History API, Google `voidedpurchases.list`.
+- More than one app per registration (named options keyed by bundle ID or package name).
