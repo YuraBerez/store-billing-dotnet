@@ -1,28 +1,47 @@
 namespace StoreBilling;
 
 /// <summary>A store-neutral view of one subscription at one point in time.</summary>
-/// <param name="Store">The store that sold the subscription.</param>
-/// <param name="ProductId">The store product identifier.</param>
-/// <param name="OriginalTransactionId">App Store original transaction ID or Google Play purchase token.</param>
-/// <param name="Status">The subscription state.</param>
-/// <param name="ExpiresAt">The end of the current period, if known.</param>
-/// <param name="AutoRenews">Whether the subscription renews at the end of the period.</param>
-/// <param name="IsSandbox">Whether the purchase comes from a test environment.</param>
-public sealed record SubscriptionSnapshot(
-    Store Store,
-    string ProductId,
-    string OriginalTransactionId,
-    SubscriptionStatus Status,
-    DateTimeOffset? ExpiresAt,
-    bool AutoRenews,
-    bool IsSandbox)
+public sealed record SubscriptionSnapshot
 {
-    /// <summary>Returns <see langword="true"/> when the user should have access at <paramref name="now"/>.</summary>
+    /// <summary>The store that sold the subscription.</summary>
+    public required Store Store { get; init; }
+
+    /// <summary>The environment the purchase comes from.</summary>
+    public required StoreEnvironment Environment { get; init; }
+
+    /// <summary>Stable subscription identifier: App Store original transaction ID or Google Play purchase token.</summary>
+    public required string SubscriptionId { get; init; }
+
+    /// <summary>The store product identifiers in the subscription.</summary>
+    public required IReadOnlyList<string> ProductIds { get; init; }
+
+    /// <summary>The subscription state.</summary>
+    public required SubscriptionStatus Status { get; init; }
+
+    /// <summary>The end of the current period, if known.</summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
+
+    /// <summary>The end of the grace period, if the subscription is in one.</summary>
+    public DateTimeOffset? GracePeriodEndsAt { get; init; }
+
+    /// <summary>Whether the subscription renews at the end of the period.</summary>
+    public bool AutoRenews { get; init; }
+
+    /// <summary>The account identifier the app attached to the purchase, if any.</summary>
+    public string? AccountToken { get; init; }
+
+    /// <summary>The previous purchase token after an upgrade, downgrade or resubscription (Google Play).</summary>
+    public string? LinkedPurchaseToken { get; init; }
+
+    /// <summary>Whether the purchase is acknowledged. Always <see langword="true"/> for the App Store.</summary>
+    public bool IsAcknowledged { get; init; } = true;
+
+    /// <summary>Returns <see langword="true"/> when the store grants access at <paramref name="now"/>.</summary>
     /// <param name="now">The moment to check.</param>
     public bool GrantsAccess(DateTimeOffset now) => Status switch
     {
-        SubscriptionStatus.GracePeriod => true,
         SubscriptionStatus.Active => ExpiresAt is null || ExpiresAt > now,
+        SubscriptionStatus.GracePeriod => GracePeriodEndsAt is null || GracePeriodEndsAt > now,
         _ => false,
     };
 }
