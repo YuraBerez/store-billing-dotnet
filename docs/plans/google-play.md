@@ -1,6 +1,6 @@
 # Plan: Google Play package and release 0.1.0
 
-Status: DRAFT (plan review)
+Status: DRAFT (plan review, fix round 1; owner decisions in section 12)
 Issues: #3 (Google Play), #4 (the parts that are not done yet: Google Play DI, README sample for
 both stores, release 0.1.0)
 Source of truth: [architecture](../architecture.md), [ADRs](../adr/README.md),
@@ -364,8 +364,8 @@ allows a cache of Google keys).
   `productId` of a line item, else `SignatureVerificationException(ProductMismatch)` (App Store plan
   Q4) → environment check (`testPurchaseContext`) → `ToPurchaseSnapshot`.
 - `AcknowledgeSubscriptionAsync(token)`: get the subscription; already acknowledged → return;
-  state `PENDING` → `InvalidOperationException` (Q2); else acknowledge with the `productId` of the
-  first line item (Google's value, not the proof's).
+  state `PENDING` → `InvalidOperationException` (Q2; caller misuse, written in the XML docs); else
+  acknowledge with the `productId` of the first line item (Google's value, not the proof's).
 - `AcknowledgePurchaseAsync(productId, token)`: get the purchase; product check as above; already
   acknowledged → return; `PENDING` → `InvalidOperationException` (Q2); else acknowledge with
   `productId`.
@@ -398,13 +398,24 @@ Subscription (`ToSubscriptionSnapshot`):
 | `AccountToken` | `externalAccountIdentifiers.obfuscatedExternalAccountId` |
 | `Ownership` | `Purchased` |
 | `IsAcknowledged` | `acknowledgementState == ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED` |
-| `RevocationReason` | `None` unless the status is `Revoked` or `Refunded`; then `Other` when `canceledStateContext` has `developerInitiatedCancellation` or `systemInitiatedCancellation`, else `Unknown`. Apple's `AppIssue` has no Google value |
+| `RevocationReason` | `None`. The mapper never returns `Revoked` or `Refunded`, so it never sets a reason; only the notification override below sets it. Apple's `AppIssue` has no Google value |
 | `Environment` | `testPurchase` present → `Sandbox`, else `Production` |
 
-Notification override (Q4): Google keeps `EXPIRED` after a revoke (2.1). When the parser resolves
-the state for RTDN 12 (REVOKED) and the status is `Expired`, it sets `Status = Revoked`. For a
-voided subscription purchase with `refundType = 1`, it sets `Status = Refunded`. The mapper stays
-pure; the parser applies the override with `with { }`.
+Notification override (Q4): Google keeps `EXPIRED` after a revoke (2.1). The override sets
+`Status` and `RevocationReason` together, so the snapshot matches what the App Store mapper
+produces for a revoked or refunded subscription:
+
+- RTDN 12 (REVOKED) and the resolved status is `Expired` → `Status = Revoked`.
+- Voided subscription purchase with `refundType = 1` → `Status = Refunded`.
+- In both cases `RevocationReason` = `Other` when `canceledStateContext` has
+  `developerInitiatedCancellation` or `systemInitiatedCancellation`, else `Unknown`.
+
+The mapper stays pure; the parser applies the override with `with { Status = ..., RevocationReason = ... }`.
+A direct `VerifySubscriptionAsync` call on a revoked subscription returns `Expired` with
+`RevocationReason.None`, because the resource has no revoke flag. The XML docs of
+`VerifySubscriptionAsync` say so. Tests: one for the `Revoked` override and one for the
+`Refunded` override, each with a check of `RevocationReason` (both reason branches); one test
+that a direct verify returns `Expired` and `None`.
 
 One-time purchase (`ToPurchaseSnapshot`):
 
@@ -427,11 +438,25 @@ silent null.
 ### 5.5 HTTP for `Google.Apis.Auth`
 
 `Google.Apis.Auth` has its own HTTP stack. `GoogleHttpClientFactoryAdapter` derives from
-`Google.Apis.Http.HttpClientFactory` and overrides `CreateHandler` to return a handler from
-`IHttpMessageHandlerFactory.CreateHandler("StoreBilling.GooglePlay.Auth")`. So the token endpoint
-and the key download use a named client that the host can configure, with a 30 s timeout and
-redacted headers. Risk: Google's `ConfigurableHttpClient` may dispose the inner handler, and the
-factory owns it (section 11, row 2).
+`Google.Apis.Http.HttpClientFactory`. It overrides `CreateHandler` to return a handler from
+`IHttpMessageHandlerFactory.CreateHandler("StoreBilling.GooglePlay.Auth")`, so the token endpoint
+and the key download use a named client with redacted headers that the host can configure.
+
+`IHttpMessageHandlerFactory` returns only the handler pipeline. `HttpClient.Timeout` set with
+`ConfigureHttpClient` is a property of the `HttpClient`, so it does not reach Google's stack.
+Google wraps the handler in its own `ConfigurableMessageHandler` and `ConfigurableHttpClient`
+(default timeout 100 s, and its own retry and back-off). The adapter therefore sets both
+explicitly on the client that Google creates:
+
+- Timeout: it overrides `CreateHttpClient` and sets `Timeout = 30 s` on the created client (or, if
+  the override is not possible, adds a timeout `DelegatingHandler`; PR-A confirms which one works).
+- Retries: it sets the Google-side retry count to a single try (`NumTries = 1`, no retry on
+  unsuccessful responses or exceptions, no back-off), so the library does not retry (5.2).
+
+Tests (7.3): a key endpoint that never answers fails after about 30 s of fake time or wall time
+(not 100 s), and a key endpoint that returns 500 gets exactly one request. The same two tests run
+for the token endpoint (7.4). Risk: Google's `ConfigurableHttpClient` may dispose the inner
+handler, and the factory owns it (section 11, row 2).
 
 ### 5.6 GooglePlayNotificationParser
 
@@ -477,9 +502,13 @@ client):
 (singleton; holds the credential and its token cache); `PushTokenVerifier` (singleton);
 the named client `StoreBilling.GooglePlay.Auth` (timeout 30 s, redacted headers); the typed client
 `PlayDeveloperApiClient` (timeout 30 s, redacted headers; `configureHttpClient` applies to it);
-`GooglePlayVerifier` transient as `IStoreVerifier` and keyed `Store.GooglePlay`;
+`GooglePlayVerifier` transient as itself (`TryAddTransient<GooglePlayVerifier>()`, as the App Store
+package does with `AppStoreVerifier`, so a host can resolve it for the typed acknowledge
+methods), as `IStoreVerifier`, and keyed `Store.GooglePlay` (the two interface registrations
+resolve the concrete type);
 `IGooglePlayNotificationParser` transient (it uses the typed client). A test resolves the verifier
-twice: different clients, the same token provider.
+twice: different clients, the same token provider. A DI test also resolves `GooglePlayVerifier`
+directly and calls a typed acknowledge method.
 
 ## 6. Files and PR split
 
@@ -575,7 +604,8 @@ Cases: valid token; missing header; wrong scheme; header too long; `alg` `none`,
 `ES256`; bad signature; unknown `kid`; other key; wrong `aud`; wrong `iss`; both trusted `iss`
 values; expired (outside and inside tolerance); `iat` in the future; wrong `email`;
 `email_verified` false, missing, `"true"` string; key endpoint returns 500 → transient
-`StoreApiException`; key endpoint timeout; push options not set → `StoreConfigurationException`;
+`StoreApiException` after one request only (no Google-side retry); key endpoint timeout (30 s, not
+Google's 100 s default; 5.5); push options not set → `StoreConfigurationException`;
 the token never appears in an exception message or a captured log.
 
 ### 7.4 Service account access token without network
@@ -659,13 +689,16 @@ PR-C content:
 Repository settings (maintainer, not in a PR):
 
 - [ ] GitHub environment `nuget` with a required reviewer and the tag rule `v*`.
-- [ ] Secret `NUGET_API_KEY` in that environment only: a nuget.org key with scope "Push new
-      packages and package versions", glob `StoreBilling*`, expiry 365 days (Q5).
+- [ ] Secret `NUGET_API_KEY` in the `nuget` environment only, with required manual approval: a
+      nuget.org key with scope "Push new packages and package versions", scoped to the
+      `StoreBilling.*` package IDs, with an expiry (365 days; the maintainer renews it) (Q5).
+      Trusted publishing (OIDC) is a later option.
 - [ ] Required checks on `main` stay `lint`, `test`, `content-check`, `security`.
 
 Release:
 
-- [ ] Tag `v0.1.0` on the merge commit of PR-C; the workflow publishes; check the three packages on
+- [ ] The maintainer pushes the tag `v0.1.0` on the merge commit of PR-C; the workflow waits for
+      the approval of the `nuget` environment, then publishes; check the three packages on
       nuget.org and install them in an empty `net8.0` and `net10.0` project.
 - [ ] Close #4.
 
@@ -700,25 +733,32 @@ Release:
 | Personal data in `subscribeWithGoogleInfo` | Not modeled, so it is never deserialized or logged |
 | A public option exposes test hooks | `PushCertificatesUrl` is internal |
 
-## 12. Open questions
+## 12. Decisions and open points
 
-Each has a recommendation; the plan assumes the recommendation until the owner answers.
+### 12.1 Owner decisions (Q1–Q6, closed)
 
-- **Q1. `AcknowledgeAsync` and the purchase kind.** `PurchaseProof` does not say "subscription" or
-  "one-time". Options: (a) probe with a GET (5.3) and add typed methods on `GooglePlayVerifier`;
-  (b) add an optional `PurchaseKind` to `PurchaseProof` (core change). Recommended: (a); no core
-  change, and the GET makes the call idempotent.
-- **Q2. Acknowledge a pending purchase.** Google cannot acknowledge it. Options: throw
-  `InvalidOperationException`; do nothing. Recommended: throw, so the host does not think it
-  acknowledged (the purchase would be refunded after three days).
-- **Q3. Credentials.** Only `ServiceAccountJson` in 0.1.0, or also application default
-  credentials (workload identity). Recommended: JSON only; add an additive option later.
-- **Q4. Revoked and refunded subscriptions.** Google reports `EXPIRED` after a revoke. Recommended:
-  the parser sets `Revoked` (RTDN 12) and `Refunded` (voided, full refund); `VerifySubscriptionAsync`
-  alone returns `Expired`, because the resource has no revoke flag.
-- **Q5. NuGet publishing.** API key secret (as the workflow has now) or nuget.org trusted
-  publishing (OIDC, no long-lived key; availability to be confirmed). Recommended: API key in the
-  `nuget` environment for 0.1.0, scoped and with expiry; move to trusted publishing after it is
-  confirmed.
-- **Q6. `PENDING_PURCHASE_CANCELED`.** No core status matches. Recommended: `Expired` (no access);
-  the raw state stays on the raw model.
+- **Q1. `AcknowledgeAsync` and the purchase kind.** `AcknowledgeAsync(proof)` does one GET probe to
+  find the kind (5.3). `GooglePlayVerifier` also has the typed `AcknowledgeSubscriptionAsync` and
+  `AcknowledgePurchaseAsync`, which skip the probe. No core change.
+- **Q2. Acknowledge a pending purchase.** It throws `InvalidOperationException` (caller misuse).
+  The XML docs of all acknowledge methods say so.
+- **Q3. Credentials.** `ServiceAccountJson` only in 0.1.0. Application default credentials and
+  workload identity can come later as an additive option.
+- **Q4. Revoked and refunded subscriptions.** As recommended: the parser sets `Revoked` (RTDN 12)
+  and `Refunded` (voided, full refund), and sets `RevocationReason` with `Status` (5.4). A direct
+  `VerifySubscriptionAsync` returns `Expired`.
+- **Q5. NuGet publishing.** Publish with a `NUGET_API_KEY` scoped to the `StoreBilling.*` package
+  IDs, with an expiry, stored in the GitHub `nuget` environment with required manual approval. The
+  maintainer pushes the `v0.1.0` tag. nuget.org trusted publishing (OIDC) is a later option, after
+  its availability is confirmed.
+- **Q6. `PENDING_PURCHASE_CANCELED`.** A canceled pending purchase maps to `Expired` (no access was
+  granted); the raw state stays on the raw model.
+
+### 12.2 Unverified points to confirm in the PRs
+
+- **PR-A:** `Google.Apis.Auth` caches the Google keys per `CertificatesUrl`. The test design (7.3,
+  unique URL per test) depends on it. Confirm with a test that two URLs do not share keys.
+- **PR-B:** redelivery on non-transient errors for old voided tokens. The parser (5.6 step 5)
+  returns a notification without a snapshot for a non-transient error on a voided notification.
+  Confirm how Pub/Sub and Google behave for a token that is too old (410), and that a 2xx answer
+  from the host does not lose a refund that the host must handle.
