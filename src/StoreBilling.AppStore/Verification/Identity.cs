@@ -41,6 +41,12 @@ internal static class NotificationIdentity
     /// </summary>
     public static Identity From(NotificationPayload payload)
     {
+        if (string.IsNullOrEmpty(payload.NotificationType) || string.IsNullOrEmpty(payload.NotificationUuid))
+        {
+            throw new SignatureVerificationException(
+                VerificationFailure.MalformedData, "The notification has no notificationType or notificationUUID.");
+        }
+
         var summary = Present(payload.Summary);
         var appData = Present(payload.AppData);
         var externalPurchaseToken = Present(payload.ExternalPurchaseToken);

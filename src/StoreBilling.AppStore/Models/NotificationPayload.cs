@@ -11,21 +11,21 @@ namespace StoreBilling.AppStore;
 /// </summary>
 public sealed record NotificationPayload
 {
-    /// <summary>The notification type, for example <c>DID_RENEW</c>.</summary>
-    public string? NotificationType { get; init; }
+    /// <summary>The notification type (required), for example <c>DID_RENEW</c>.</summary>
+    public required string NotificationType { get; init; }
 
     /// <summary>The subtype, if any, for example <c>BILLING_RECOVERY</c>.</summary>
     public string? Subtype { get; init; }
 
     /// <summary>The unique ID of the notification. Use it to find duplicates.</summary>
     [JsonPropertyName("notificationUUID")]
-    public string? NotificationUuid { get; init; }
+    public required string NotificationUuid { get; init; }
 
     /// <summary>The notification version (<c>2.0</c>).</summary>
     public string? Version { get; init; }
 
     /// <summary>The date Apple signed the notification, in milliseconds since the Unix epoch.</summary>
-    public long? SignedDate { get; init; }
+    public required long SignedDate { get; init; }
 
     /// <summary>The app, environment and signed transaction data, for most notification types.</summary>
     public NotificationData? Data { get; init; }

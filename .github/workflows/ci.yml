@@ -31,21 +31,42 @@ jobs:
       - name: Format
         run: dotnet format StoreBilling.slnx --no-restore --verify-no-changes --severity warn
 
-  test:
-    name: test
-    runs-on: ubuntu-latest
+  test-os:
+    name: test (${{ matrix.os }}, ${{ matrix.framework }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        framework: [net8.0, net10.0]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
           global-json-file: global.json
-      - run: dotnet test StoreBilling.slnx -c Release --collect:"XPlat Code Coverage" --results-directory ./coverage --logger "trx"
+      - name: Test
+        shell: bash
+        run: dotnet test StoreBilling.slnx -c Release -f ${{ matrix.framework }} --collect:"XPlat Code Coverage" --results-directory ./coverage --logger "trx"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-results
+          name: test-results-${{ matrix.os }}-${{ matrix.framework }}
           path: coverage/
+
+  # The required check. It succeeds only when every matrix leg succeeds.
+  test:
+    name: test
+    if: always()
+    needs: test-os
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every test leg
+        env:
+          RESULT: ${{ needs.test-os.result }}
+        run: |
+          echo "test-os result: $RESULT"
+          [ "$RESULT" = "success" ]
 
   content:
     name: content-check

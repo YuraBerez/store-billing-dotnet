@@ -23,6 +23,12 @@ internal static class AppleRootCertificates
     /// <summary>Loads one DER-encoded certificate. Throws <see cref="CryptographicException"/> when it is not one.</summary>
     public static X509Certificate2 Load(byte[] der)
     {
+        // Reject PKCS#12 and PKCS#7 before any load: they trigger key derivation and are not DER certificates.
+        if (X509Certificate2.GetCertContentType(der) != X509ContentType.Cert)
+        {
+            throw new CryptographicException("The data is not a single DER certificate.");
+        }
+
 #if NET9_0_OR_GREATER
         return X509CertificateLoader.LoadCertificate(der);
 #else

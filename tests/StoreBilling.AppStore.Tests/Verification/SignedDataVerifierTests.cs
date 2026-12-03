@@ -48,6 +48,37 @@ public sealed class SignedDataVerifierTests : IDisposable
         Assert.Equal("Sandbox", renewal.Environment);
     }
 
+    [Theory]
+    [InlineData("notificationType")]
+    [InlineData("notificationUUID")]
+    [InlineData("signedDate")]
+    public async Task Notification_missing_a_required_field_is_rejected(string field)
+    {
+        var verifier = VerifierFactory.Create(ca);
+        var payload = TestPayloads.Notification();
+        payload.Remove(field);
+        var jws = TestJws.Sign(payload.ToJsonString(), ca);
+
+        var e = await Assert.ThrowsAsync<SignatureVerificationException>(() => verifier.VerifyNotificationAsync(jws));
+
+        Assert.Equal(VerificationFailure.MalformedData, e.Failure);
+    }
+
+    [Theory]
+    [InlineData("notificationType")]
+    [InlineData("notificationUUID")]
+    public async Task Notification_with_a_null_required_field_is_rejected(string field)
+    {
+        var verifier = VerifierFactory.Create(ca);
+        var payload = TestPayloads.Notification();
+        payload[field] = null;
+        var jws = TestJws.Sign(payload.ToJsonString(), ca);
+
+        var e = await Assert.ThrowsAsync<SignatureVerificationException>(() => verifier.VerifyNotificationAsync(jws));
+
+        Assert.Equal(VerificationFailure.MalformedData, e.Failure);
+    }
+
     [Fact]
     public async Task Valid_notification_is_decoded()
     {

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Time.Testing;
 using StoreBilling.AppStore.Tests.TestPki;
@@ -44,6 +45,19 @@ public sealed class ChainValidationTests : IDisposable
     {
         var verifier = VerifierFactory.Create(ca);
         var jws = TestJws.Sign(Transaction(), [ca.Leaf.RawData, [1, 2, 3], ca.Root.RawData], ca.SigningKey);
+
+        await AssertFailure(VerificationFailure.InvalidCertificateChain, () => verifier.VerifyTransactionAsync(jws));
+    }
+
+    [Theory]
+    [InlineData(X509ContentType.Pfx)]
+    [InlineData(X509ContentType.Pkcs7)]
+    public async Task X5c_entry_that_is_a_container_is_rejected(X509ContentType type)
+    {
+        var verifier = VerifierFactory.Create(ca);
+        var container = new X509Certificate2Collection(ca.Intermediate).Export(type, "pw")
+            ?? throw new InvalidOperationException("The export returned no data.");
+        var jws = TestJws.Sign(Transaction(), [ca.Leaf.RawData, container, ca.Root.RawData], ca.SigningKey);
 
         await AssertFailure(VerificationFailure.InvalidCertificateChain, () => verifier.VerifyTransactionAsync(jws));
     }

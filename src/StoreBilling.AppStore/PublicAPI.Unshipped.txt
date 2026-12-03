@@ -184,11 +184,11 @@ StoreBilling.AppStore.NotificationPayload.Equals(StoreBilling.AppStore.Notificat
 StoreBilling.AppStore.NotificationPayload.ExternalPurchaseToken.get -> System.Text.Json.JsonElement?
 StoreBilling.AppStore.NotificationPayload.ExternalPurchaseToken.init -> void
 StoreBilling.AppStore.NotificationPayload.NotificationPayload() -> void
-StoreBilling.AppStore.NotificationPayload.NotificationType.get -> string?
+StoreBilling.AppStore.NotificationPayload.NotificationType.get -> string!
 StoreBilling.AppStore.NotificationPayload.NotificationType.init -> void
-StoreBilling.AppStore.NotificationPayload.NotificationUuid.get -> string?
+StoreBilling.AppStore.NotificationPayload.NotificationUuid.get -> string!
 StoreBilling.AppStore.NotificationPayload.NotificationUuid.init -> void
-StoreBilling.AppStore.NotificationPayload.SignedDate.get -> long?
+StoreBilling.AppStore.NotificationPayload.SignedDate.get -> long
 StoreBilling.AppStore.NotificationPayload.SignedDate.init -> void
 StoreBilling.AppStore.NotificationPayload.Subtype.get -> string?
 StoreBilling.AppStore.NotificationPayload.Subtype.init -> void
