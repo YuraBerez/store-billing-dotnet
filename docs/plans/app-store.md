@@ -1,6 +1,6 @@
 # Plan: App Store package (first slice)
 
-Status: APPROVED; PR-A merged, PR-B in progress
+Status: APPROVED; PR-A and PR-B merged, PR-C in review
 Issues: #2 (App Store), #4 (core model, DI, release; only the parts the App Store package needs)
 Source of truth: [architecture](../architecture.md), [ADRs](../adr/README.md). This plan does not
 change a decision. When it must, it says so in "Changes to the architecture text" and asks first.

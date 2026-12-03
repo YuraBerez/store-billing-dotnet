@@ -1,0 +1,324 @@
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using StoreBilling.AppStore.Api;
+using StoreBilling.AppStore.Logging;
+using StoreBilling.AppStore.Serialization;
+
+namespace StoreBilling.AppStore;
+
+/// <summary>
+/// A client for the App Store Server API: Get Transaction Info, Get Transaction History, Get All
+/// Subscription Statuses and Request a Test Notification.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each request gets a new ES256 token, as Apple asks. The base URLs come from
+/// <see cref="AppStoreOptions.ProductionBaseUrl"/> and <see cref="AppStoreOptions.SandboxBaseUrl"/>.
+/// The client does not retry. Add a resilience handler to the <see cref="HttpClient"/> if you need
+/// retries; <see cref="StoreApiException.IsTransient"/> tells which failures a retry can fix.
+/// </para>
+/// <para>
+/// The signed values in the responses are not verified. Verify them with
+/// <see cref="SignedDataVerifier"/> before you use them.
+/// </para>
+/// </remarks>
+public sealed class AppStoreServerApiClient
+{
+    private const string NotFoundRetryableAccount = "4040002";
+    private const string NotFoundRetryableApp = "4040004";
+
+    private readonly HttpClient httpClient;
+    private readonly AppStoreOptions options;
+    private readonly TimeProvider timeProvider;
+    private readonly ILogger logger;
+
+    /// <summary>
+    /// Creates the client. The client imports the private key from the options. When you use
+    /// dependency injection, call <c>AddAppStore</c> instead: it shares one imported key between
+    /// all clients.
+    /// </summary>
+    /// <param name="httpClient">The HTTP client. The client does not dispose it.</param>
+    /// <param name="options">The App Store options. The API credentials are required for a call.</param>
+    /// <param name="timeProvider">The clock for the token dates.</param>
+    /// <param name="logger">The logger.</param>
+    /// <exception cref="StoreConfigurationException">Only some API credentials are set, or the key is not a P-256 PEM key.</exception>
+    public AppStoreServerApiClient(
+        HttpClient httpClient,
+        IOptions<AppStoreOptions> options,
+        TimeProvider timeProvider,
+        ILogger<AppStoreServerApiClient> logger)
+        : this(httpClient, new AppStoreTokenGenerator(options, timeProvider), options, timeProvider, logger)
+    {
+    }
+
+    internal AppStoreServerApiClient(
+        HttpClient httpClient,
+        AppStoreTokenGenerator tokenGenerator,
+        IOptions<AppStoreOptions> options,
+        TimeProvider timeProvider,
+        ILogger<AppStoreServerApiClient> logger)
+    {
+        ArgumentNullException.ThrowIfNull(httpClient);
+        ArgumentNullException.ThrowIfNull(tokenGenerator);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        this.httpClient = httpClient;
+        TokenGenerator = tokenGenerator;
+        this.options = options.Value;
+        this.timeProvider = timeProvider;
+        this.logger = logger;
+    }
+
+    internal AppStoreTokenGenerator TokenGenerator { get; }
+
+    /// <summary>Gets one transaction (<c>GET /inApps/v1/transactions/{transactionId}</c>).</summary>
+    /// <param name="environment">The environment to call.</param>
+    /// <param name="transactionId">Any transaction ID.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The signed transaction.</returns>
+    /// <exception cref="StoreApiException">The request failed. A 404 with error code <c>4040010</c> means the transaction was not found.</exception>
+    /// <exception cref="StoreConfigurationException">The API credentials are not set.</exception>
+    public Task<TransactionInfoResponse> GetTransactionInfoAsync(
+        StoreEnvironment environment,
+        string transactionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(transactionId);
+        return SendAsync(
+            "GetTransactionInfo",
+            environment,
+            HttpMethod.Get,
+            "inApps/v1/transactions/" + Uri.EscapeDataString(transactionId),
+            AppStoreJsonContext.Default.TransactionInfoResponse,
+            cancellationToken);
+    }
+
+    /// <summary>Gets one page of the transaction history of a customer (<c>GET /inApps/v2/history/{transactionId}</c>).</summary>
+    /// <param name="environment">The environment to call.</param>
+    /// <param name="transactionId">Any transaction ID of the customer.</param>
+    /// <param name="request">Filters and paging, if any.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>One page of signed transactions.</returns>
+    /// <exception cref="StoreApiException">The request failed.</exception>
+    /// <exception cref="StoreConfigurationException">The API credentials are not set.</exception>
+    public Task<HistoryResponse> GetTransactionHistoryAsync(
+        StoreEnvironment environment,
+        string transactionId,
+        TransactionHistoryRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(transactionId);
+        return SendAsync(
+            "GetTransactionHistory",
+            environment,
+            HttpMethod.Get,
+            "inApps/v2/history/" + Uri.EscapeDataString(transactionId) + HistoryQuery(request),
+            AppStoreJsonContext.Default.HistoryResponse,
+            cancellationToken);
+    }
+
+    /// <summary>Gets the status of all subscriptions of a customer (<c>GET /inApps/v1/subscriptions/{transactionId}</c>).</summary>
+    /// <param name="environment">The environment to call.</param>
+    /// <param name="transactionId">Any transaction ID of the customer.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The statuses, grouped by subscription group.</returns>
+    /// <exception cref="StoreApiException">The request failed.</exception>
+    /// <exception cref="StoreConfigurationException">The API credentials are not set.</exception>
+    public Task<StatusResponse> GetAllSubscriptionStatusesAsync(
+        StoreEnvironment environment,
+        string transactionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(transactionId);
+        return SendAsync(
+            "GetAllSubscriptionStatuses",
+            environment,
+            HttpMethod.Get,
+            "inApps/v1/subscriptions/" + Uri.EscapeDataString(transactionId),
+            AppStoreJsonContext.Default.StatusResponse,
+            cancellationToken);
+    }
+
+    /// <summary>Asks Apple to send a test notification to the configured URL (<c>POST /inApps/v1/notifications/test</c>).</summary>
+    /// <param name="environment">The environment to call.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The test notification token.</returns>
+    /// <exception cref="StoreApiException">The request failed.</exception>
+    /// <exception cref="StoreConfigurationException">The API credentials are not set.</exception>
+    public Task<SendTestNotificationResponse> RequestTestNotificationAsync(
+        StoreEnvironment environment,
+        CancellationToken cancellationToken = default) =>
+        SendAsync(
+            "RequestTestNotification",
+            environment,
+            HttpMethod.Post,
+            "inApps/v1/notifications/test",
+            AppStoreJsonContext.Default.SendTestNotificationResponse,
+            cancellationToken);
+
+    private static string HistoryQuery(TransactionHistoryRequest? request)
+    {
+        if (request is null)
+        {
+            return "";
+        }
+
+        var query = new List<string>();
+        if (request.Revision is not null)
+        {
+            query.Add("revision=" + Uri.EscapeDataString(request.Revision));
+        }
+
+        if (request.StartDate is { } start)
+        {
+            query.Add("startDate=" + start.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (request.EndDate is { } end)
+        {
+            query.Add("endDate=" + end.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture));
+        }
+
+        foreach (var productId in request.ProductIds ?? [])
+        {
+            query.Add("productId=" + Uri.EscapeDataString(productId));
+        }
+
+        if (request.Revoked is { } revoked)
+        {
+            query.Add(revoked ? "revoked=true" : "revoked=false");
+        }
+
+        if (request.Sort is not null)
+        {
+            query.Add("sort=" + Uri.EscapeDataString(request.Sort));
+        }
+
+        return query.Count == 0 ? "" : "?" + string.Join('&', query);
+    }
+
+    private Uri BuildUri(StoreEnvironment environment, string path)
+    {
+        var baseUrl = environment switch
+        {
+            StoreEnvironment.Production => options.ProductionBaseUrl,
+            StoreEnvironment.Sandbox => options.SandboxBaseUrl,
+            _ => throw new ArgumentOutOfRangeException(nameof(environment), environment, "Unknown environment."),
+        };
+        return new Uri(baseUrl.AbsoluteUri.TrimEnd('/') + "/" + path, UriKind.Absolute);
+    }
+
+    private async Task<T> SendAsync<T>(
+        string endpoint,
+        StoreEnvironment environment,
+        HttpMethod method,
+        string path,
+        JsonTypeInfo<T> typeInfo,
+        CancellationToken cancellationToken)
+    {
+        var uri = BuildUri(environment, path);
+        using var request = new HttpRequestMessage(method, uri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TokenGenerator.CreateToken());
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        var started = timeProvider.GetTimestamp();
+        try
+        {
+            using var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            var status = (int)response.StatusCode;
+            var elapsed = Elapsed(started);
+            AppStoreLog.ApiCallCompleted(logger, endpoint, environment, status, elapsed);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw Failure(endpoint, response, status, body);
+            }
+
+            return Deserialize(endpoint, body, typeInfo);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException e)
+        {
+            var elapsed = Elapsed(started);
+            AppStoreLog.ApiCallFailed(logger, endpoint, environment, "timeout", elapsed);
+            throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} timed out.", isTransient: true, inner: e);
+        }
+        catch (HttpRequestException e)
+        {
+            var elapsed = Elapsed(started);
+            AppStoreLog.ApiCallFailed(logger, endpoint, environment, "network error", elapsed);
+            throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} failed with a network error.", isTransient: true, inner: e);
+        }
+    }
+
+    private static T Deserialize<T>(string endpoint, byte[] body, JsonTypeInfo<T> typeInfo)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(body, typeInfo)
+                ?? throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} returned an empty body.", isTransient: false);
+        }
+        catch (JsonException e)
+        {
+            throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} returned a body that is not valid.", isTransient: false, inner: e);
+        }
+    }
+
+    private StoreApiException Failure(string endpoint, HttpResponseMessage response, int status, byte[] body)
+    {
+        var errorCode = ReadErrorCode(body);
+        var transient = status == 429
+            || status >= 500
+            || (status == 404 && errorCode is NotFoundRetryableAccount or NotFoundRetryableApp);
+        var retryAfter = status == 429 ? RetryAfter(response.Headers.RetryAfter) : null;
+        var message = errorCode is null
+            ? $"App Store Server API {endpoint} returned HTTP {status}."
+            : $"App Store Server API {endpoint} returned HTTP {status} (error code {errorCode}).";
+        return new StoreApiException(Store.AppStore, message, transient, status, errorCode, retryAfter);
+    }
+
+    private static string? ReadErrorCode(byte[] body)
+    {
+        if (body.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var error = JsonSerializer.Deserialize(body, AppStoreJsonContext.Default.ErrorResponse);
+            return error?.ErrorCode?.ToString(CultureInfo.InvariantCulture);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private TimeSpan? RetryAfter(RetryConditionHeaderValue? header)
+    {
+        if (header?.Delta is { } delta)
+        {
+            return delta;
+        }
+
+        if (header?.Date is { } date)
+        {
+            var wait = date - timeProvider.GetUtcNow();
+            return wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
+        }
+
+        return null;
+    }
+
+    private long Elapsed(long started) => (long)timeProvider.GetElapsedTime(started).TotalMilliseconds;
+}

@@ -122,10 +122,13 @@ StoreBilling.StoreApiException.RetryAfter.get -> System.TimeSpan?
 StoreBilling.StoreApiException.StatusCode.get -> int?
 StoreBilling.StoreApiException.Store.get -> StoreBilling.Store
 StoreBilling.StoreApiException.StoreApiException(StoreBilling.Store store, string! message, bool isTransient, int? statusCode = null, string? errorCode = null, System.TimeSpan? retryAfter = null, System.Exception? inner = null) -> void
+StoreBilling.StoreBillingBuilder
+StoreBilling.StoreBillingBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 StoreBilling.StoreBillingException
 StoreBilling.StoreBillingException.StoreBillingException() -> void
 StoreBilling.StoreBillingException.StoreBillingException(string! message) -> void
 StoreBilling.StoreBillingException.StoreBillingException(string! message, System.Exception? innerException) -> void
+StoreBilling.StoreBillingServiceCollectionExtensions
 StoreBilling.StoreConfigurationException
 StoreBilling.StoreConfigurationException.StoreConfigurationException(string! message) -> void
 StoreBilling.StoreConfigurationException.StoreConfigurationException(string! message, System.Exception? innerException) -> void
@@ -238,6 +241,7 @@ static StoreBilling.PurchaseProof.operator !=(StoreBilling.PurchaseProof? left, 
 static StoreBilling.PurchaseProof.operator ==(StoreBilling.PurchaseProof? left, StoreBilling.PurchaseProof? right) -> bool
 static StoreBilling.PurchaseSnapshot.operator !=(StoreBilling.PurchaseSnapshot? left, StoreBilling.PurchaseSnapshot? right) -> bool
 static StoreBilling.PurchaseSnapshot.operator ==(StoreBilling.PurchaseSnapshot? left, StoreBilling.PurchaseSnapshot? right) -> bool
+static StoreBilling.StoreBillingServiceCollectionExtensions.AddStoreBilling(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> StoreBilling.StoreBillingBuilder!
 static StoreBilling.StoreEnvironmentsExtensions.Includes(this StoreBilling.StoreEnvironments set, StoreBilling.StoreEnvironment environment) -> bool
 static StoreBilling.StoreNotification.operator !=(StoreBilling.StoreNotification? left, StoreBilling.StoreNotification? right) -> bool
 static StoreBilling.StoreNotification.operator ==(StoreBilling.StoreNotification? left, StoreBilling.StoreNotification? right) -> bool

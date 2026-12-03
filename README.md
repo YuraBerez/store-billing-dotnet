@@ -54,6 +54,50 @@ The verifier trusts only Apple Root CA - G3, embedded from
 the `signedDate` of the payload, as Apple's own libraries do; set `EnableOnlineChecks` to validate
 at the current time with an online revocation check.
 
+## App Store quick start
+
+```csharp
+using StoreBilling;
+using StoreBilling.AppStore;
+
+builder.Services.AddStoreBilling()
+    .AddAppStore(o =>
+    {
+        o.BundleId = "com.example.app";
+        o.AppAppleId = 1234567890;                          // required when Production is accepted
+        o.IssuerId = builder.Configuration["AppStore:IssuerId"]!;   // API credentials: all three or none
+        o.KeyId = builder.Configuration["AppStore:KeyId"]!;
+        o.PrivateKeyPem = builder.Configuration["AppStore:PrivateKey"]!; // the .p8 file (P-256)
+    });
+
+// Verify a proof from the app (a signed transaction or a transaction ID).
+app.MapPost("/purchases/app-store", async (ISubscriptionVerifier verifier, PurchaseRequest request) =>
+{
+    var snapshot = await verifier.VerifySubscriptionAsync(
+        new PurchaseProof(Store.AppStore, request.ProductId, request.Token));
+
+    // Grant access from snapshot.ProductIds, never from request.ProductId (the client sends it).
+    // Compare snapshot.AccountToken with the current user.
+    return snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()) ? Results.Ok() : Results.Forbid();
+});
+
+// App Store Server Notifications V2. No API credentials are needed for this.
+app.MapPost("/notifications/app-store", async (IAppStoreNotificationParser parser, SignedBody body) =>
+{
+    AppStoreNotification notification = await parser.ParseAsync(body.SignedPayload);
+    // Deduplicate on notification.NotificationId; use notification.Kind and notification.Subscription.
+    return Results.Ok();
+});
+```
+
+- Options are validated on start. Only some of the three API credentials set is an error.
+- A signed transaction makes the library call the API in its own environment. A transaction ID
+  calls Production, then Sandbox when Production does not know the transaction.
+- `VerifyPurchaseAsync` accepts only non-consumable products and checks the product ID.
+- `StoreApiException.IsTransient` tells which API failures a retry can fix. The library does not
+  retry; add a resilience handler with the `configureHttpClient` argument of `AddAppStore`. The
+  default timeout is 30 seconds.
+
 ## Build
 
 ```bash

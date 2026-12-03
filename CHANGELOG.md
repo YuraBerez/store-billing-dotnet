@@ -30,6 +30,29 @@ All notable changes are listed here. The format follows
   `LocalTesting`) is rejected. Optional online revocation check that fails closed.
 - `StoreBilling.AppStore` references `Microsoft.Extensions.Options` and
   `Microsoft.Extensions.Logging.Abstractions`.
+- `AddStoreBilling()` and `StoreBillingBuilder` in `StoreBilling`: register `TimeProvider.System`
+  and `ISubscriptionVerifier` as the composite.
+- `AppStoreServerApiClient`: Get Transaction Info, Get Transaction History, Get All Subscription
+  Statuses and Request a Test Notification. A new ES256 token for each request; Production and
+  Sandbox base URLs from the options; Apple errors map to `StoreApiException` (429, 5xx, network
+  errors, timeouts and the retryable 404 codes `4040002` and `4040004` are transient). No retries
+  in the library. Response models: `TransactionInfoResponse`, `HistoryResponse`, `StatusResponse`,
+  `SubscriptionGroupIdentifierItem`, `LastTransactionsItem`, `SendTestNotificationResponse`,
+  `TransactionHistoryRequest`.
+- `AppStoreMapper`: maps verified transactions and renewal info to `SubscriptionSnapshot` and
+  `PurchaseSnapshot` (status 5 uses `revocationType` first), and notification types to
+  `NotificationKind`.
+- `AppStoreVerifier` (`IStoreVerifier`): a signed transaction calls the API in its own environment;
+  a transaction ID calls Production, then Sandbox only on error `4040010`. Subscriptions come from
+  Get All Subscription Statuses. One-time purchases accept only non-consumable products with the
+  product ID of the proof. `AcknowledgeAsync` does nothing.
+- `IAppStoreNotificationParser` and `AppStoreNotificationParser`: verify a notification and the
+  signed transaction and renewal info inside it; return `AppStoreNotification` with the kind and
+  a snapshot.
+- `AddAppStore()`: options validated on start (bundle ID; app Apple ID when Production is
+  accepted; API credentials all or none; P-256 key), typed HTTP client with a 30-second timeout and
+  a hook for the host, keyed `IStoreVerifier` registration.
+- `StoreBilling.AppStore` references `Microsoft.Extensions.Http`.
 
 ### Changed
 

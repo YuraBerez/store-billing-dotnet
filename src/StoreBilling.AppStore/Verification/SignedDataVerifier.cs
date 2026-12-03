@@ -164,7 +164,7 @@ public sealed class SignedDataVerifier
         using var key = leaf.GetECDsaPublicKey()
             ?? throw new SignatureVerificationException(
                 VerificationFailure.InvalidSignature, "The signing certificate does not have an EC public key.");
-        if (!IsP256(key))
+        if (!EcCurves.IsP256(key))
         {
             throw new SignatureVerificationException(
                 VerificationFailure.InvalidSignature, "The signing key is not a P-256 key.");
@@ -176,19 +176,6 @@ public sealed class SignedDataVerifier
             throw new SignatureVerificationException(
                 VerificationFailure.InvalidSignature, "The signature does not match the signed data.");
         }
-    }
-
-    private static bool IsP256(ECDsa key)
-    {
-        if (key.KeySize != 256)
-        {
-            return false;
-        }
-
-        var curve = key.ExportParameters(false).Curve;
-        return curve.IsNamed
-            && (curve.Oid.Value == "1.2.840.10045.3.1.7"
-                || curve.Oid.FriendlyName is "nistP256" or "ECDSA_P256" or "secp256r1" or "prime256v1");
     }
 
     private Task<T> Run<T>(
