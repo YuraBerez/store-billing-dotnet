@@ -46,5 +46,16 @@ scripts/check-content.sh      forbidden-content check used by CI
 ## CI
 
 `.github/workflows/ci.yml` runs on GitHub-hosted runners: `lint` (build with warnings as
-errors + `dotnet format`), `test` (xUnit + coverage) and `content-check`. All three are required
+errors + `dotnet format`), `test` (xUnit + coverage), `content-check` and `security` (gitleaks secret scan + vulnerable NuGet packages). All four are required
 on `main`. CI tests on Linux only; `cross-platform.yml` runs the tests on Linux, Windows and macOS (by hand, or on a PR that changes chain or certificate code), and `release.yml` needs them on all three before it publishes. A `v*` tag runs `release.yml`, which publishes to NuGet; only a maintainer tags.
+
+## Security checks
+
+- Build: `AnalysisModeSecurity=All` turns every .NET security rule into a build error; NuGetAudit
+  fails restore on a known-vulnerable package (direct or transitive).
+- CI `security` job: gitleaks scans the full history and the pull request for secrets; the
+  vulnerable-package check runs `dotnet list package --vulnerable --include-transitive`.
+- GitHub: secret scanning with push protection, CodeQL code scanning (C# and Actions),
+  Dependabot alerts and security updates.
+- Never suppress a security rule to make the build pass; fix the code, or record the reason in
+  a justification next to a narrow suppression.
