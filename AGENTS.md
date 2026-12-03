@@ -5,7 +5,8 @@ This file is the single source of truth for AI assistants that work in this repo
 ## Project
 
 StoreBilling is a standalone, open-source .NET SDK for App Store and Google Play subscriptions.
-It has no dependency on, and no knowledge of, any application that uses it.
+It has no dependency on, and no knowledge of, any application that uses it. It targets
+`net8.0` and `net10.0`; CI runs the tests on both.
 
 ## Hard rules
 

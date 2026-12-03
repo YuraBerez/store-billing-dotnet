@@ -11,6 +11,8 @@ Google publishes a generated .NET client for the Play Developer API, but no stor
 StoreBilling gives a .NET backend one way to verify purchases and handle store notifications for
 both stores.
 
+Targets .NET 8 and .NET 10.
+
 ## Packages
 
 | Package | Purpose |

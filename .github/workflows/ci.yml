@@ -38,6 +38,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
+          dotnet-version: 8.0.x
           global-json-file: global.json
       - run: dotnet test StoreBilling.slnx -c Release --collect:"XPlat Code Coverage" --results-directory ./coverage --logger "trx"
       - uses: actions/upload-artifact@v4
