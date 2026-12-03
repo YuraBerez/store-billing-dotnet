@@ -4,8 +4,18 @@ public class SubscriptionSnapshotTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 
-    private static SubscriptionSnapshot Snapshot(SubscriptionStatus status, DateTimeOffset? expiresAt) =>
-        new(Store.AppStore, "premium_monthly", "1000000000000001", status, expiresAt, AutoRenews: true, IsSandbox: true);
+    private static SubscriptionSnapshot Snapshot(
+        SubscriptionStatus status, DateTimeOffset? expiresAt = null, DateTimeOffset? graceEndsAt = null) => new()
+        {
+            Store = Store.AppStore,
+            Environment = StoreEnvironment.Sandbox,
+            SubscriptionId = "1000000000000001",
+            ProductIds = ["premium_monthly"],
+            Status = status,
+            ExpiresAt = expiresAt,
+            GracePeriodEndsAt = graceEndsAt,
+            AutoRenews = true,
+        };
 
     [Fact]
     public void Active_before_expiry_grants_access() =>
@@ -21,13 +31,23 @@ public class SubscriptionSnapshotTests
 
     [Fact]
     public void Active_without_expiry_grants_access() =>
-        Assert.True(Snapshot(SubscriptionStatus.Active, null).GrantsAccess(Now));
+        Assert.True(Snapshot(SubscriptionStatus.Active).GrantsAccess(Now));
 
     [Fact]
-    public void Grace_period_grants_access_after_expiry() =>
-        Assert.True(Snapshot(SubscriptionStatus.GracePeriod, Now.AddDays(-1)).GrantsAccess(Now));
+    public void Grace_period_grants_access_until_it_ends() =>
+        Assert.True(Snapshot(SubscriptionStatus.GracePeriod, Now.AddDays(-1), Now.AddDays(2)).GrantsAccess(Now));
+
+    [Fact]
+    public void Grace_period_does_not_grant_access_after_it_ends() =>
+        Assert.False(Snapshot(SubscriptionStatus.GracePeriod, Now.AddDays(-5), Now.AddSeconds(-1)).GrantsAccess(Now));
+
+    [Fact]
+    public void Acknowledged_by_default() =>
+        Assert.True(Snapshot(SubscriptionStatus.Active).IsAcknowledged);
 
     [Theory]
+    [InlineData(SubscriptionStatus.Unknown)]
+    [InlineData(SubscriptionStatus.Pending)]
     [InlineData(SubscriptionStatus.OnHold)]
     [InlineData(SubscriptionStatus.Paused)]
     [InlineData(SubscriptionStatus.Expired)]
