@@ -27,6 +27,9 @@ public sealed class PushTokenVerifier
     /// <summary>The largest accepted <c>Authorization</c> header, in characters.</summary>
     internal const int MaxHeaderLength = 8 * 1024;
 
+    // 9999-12-31T23:59:59Z, the last second that DateTime can hold.
+    private const long MaxUnixSeconds = 253402300799;
+
     private const string BearerPrefix = "Bearer ";
 
     private static readonly TimeSpan clockTolerance = TimeSpan.FromSeconds(60);
@@ -191,24 +194,41 @@ public sealed class PushTokenVerifier
             throw Reject(VerificationFailure.MalformedData, "The push token is not valid JSON.");
         }
 
-        if (!string.Equals(header.Alg, "RS256", StringComparison.Ordinal))
-        {
-            throw Reject(VerificationFailure.UnsupportedAlgorithm, "The push token must use RS256.");
-        }
-
+        JsonWebSignature.Header libraryHeader;
+        JsonWebSignature.Payload libraryPayload;
         try
         {
             // The same parse that Google.Apis.Auth runs, so that a claim of the wrong type is malformed data here.
-            _ = NewtonsoftJsonSerializer.Instance.Deserialize<JsonWebSignature.Header>(Encoding.UTF8.GetString(headerJson));
-            _ = NewtonsoftJsonSerializer.Instance.Deserialize<JsonWebSignature.Payload>(Encoding.UTF8.GetString(payloadJson));
+            libraryHeader = NewtonsoftJsonSerializer.Instance.Deserialize<JsonWebSignature.Header>(Encoding.UTF8.GetString(headerJson));
+            libraryPayload = NewtonsoftJsonSerializer.Instance.Deserialize<JsonWebSignature.Payload>(Encoding.UTF8.GetString(payloadJson));
         }
         catch (Exception e) when (e is Newtonsoft.Json.JsonException or FormatException or InvalidCastException or ArgumentException)
         {
             throw Reject(VerificationFailure.MalformedData, "The push token has a claim of the wrong type.", e);
         }
 
+        // The algorithm is read with the parser of the library (case-insensitive names, last value wins),
+        // so the RS256 rule applies to the value that the library uses. The System.Text.Json value must agree.
+        if (!string.Equals(libraryHeader.Algorithm, "RS256", StringComparison.Ordinal)
+            || !string.Equals(header.Alg, "RS256", StringComparison.Ordinal))
+        {
+            throw Reject(VerificationFailure.UnsupportedAlgorithm, "The push token must use RS256.");
+        }
+
+        // The library converts these values to dates without a range check. A value outside the
+        // range throws before the signature is read, and that must not look like a key outage.
+        if (!IsUnixTimeInRange(libraryPayload.IssuedAtTimeSeconds)
+            || !IsUnixTimeInRange(libraryPayload.ExpirationTimeSeconds)
+            || !IsUnixTimeInRange(libraryPayload.NotBeforeTimeSeconds))
+        {
+            throw Reject(VerificationFailure.MalformedData, "The push token has a time claim that is out of range.");
+        }
+
         return claims;
     }
+
+    private static bool IsUnixTimeInRange(long? seconds) =>
+        seconds is null or (>= 0 and <= MaxUnixSeconds);
 
     private byte[] DecodeBase64Url(string value)
     {

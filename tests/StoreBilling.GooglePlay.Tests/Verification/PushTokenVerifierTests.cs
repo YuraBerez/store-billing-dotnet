@@ -160,6 +160,40 @@ public sealed class PushTokenVerifierTests : IDisposable
         Assert.Empty(harness.Handler.Requests);
     }
 
+    [Theory]
+    [InlineData("{\"alg\":\"RS256\",\"Alg\":\"ES256\"}")]
+    [InlineData("{\"alg\":\"RS256\",\"alg\":\"ES256\"}")]
+    [InlineData("{\"alg\":\"ES256\",\"ALG\":\"RS256\"}")]
+    public async Task Duplicate_or_case_variant_algorithm_is_rejected(string headerJson)
+    {
+        var e = await Assert.ThrowsAsync<SignatureVerificationException>(() => harness.Verifier.VerifyAsync(Bearer(key.Sign(headerJson, PushClaims.Valid().ToJsonString()))));
+
+        Assert.Equal(VerificationFailure.UnsupportedAlgorithm, e.Failure);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("iat", 100000000000000)]
+    [InlineData("exp", 100000000000000)]
+    [InlineData("nbf", 100000000000000)]
+    [InlineData("iat", 253402300800)]
+    [InlineData("exp", long.MaxValue)]
+    [InlineData("iat", -1)]
+    [InlineData("exp", -1)]
+    [InlineData("nbf", -1)]
+    [InlineData("exp", long.MinValue)]
+    public async Task Time_claim_out_of_range_is_malformed_not_a_key_outage(string claim, long value)
+    {
+        var claims = PushClaims.Valid();
+        claims[claim] = value;
+
+        var e = await Assert.ThrowsAsync<SignatureVerificationException>(() => harness.Verifier.VerifyAsync(Bearer(key.Sign(claims))));
+
+        Assert.Equal(VerificationFailure.MalformedData, e.Failure);
+        Assert.Empty(harness.Handler.Requests);
+        Assert.DoesNotContain(harness.Logger.Entries, x => x.EventId.Id == 1002);
+    }
+
     [Fact]
     public async Task Missing_algorithm_is_rejected()
     {

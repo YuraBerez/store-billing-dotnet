@@ -69,6 +69,8 @@ All notable changes are listed here. The format follows
   issuer, audience, time with 60 seconds of tolerance, `email` and `email_verified`). Keys that
   cannot be read give a transient `StoreApiException`. Key requests use the named client
   `StoreBilling.GooglePlay.Auth` with a 30-second timeout and no retry.
+  The `iat`, `exp` and `nbf` claims must be in the range 0 to 9999-12-31, and `alg` is read with the
+  same parser as the library (a duplicate or case-variant `alg` key is rejected).
 - `StoreBilling.GooglePlay` references `Google.Apis.Auth` 1.78.0, `Microsoft.Extensions.Http`,
   `Microsoft.Extensions.Options` and `Microsoft.Extensions.Logging.Abstractions`. The package is
   not AOT-compatible (`Google.Apis.Auth` brings `Newtonsoft.Json`).
