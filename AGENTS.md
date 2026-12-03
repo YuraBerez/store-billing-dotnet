@@ -1,0 +1,50 @@
+# AGENTS.md — rules for AI coding agents
+
+This file is the single source of truth for AI assistants that work in this repository.
+
+## Project
+
+StoreBilling is a standalone, open-source .NET SDK for App Store and Google Play subscriptions.
+It has no dependency on, and no knowledge of, any application that uses it. It targets
+`net8.0` and `net10.0`; CI runs the tests on both.
+
+## Hard rules
+
+- **No external project references.** Code, comments, docs, samples, test fixtures, commit
+  messages, pull request and issue text, and package metadata must not mention any application,
+  company project, private repository, internal ticket, cloud resource name or business detail.
+  Use neutral placeholders (`com.example.app`, `premium_monthly`). CI rejects forbidden content.
+- **No secrets.** Never commit store keys, certificates with private keys, real receipts or
+  purchase tokens. Generate synthetic test data in the tests.
+- **Public API is a contract.** Every public member has XML docs. Breaking changes go in
+  `CHANGELOG.md` and follow SemVer.
+
+## Workflow
+
+1. Branch from `main`; open a pull request into `main` (direct pushes are blocked).
+2. Write tests first for new behavior. Cover the happy path, errors and edge cases.
+3. Run before you push:
+
+   ```bash
+   dotnet build StoreBilling.slnx -c Release        # warnings are errors
+   dotnet format StoreBilling.slnx --verify-no-changes --severity warn
+   dotnet test StoreBilling.slnx -c Release
+   ```
+
+4. Add a `CHANGELOG.md` entry under `[Unreleased]`.
+
+## Layout
+
+```text
+src/StoreBilling/             store-neutral model and abstractions (no store SDK dependencies)
+src/StoreBilling.AppStore/    App Store implementation
+src/StoreBilling.GooglePlay/  Google Play implementation
+tests/                        xUnit tests, one project per package
+scripts/check-content.sh      forbidden-content check used by CI
+```
+
+## CI
+
+`.github/workflows/ci.yml` runs on GitHub-hosted runners: `lint` (build with warnings as
+errors + `dotnet format`), `test` (xUnit + coverage) and `content-check`. All three are required
+on `main`. A `v*` tag runs `release.yml`, which publishes to NuGet; only a maintainer tags.

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Google Play support: subscriptionsv2 and Real-time Developer Notifications.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StoreBilling\StoreBilling.csproj" />
+  </ItemGroup>
+
+</Project>
