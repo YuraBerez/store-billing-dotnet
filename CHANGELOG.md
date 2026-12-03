@@ -55,6 +55,9 @@ All notable changes are listed here. The format follows
   accepted; API credentials all or none; P-256 key), typed HTTP client with a 30-second timeout and
   a hook for the host, keyed `IStoreVerifier` registration.
 - `StoreBilling.AppStore` references `Microsoft.Extensions.Http`.
+- `AppStoreServerApiClient.GetNotificationHistoryAsync` (Get Notification History) with the
+  `NotificationHistoryRequest` filters and paging, and `AppStoreNotificationHistory`, which
+  verifies and parses each recovered notification like a pushed one.
 
 ### Changed
 

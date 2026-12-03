@@ -13,6 +13,20 @@ StoreBilling.AppStore.AppStoreNotification.Subscription.get -> StoreBilling.Subs
 StoreBilling.AppStore.AppStoreNotification.Subscription.init -> void
 StoreBilling.AppStore.AppStoreNotification.Transaction.get -> StoreBilling.AppStore.JwsTransaction?
 StoreBilling.AppStore.AppStoreNotification.Transaction.init -> void
+StoreBilling.AppStore.AppStoreNotificationHistory
+StoreBilling.AppStore.AppStoreNotificationHistory.AppStoreNotificationHistory(StoreBilling.AppStore.AppStoreServerApiClient! client, StoreBilling.AppStore.IAppStoreNotificationParser! parser) -> void
+StoreBilling.AppStore.AppStoreNotificationHistory.GetAllAsync(StoreBilling.StoreEnvironment environment, StoreBilling.AppStore.NotificationHistoryRequest! request, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.AppStore.AppStoreNotification!>!
+StoreBilling.AppStore.AppStoreNotificationHistory.GetPageAsync(StoreBilling.StoreEnvironment environment, StoreBilling.AppStore.NotificationHistoryRequest! request, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.AppStoreNotificationHistoryPage!>!
+StoreBilling.AppStore.AppStoreNotificationHistoryPage
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.<Clone>$() -> StoreBilling.AppStore.AppStoreNotificationHistoryPage!
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.AppStoreNotificationHistoryPage() -> void
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.Equals(StoreBilling.AppStore.AppStoreNotificationHistoryPage? other) -> bool
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.HasMore.get -> bool
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.HasMore.init -> void
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.Notifications.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.AppStore.AppStoreNotification!>!
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.Notifications.init -> void
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.PaginationToken.get -> string?
+StoreBilling.AppStore.AppStoreNotificationHistoryPage.PaginationToken.init -> void
 StoreBilling.AppStore.AppStoreNotificationParser
 StoreBilling.AppStore.AppStoreNotificationParser.AppStoreNotificationParser(StoreBilling.AppStore.SignedDataVerifier! verifier, Microsoft.Extensions.Logging.ILogger<StoreBilling.AppStore.AppStoreNotificationParser!>! logger) -> void
 StoreBilling.AppStore.AppStoreNotificationParser.ParseAsync(string! signedPayload, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.AppStoreNotification!>!
@@ -43,6 +57,7 @@ StoreBilling.AppStore.AppStoreServerApiClient
 StoreBilling.AppStore.AppStoreServerApiClient.AppStoreServerApiClient(System.Net.Http.HttpClient! httpClient, Microsoft.Extensions.Options.IOptions<StoreBilling.AppStore.AppStoreOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.AppStore.AppStoreServerApiClient!>! logger) -> void
 StoreBilling.AppStore.AppStoreServerApiClient.Dispose() -> void
 StoreBilling.AppStore.AppStoreServerApiClient.GetAllSubscriptionStatusesAsync(StoreBilling.StoreEnvironment environment, string! transactionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.StatusResponse!>!
+StoreBilling.AppStore.AppStoreServerApiClient.GetNotificationHistoryAsync(StoreBilling.StoreEnvironment environment, StoreBilling.AppStore.NotificationHistoryRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.NotificationHistoryResponse!>!
 StoreBilling.AppStore.AppStoreServerApiClient.GetTransactionHistoryAsync(StoreBilling.StoreEnvironment environment, string! transactionId, StoreBilling.AppStore.TransactionHistoryRequest? request = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.HistoryResponse!>!
 StoreBilling.AppStore.AppStoreServerApiClient.GetTransactionInfoAsync(StoreBilling.StoreEnvironment environment, string! transactionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.TransactionInfoResponse!>!
 StoreBilling.AppStore.AppStoreServerApiClient.RequestTestNotificationAsync(StoreBilling.StoreEnvironment environment, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.SendTestNotificationResponse!>!
@@ -235,6 +250,42 @@ StoreBilling.AppStore.NotificationData.SignedTransactionInfo.get -> string?
 StoreBilling.AppStore.NotificationData.SignedTransactionInfo.init -> void
 StoreBilling.AppStore.NotificationData.Status.get -> int?
 StoreBilling.AppStore.NotificationData.Status.init -> void
+StoreBilling.AppStore.NotificationHistoryItem
+StoreBilling.AppStore.NotificationHistoryItem.<Clone>$() -> StoreBilling.AppStore.NotificationHistoryItem!
+StoreBilling.AppStore.NotificationHistoryItem.Equals(StoreBilling.AppStore.NotificationHistoryItem? other) -> bool
+StoreBilling.AppStore.NotificationHistoryItem.NotificationHistoryItem() -> void
+StoreBilling.AppStore.NotificationHistoryItem.SendAttempts.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.AppStore.NotificationSendAttempt!>?
+StoreBilling.AppStore.NotificationHistoryItem.SendAttempts.init -> void
+StoreBilling.AppStore.NotificationHistoryItem.SignedPayload.get -> string!
+StoreBilling.AppStore.NotificationHistoryItem.SignedPayload.init -> void
+StoreBilling.AppStore.NotificationHistoryRequest
+StoreBilling.AppStore.NotificationHistoryRequest.<Clone>$() -> StoreBilling.AppStore.NotificationHistoryRequest!
+StoreBilling.AppStore.NotificationHistoryRequest.EndDate.get -> System.DateTimeOffset
+StoreBilling.AppStore.NotificationHistoryRequest.EndDate.init -> void
+StoreBilling.AppStore.NotificationHistoryRequest.Equals(StoreBilling.AppStore.NotificationHistoryRequest? other) -> bool
+StoreBilling.AppStore.NotificationHistoryRequest.NotificationHistoryRequest() -> void
+StoreBilling.AppStore.NotificationHistoryRequest.NotificationSubtype.get -> string?
+StoreBilling.AppStore.NotificationHistoryRequest.NotificationSubtype.init -> void
+StoreBilling.AppStore.NotificationHistoryRequest.NotificationType.get -> string?
+StoreBilling.AppStore.NotificationHistoryRequest.NotificationType.init -> void
+StoreBilling.AppStore.NotificationHistoryRequest.OnlyFailures.get -> bool?
+StoreBilling.AppStore.NotificationHistoryRequest.OnlyFailures.init -> void
+StoreBilling.AppStore.NotificationHistoryRequest.PaginationToken.get -> string?
+StoreBilling.AppStore.NotificationHistoryRequest.PaginationToken.init -> void
+StoreBilling.AppStore.NotificationHistoryRequest.StartDate.get -> System.DateTimeOffset
+StoreBilling.AppStore.NotificationHistoryRequest.StartDate.init -> void
+StoreBilling.AppStore.NotificationHistoryRequest.TransactionId.get -> string?
+StoreBilling.AppStore.NotificationHistoryRequest.TransactionId.init -> void
+StoreBilling.AppStore.NotificationHistoryResponse
+StoreBilling.AppStore.NotificationHistoryResponse.<Clone>$() -> StoreBilling.AppStore.NotificationHistoryResponse!
+StoreBilling.AppStore.NotificationHistoryResponse.Equals(StoreBilling.AppStore.NotificationHistoryResponse? other) -> bool
+StoreBilling.AppStore.NotificationHistoryResponse.HasMore.get -> bool
+StoreBilling.AppStore.NotificationHistoryResponse.HasMore.init -> void
+StoreBilling.AppStore.NotificationHistoryResponse.NotificationHistory.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.AppStore.NotificationHistoryItem!>!
+StoreBilling.AppStore.NotificationHistoryResponse.NotificationHistory.init -> void
+StoreBilling.AppStore.NotificationHistoryResponse.NotificationHistoryResponse() -> void
+StoreBilling.AppStore.NotificationHistoryResponse.PaginationToken.get -> string?
+StoreBilling.AppStore.NotificationHistoryResponse.PaginationToken.init -> void
 StoreBilling.AppStore.NotificationPayload
 StoreBilling.AppStore.NotificationPayload.<Clone>$() -> StoreBilling.AppStore.NotificationPayload!
 StoreBilling.AppStore.NotificationPayload.AppData.get -> System.Text.Json.JsonElement?
@@ -259,6 +310,14 @@ StoreBilling.AppStore.NotificationPayload.UnclaimInfo.get -> System.Text.Json.Js
 StoreBilling.AppStore.NotificationPayload.UnclaimInfo.init -> void
 StoreBilling.AppStore.NotificationPayload.Version.get -> string?
 StoreBilling.AppStore.NotificationPayload.Version.init -> void
+StoreBilling.AppStore.NotificationSendAttempt
+StoreBilling.AppStore.NotificationSendAttempt.<Clone>$() -> StoreBilling.AppStore.NotificationSendAttempt!
+StoreBilling.AppStore.NotificationSendAttempt.AttemptDate.get -> long
+StoreBilling.AppStore.NotificationSendAttempt.AttemptDate.init -> void
+StoreBilling.AppStore.NotificationSendAttempt.Equals(StoreBilling.AppStore.NotificationSendAttempt? other) -> bool
+StoreBilling.AppStore.NotificationSendAttempt.NotificationSendAttempt() -> void
+StoreBilling.AppStore.NotificationSendAttempt.SendAttemptResult.get -> string?
+StoreBilling.AppStore.NotificationSendAttempt.SendAttemptResult.init -> void
 StoreBilling.AppStore.SendTestNotificationResponse
 StoreBilling.AppStore.SendTestNotificationResponse.<Clone>$() -> StoreBilling.AppStore.SendTestNotificationResponse!
 StoreBilling.AppStore.SendTestNotificationResponse.Equals(StoreBilling.AppStore.SendTestNotificationResponse? other) -> bool
@@ -316,6 +375,9 @@ override StoreBilling.AppStore.AppStoreNotification.<Clone>$() -> StoreBilling.A
 override StoreBilling.AppStore.AppStoreNotification.Equals(object? obj) -> bool
 override StoreBilling.AppStore.AppStoreNotification.GetHashCode() -> int
 override StoreBilling.AppStore.AppStoreNotification.ToString() -> string!
+override StoreBilling.AppStore.AppStoreNotificationHistoryPage.Equals(object? obj) -> bool
+override StoreBilling.AppStore.AppStoreNotificationHistoryPage.GetHashCode() -> int
+override StoreBilling.AppStore.AppStoreNotificationHistoryPage.ToString() -> string!
 override StoreBilling.AppStore.HistoryResponse.Equals(object? obj) -> bool
 override StoreBilling.AppStore.HistoryResponse.GetHashCode() -> int
 override StoreBilling.AppStore.HistoryResponse.ToString() -> string!
@@ -331,9 +393,21 @@ override StoreBilling.AppStore.LastTransactionsItem.ToString() -> string!
 override StoreBilling.AppStore.NotificationData.Equals(object? obj) -> bool
 override StoreBilling.AppStore.NotificationData.GetHashCode() -> int
 override StoreBilling.AppStore.NotificationData.ToString() -> string!
+override StoreBilling.AppStore.NotificationHistoryItem.Equals(object? obj) -> bool
+override StoreBilling.AppStore.NotificationHistoryItem.GetHashCode() -> int
+override StoreBilling.AppStore.NotificationHistoryItem.ToString() -> string!
+override StoreBilling.AppStore.NotificationHistoryRequest.Equals(object? obj) -> bool
+override StoreBilling.AppStore.NotificationHistoryRequest.GetHashCode() -> int
+override StoreBilling.AppStore.NotificationHistoryRequest.ToString() -> string!
+override StoreBilling.AppStore.NotificationHistoryResponse.Equals(object? obj) -> bool
+override StoreBilling.AppStore.NotificationHistoryResponse.GetHashCode() -> int
+override StoreBilling.AppStore.NotificationHistoryResponse.ToString() -> string!
 override StoreBilling.AppStore.NotificationPayload.Equals(object? obj) -> bool
 override StoreBilling.AppStore.NotificationPayload.GetHashCode() -> int
 override StoreBilling.AppStore.NotificationPayload.ToString() -> string!
+override StoreBilling.AppStore.NotificationSendAttempt.Equals(object? obj) -> bool
+override StoreBilling.AppStore.NotificationSendAttempt.GetHashCode() -> int
+override StoreBilling.AppStore.NotificationSendAttempt.ToString() -> string!
 override StoreBilling.AppStore.SendTestNotificationResponse.Equals(object? obj) -> bool
 override StoreBilling.AppStore.SendTestNotificationResponse.GetHashCode() -> int
 override StoreBilling.AppStore.SendTestNotificationResponse.ToString() -> string!
@@ -356,6 +430,8 @@ static StoreBilling.AppStore.AppStoreMapper.ToPurchaseSnapshot(StoreBilling.AppS
 static StoreBilling.AppStore.AppStoreMapper.ToSubscriptionSnapshot(StoreBilling.AppStore.JwsTransaction! transaction, StoreBilling.AppStore.JwsRenewalInfo? renewalInfo, int? status) -> StoreBilling.SubscriptionSnapshot!
 static StoreBilling.AppStore.AppStoreNotification.operator !=(StoreBilling.AppStore.AppStoreNotification? left, StoreBilling.AppStore.AppStoreNotification? right) -> bool
 static StoreBilling.AppStore.AppStoreNotification.operator ==(StoreBilling.AppStore.AppStoreNotification? left, StoreBilling.AppStore.AppStoreNotification? right) -> bool
+static StoreBilling.AppStore.AppStoreNotificationHistoryPage.operator !=(StoreBilling.AppStore.AppStoreNotificationHistoryPage? left, StoreBilling.AppStore.AppStoreNotificationHistoryPage? right) -> bool
+static StoreBilling.AppStore.AppStoreNotificationHistoryPage.operator ==(StoreBilling.AppStore.AppStoreNotificationHistoryPage? left, StoreBilling.AppStore.AppStoreNotificationHistoryPage? right) -> bool
 static StoreBilling.AppStore.AppStoreStoreBillingBuilderExtensions.AddAppStore(this StoreBilling.StoreBillingBuilder! builder, System.Action<StoreBilling.AppStore.AppStoreOptions!>! configure, System.Action<Microsoft.Extensions.DependencyInjection.IHttpClientBuilder!>? configureHttpClient = null) -> StoreBilling.StoreBillingBuilder!
 static StoreBilling.AppStore.HistoryResponse.operator !=(StoreBilling.AppStore.HistoryResponse? left, StoreBilling.AppStore.HistoryResponse? right) -> bool
 static StoreBilling.AppStore.HistoryResponse.operator ==(StoreBilling.AppStore.HistoryResponse? left, StoreBilling.AppStore.HistoryResponse? right) -> bool
@@ -367,8 +443,16 @@ static StoreBilling.AppStore.LastTransactionsItem.operator !=(StoreBilling.AppSt
 static StoreBilling.AppStore.LastTransactionsItem.operator ==(StoreBilling.AppStore.LastTransactionsItem? left, StoreBilling.AppStore.LastTransactionsItem? right) -> bool
 static StoreBilling.AppStore.NotificationData.operator !=(StoreBilling.AppStore.NotificationData? left, StoreBilling.AppStore.NotificationData? right) -> bool
 static StoreBilling.AppStore.NotificationData.operator ==(StoreBilling.AppStore.NotificationData? left, StoreBilling.AppStore.NotificationData? right) -> bool
+static StoreBilling.AppStore.NotificationHistoryItem.operator !=(StoreBilling.AppStore.NotificationHistoryItem? left, StoreBilling.AppStore.NotificationHistoryItem? right) -> bool
+static StoreBilling.AppStore.NotificationHistoryItem.operator ==(StoreBilling.AppStore.NotificationHistoryItem? left, StoreBilling.AppStore.NotificationHistoryItem? right) -> bool
+static StoreBilling.AppStore.NotificationHistoryRequest.operator !=(StoreBilling.AppStore.NotificationHistoryRequest? left, StoreBilling.AppStore.NotificationHistoryRequest? right) -> bool
+static StoreBilling.AppStore.NotificationHistoryRequest.operator ==(StoreBilling.AppStore.NotificationHistoryRequest? left, StoreBilling.AppStore.NotificationHistoryRequest? right) -> bool
+static StoreBilling.AppStore.NotificationHistoryResponse.operator !=(StoreBilling.AppStore.NotificationHistoryResponse? left, StoreBilling.AppStore.NotificationHistoryResponse? right) -> bool
+static StoreBilling.AppStore.NotificationHistoryResponse.operator ==(StoreBilling.AppStore.NotificationHistoryResponse? left, StoreBilling.AppStore.NotificationHistoryResponse? right) -> bool
 static StoreBilling.AppStore.NotificationPayload.operator !=(StoreBilling.AppStore.NotificationPayload? left, StoreBilling.AppStore.NotificationPayload? right) -> bool
 static StoreBilling.AppStore.NotificationPayload.operator ==(StoreBilling.AppStore.NotificationPayload? left, StoreBilling.AppStore.NotificationPayload? right) -> bool
+static StoreBilling.AppStore.NotificationSendAttempt.operator !=(StoreBilling.AppStore.NotificationSendAttempt? left, StoreBilling.AppStore.NotificationSendAttempt? right) -> bool
+static StoreBilling.AppStore.NotificationSendAttempt.operator ==(StoreBilling.AppStore.NotificationSendAttempt? left, StoreBilling.AppStore.NotificationSendAttempt? right) -> bool
 static StoreBilling.AppStore.SendTestNotificationResponse.operator !=(StoreBilling.AppStore.SendTestNotificationResponse? left, StoreBilling.AppStore.SendTestNotificationResponse? right) -> bool
 static StoreBilling.AppStore.SendTestNotificationResponse.operator ==(StoreBilling.AppStore.SendTestNotificationResponse? left, StoreBilling.AppStore.SendTestNotificationResponse? right) -> bool
 static StoreBilling.AppStore.StatusResponse.operator !=(StoreBilling.AppStore.StatusResponse? left, StoreBilling.AppStore.StatusResponse? right) -> bool

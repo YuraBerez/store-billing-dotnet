@@ -98,6 +98,39 @@ app.MapPost("/notifications/app-store", async (IAppStoreNotificationParser parse
   retry; add a resilience handler with the `configureHttpClient` argument of `AddAppStore`. The
   default timeout is 30 seconds.
 
+## Recovering missed notifications
+
+Apple keeps a history of the notifications it tried to send: 180 days in Production, 30 days in
+Sandbox. After an outage, read the history and process what you missed. Each notification goes
+through the same verification and parsing as a pushed one. This needs the API credentials.
+
+```csharp
+using StoreBilling;
+using StoreBilling.AppStore;
+
+// AppStoreNotificationHistory comes from AddAppStore.
+var request = new NotificationHistoryRequest
+{
+    StartDate = DateTimeOffset.UtcNow.AddDays(-2),
+    EndDate = DateTimeOffset.UtcNow,
+    OnlyFailures = true, // only notifications that did not reach your server
+};
+
+await foreach (AppStoreNotification notification in history.GetAllAsync(StoreEnvironment.Production, request))
+{
+    // Deduplicate on notification.NotificationId, then handle it as a pushed notification.
+}
+```
+
+- `GetAllAsync` follows the pagination token until Apple has no more pages. `GetPageAsync` gets
+  one page (at most 20 records) with `HasMore` and `PaginationToken`.
+- Filters: `NotificationType`, `NotificationSubtype` (needs a type), `TransactionId` (not with a
+  type) and `OnlyFailures`. A request that breaks these rules throws `ArgumentException`.
+- Apple can list a notification that your server already got, so deduplicate on `NotificationId`.
+- A payload that fails verification throws `SignatureVerificationException`.
+- To read the raw records, call `AppStoreServerApiClient.GetNotificationHistoryAsync`. The signed
+  payloads are then not verified.
+
 ## Build
 
 ```bash
