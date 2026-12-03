@@ -1,4 +1,21 @@
 #nullable enable
+StoreBilling.AppStore.AppStoreMapper
+StoreBilling.AppStore.AppStoreNotification
+StoreBilling.AppStore.AppStoreNotification.AppStoreNotification() -> void
+StoreBilling.AppStore.AppStoreNotification.Equals(StoreBilling.AppStore.AppStoreNotification? other) -> bool
+StoreBilling.AppStore.AppStoreNotification.Payload.get -> StoreBilling.AppStore.NotificationPayload!
+StoreBilling.AppStore.AppStoreNotification.Payload.init -> void
+StoreBilling.AppStore.AppStoreNotification.Purchase.get -> StoreBilling.PurchaseSnapshot?
+StoreBilling.AppStore.AppStoreNotification.Purchase.init -> void
+StoreBilling.AppStore.AppStoreNotification.RenewalInfo.get -> StoreBilling.AppStore.JwsRenewalInfo?
+StoreBilling.AppStore.AppStoreNotification.RenewalInfo.init -> void
+StoreBilling.AppStore.AppStoreNotification.Subscription.get -> StoreBilling.SubscriptionSnapshot?
+StoreBilling.AppStore.AppStoreNotification.Subscription.init -> void
+StoreBilling.AppStore.AppStoreNotification.Transaction.get -> StoreBilling.AppStore.JwsTransaction?
+StoreBilling.AppStore.AppStoreNotification.Transaction.init -> void
+StoreBilling.AppStore.AppStoreNotificationParser
+StoreBilling.AppStore.AppStoreNotificationParser.AppStoreNotificationParser(StoreBilling.AppStore.SignedDataVerifier! verifier, Microsoft.Extensions.Logging.ILogger<StoreBilling.AppStore.AppStoreNotificationParser!>! logger) -> void
+StoreBilling.AppStore.AppStoreNotificationParser.ParseAsync(string! signedPayload, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.AppStoreNotification!>!
 StoreBilling.AppStore.AppStoreOptions
 StoreBilling.AppStore.AppStoreOptions.AcceptedEnvironments.get -> StoreBilling.StoreEnvironments
 StoreBilling.AppStore.AppStoreOptions.AcceptedEnvironments.set -> void
@@ -22,6 +39,38 @@ StoreBilling.AppStore.AppStoreOptions.ProductionBaseUrl.set -> void
 StoreBilling.AppStore.AppStoreOptions.RootCertificates.get -> System.Collections.Generic.IList<byte[]!>!
 StoreBilling.AppStore.AppStoreOptions.SandboxBaseUrl.get -> System.Uri!
 StoreBilling.AppStore.AppStoreOptions.SandboxBaseUrl.set -> void
+StoreBilling.AppStore.AppStoreServerApiClient
+StoreBilling.AppStore.AppStoreServerApiClient.AppStoreServerApiClient(System.Net.Http.HttpClient! httpClient, Microsoft.Extensions.Options.IOptions<StoreBilling.AppStore.AppStoreOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.AppStore.AppStoreServerApiClient!>! logger) -> void
+StoreBilling.AppStore.AppStoreServerApiClient.Dispose() -> void
+StoreBilling.AppStore.AppStoreServerApiClient.GetAllSubscriptionStatusesAsync(StoreBilling.StoreEnvironment environment, string! transactionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.StatusResponse!>!
+StoreBilling.AppStore.AppStoreServerApiClient.GetTransactionHistoryAsync(StoreBilling.StoreEnvironment environment, string! transactionId, StoreBilling.AppStore.TransactionHistoryRequest? request = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.HistoryResponse!>!
+StoreBilling.AppStore.AppStoreServerApiClient.GetTransactionInfoAsync(StoreBilling.StoreEnvironment environment, string! transactionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.TransactionInfoResponse!>!
+StoreBilling.AppStore.AppStoreServerApiClient.RequestTestNotificationAsync(StoreBilling.StoreEnvironment environment, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.SendTestNotificationResponse!>!
+StoreBilling.AppStore.AppStoreStoreBillingBuilderExtensions
+StoreBilling.AppStore.AppStoreVerifier
+StoreBilling.AppStore.AppStoreVerifier.AcknowledgeAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.AppStore.AppStoreVerifier.AppStoreVerifier(StoreBilling.AppStore.SignedDataVerifier! verifier, StoreBilling.AppStore.AppStoreServerApiClient! client, Microsoft.Extensions.Options.IOptions<StoreBilling.AppStore.AppStoreOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.AppStore.AppStoreVerifier!>! logger) -> void
+StoreBilling.AppStore.AppStoreVerifier.Store.get -> StoreBilling.Store
+StoreBilling.AppStore.AppStoreVerifier.VerifyPurchaseAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.PurchaseSnapshot!>!
+StoreBilling.AppStore.AppStoreVerifier.VerifySubscriptionAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.SubscriptionSnapshot!>!
+StoreBilling.AppStore.HistoryResponse
+StoreBilling.AppStore.HistoryResponse.<Clone>$() -> StoreBilling.AppStore.HistoryResponse!
+StoreBilling.AppStore.HistoryResponse.AppAppleId.get -> long?
+StoreBilling.AppStore.HistoryResponse.AppAppleId.init -> void
+StoreBilling.AppStore.HistoryResponse.BundleId.get -> string?
+StoreBilling.AppStore.HistoryResponse.BundleId.init -> void
+StoreBilling.AppStore.HistoryResponse.Environment.get -> string?
+StoreBilling.AppStore.HistoryResponse.Environment.init -> void
+StoreBilling.AppStore.HistoryResponse.Equals(StoreBilling.AppStore.HistoryResponse? other) -> bool
+StoreBilling.AppStore.HistoryResponse.HasMore.get -> bool
+StoreBilling.AppStore.HistoryResponse.HasMore.init -> void
+StoreBilling.AppStore.HistoryResponse.HistoryResponse() -> void
+StoreBilling.AppStore.HistoryResponse.Revision.get -> string?
+StoreBilling.AppStore.HistoryResponse.Revision.init -> void
+StoreBilling.AppStore.HistoryResponse.SignedTransactions.get -> System.Collections.Generic.IReadOnlyList<string!>!
+StoreBilling.AppStore.HistoryResponse.SignedTransactions.init -> void
+StoreBilling.AppStore.IAppStoreNotificationParser
+StoreBilling.AppStore.IAppStoreNotificationParser.ParseAsync(string! signedPayload, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.AppStoreNotification!>!
 StoreBilling.AppStore.JwsRenewalInfo
 StoreBilling.AppStore.JwsRenewalInfo.<Clone>$() -> StoreBilling.AppStore.JwsRenewalInfo!
 StoreBilling.AppStore.JwsRenewalInfo.AdvancedCommerceInfo.get -> System.Text.Json.JsonElement?
@@ -154,6 +203,18 @@ StoreBilling.AppStore.JwsTransaction.Type.get -> string?
 StoreBilling.AppStore.JwsTransaction.Type.init -> void
 StoreBilling.AppStore.JwsTransaction.WebOrderLineItemId.get -> string?
 StoreBilling.AppStore.JwsTransaction.WebOrderLineItemId.init -> void
+StoreBilling.AppStore.LastTransactionsItem
+StoreBilling.AppStore.LastTransactionsItem.<Clone>$() -> StoreBilling.AppStore.LastTransactionsItem!
+StoreBilling.AppStore.LastTransactionsItem.Equals(StoreBilling.AppStore.LastTransactionsItem? other) -> bool
+StoreBilling.AppStore.LastTransactionsItem.LastTransactionsItem() -> void
+StoreBilling.AppStore.LastTransactionsItem.OriginalTransactionId.get -> string?
+StoreBilling.AppStore.LastTransactionsItem.OriginalTransactionId.init -> void
+StoreBilling.AppStore.LastTransactionsItem.SignedRenewalInfo.get -> string?
+StoreBilling.AppStore.LastTransactionsItem.SignedRenewalInfo.init -> void
+StoreBilling.AppStore.LastTransactionsItem.SignedTransactionInfo.get -> string?
+StoreBilling.AppStore.LastTransactionsItem.SignedTransactionInfo.init -> void
+StoreBilling.AppStore.LastTransactionsItem.Status.get -> int?
+StoreBilling.AppStore.LastTransactionsItem.Status.init -> void
 StoreBilling.AppStore.NotificationData
 StoreBilling.AppStore.NotificationData.<Clone>$() -> StoreBilling.AppStore.NotificationData!
 StoreBilling.AppStore.NotificationData.AppAppleId.get -> long?
@@ -198,28 +259,123 @@ StoreBilling.AppStore.NotificationPayload.UnclaimInfo.get -> System.Text.Json.Js
 StoreBilling.AppStore.NotificationPayload.UnclaimInfo.init -> void
 StoreBilling.AppStore.NotificationPayload.Version.get -> string?
 StoreBilling.AppStore.NotificationPayload.Version.init -> void
+StoreBilling.AppStore.SendTestNotificationResponse
+StoreBilling.AppStore.SendTestNotificationResponse.<Clone>$() -> StoreBilling.AppStore.SendTestNotificationResponse!
+StoreBilling.AppStore.SendTestNotificationResponse.Equals(StoreBilling.AppStore.SendTestNotificationResponse? other) -> bool
+StoreBilling.AppStore.SendTestNotificationResponse.SendTestNotificationResponse() -> void
+StoreBilling.AppStore.SendTestNotificationResponse.TestNotificationToken.get -> string!
+StoreBilling.AppStore.SendTestNotificationResponse.TestNotificationToken.init -> void
 StoreBilling.AppStore.SignedDataVerifier
 StoreBilling.AppStore.SignedDataVerifier.SignedDataVerifier(Microsoft.Extensions.Options.IOptions<StoreBilling.AppStore.AppStoreOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.AppStore.SignedDataVerifier!>! logger) -> void
 StoreBilling.AppStore.SignedDataVerifier.VerifyNotificationAsync(string! signedPayload, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.NotificationPayload!>!
 StoreBilling.AppStore.SignedDataVerifier.VerifyRenewalInfoAsync(string! signedRenewalInfo, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.JwsRenewalInfo!>!
 StoreBilling.AppStore.SignedDataVerifier.VerifyTransactionAsync(string! signedTransaction, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.AppStore.JwsTransaction!>!
+StoreBilling.AppStore.StatusResponse
+StoreBilling.AppStore.StatusResponse.<Clone>$() -> StoreBilling.AppStore.StatusResponse!
+StoreBilling.AppStore.StatusResponse.AppAppleId.get -> long?
+StoreBilling.AppStore.StatusResponse.AppAppleId.init -> void
+StoreBilling.AppStore.StatusResponse.BundleId.get -> string?
+StoreBilling.AppStore.StatusResponse.BundleId.init -> void
+StoreBilling.AppStore.StatusResponse.Data.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.AppStore.SubscriptionGroupIdentifierItem!>!
+StoreBilling.AppStore.StatusResponse.Data.init -> void
+StoreBilling.AppStore.StatusResponse.Environment.get -> string?
+StoreBilling.AppStore.StatusResponse.Environment.init -> void
+StoreBilling.AppStore.StatusResponse.Equals(StoreBilling.AppStore.StatusResponse? other) -> bool
+StoreBilling.AppStore.StatusResponse.StatusResponse() -> void
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem.<Clone>$() -> StoreBilling.AppStore.SubscriptionGroupIdentifierItem!
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem.Equals(StoreBilling.AppStore.SubscriptionGroupIdentifierItem? other) -> bool
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem.LastTransactions.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.AppStore.LastTransactionsItem!>!
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem.LastTransactions.init -> void
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem.SubscriptionGroupIdentifier.get -> string?
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem.SubscriptionGroupIdentifier.init -> void
+StoreBilling.AppStore.SubscriptionGroupIdentifierItem.SubscriptionGroupIdentifierItem() -> void
+StoreBilling.AppStore.TransactionHistoryRequest
+StoreBilling.AppStore.TransactionHistoryRequest.<Clone>$() -> StoreBilling.AppStore.TransactionHistoryRequest!
+StoreBilling.AppStore.TransactionHistoryRequest.EndDate.get -> System.DateTimeOffset?
+StoreBilling.AppStore.TransactionHistoryRequest.EndDate.init -> void
+StoreBilling.AppStore.TransactionHistoryRequest.Equals(StoreBilling.AppStore.TransactionHistoryRequest? other) -> bool
+StoreBilling.AppStore.TransactionHistoryRequest.ProductIds.get -> System.Collections.Generic.IReadOnlyList<string!>?
+StoreBilling.AppStore.TransactionHistoryRequest.ProductIds.init -> void
+StoreBilling.AppStore.TransactionHistoryRequest.Revision.get -> string?
+StoreBilling.AppStore.TransactionHistoryRequest.Revision.init -> void
+StoreBilling.AppStore.TransactionHistoryRequest.Revoked.get -> bool?
+StoreBilling.AppStore.TransactionHistoryRequest.Revoked.init -> void
+StoreBilling.AppStore.TransactionHistoryRequest.Sort.get -> string?
+StoreBilling.AppStore.TransactionHistoryRequest.Sort.init -> void
+StoreBilling.AppStore.TransactionHistoryRequest.StartDate.get -> System.DateTimeOffset?
+StoreBilling.AppStore.TransactionHistoryRequest.StartDate.init -> void
+StoreBilling.AppStore.TransactionHistoryRequest.TransactionHistoryRequest() -> void
+StoreBilling.AppStore.TransactionInfoResponse
+StoreBilling.AppStore.TransactionInfoResponse.<Clone>$() -> StoreBilling.AppStore.TransactionInfoResponse!
+StoreBilling.AppStore.TransactionInfoResponse.Equals(StoreBilling.AppStore.TransactionInfoResponse? other) -> bool
+StoreBilling.AppStore.TransactionInfoResponse.SignedTransactionInfo.get -> string!
+StoreBilling.AppStore.TransactionInfoResponse.SignedTransactionInfo.init -> void
+StoreBilling.AppStore.TransactionInfoResponse.TransactionInfoResponse() -> void
+override StoreBilling.AppStore.AppStoreNotification.<Clone>$() -> StoreBilling.AppStore.AppStoreNotification!
+override StoreBilling.AppStore.AppStoreNotification.Equals(object? obj) -> bool
+override StoreBilling.AppStore.AppStoreNotification.GetHashCode() -> int
+override StoreBilling.AppStore.AppStoreNotification.ToString() -> string!
+override StoreBilling.AppStore.HistoryResponse.Equals(object? obj) -> bool
+override StoreBilling.AppStore.HistoryResponse.GetHashCode() -> int
+override StoreBilling.AppStore.HistoryResponse.ToString() -> string!
 override StoreBilling.AppStore.JwsRenewalInfo.Equals(object? obj) -> bool
 override StoreBilling.AppStore.JwsRenewalInfo.GetHashCode() -> int
 override StoreBilling.AppStore.JwsRenewalInfo.ToString() -> string!
 override StoreBilling.AppStore.JwsTransaction.Equals(object? obj) -> bool
 override StoreBilling.AppStore.JwsTransaction.GetHashCode() -> int
 override StoreBilling.AppStore.JwsTransaction.ToString() -> string!
+override StoreBilling.AppStore.LastTransactionsItem.Equals(object? obj) -> bool
+override StoreBilling.AppStore.LastTransactionsItem.GetHashCode() -> int
+override StoreBilling.AppStore.LastTransactionsItem.ToString() -> string!
 override StoreBilling.AppStore.NotificationData.Equals(object? obj) -> bool
 override StoreBilling.AppStore.NotificationData.GetHashCode() -> int
 override StoreBilling.AppStore.NotificationData.ToString() -> string!
 override StoreBilling.AppStore.NotificationPayload.Equals(object? obj) -> bool
 override StoreBilling.AppStore.NotificationPayload.GetHashCode() -> int
 override StoreBilling.AppStore.NotificationPayload.ToString() -> string!
+override StoreBilling.AppStore.SendTestNotificationResponse.Equals(object? obj) -> bool
+override StoreBilling.AppStore.SendTestNotificationResponse.GetHashCode() -> int
+override StoreBilling.AppStore.SendTestNotificationResponse.ToString() -> string!
+override StoreBilling.AppStore.StatusResponse.Equals(object? obj) -> bool
+override StoreBilling.AppStore.StatusResponse.GetHashCode() -> int
+override StoreBilling.AppStore.StatusResponse.ToString() -> string!
+override StoreBilling.AppStore.SubscriptionGroupIdentifierItem.Equals(object? obj) -> bool
+override StoreBilling.AppStore.SubscriptionGroupIdentifierItem.GetHashCode() -> int
+override StoreBilling.AppStore.SubscriptionGroupIdentifierItem.ToString() -> string!
+override StoreBilling.AppStore.TransactionHistoryRequest.Equals(object? obj) -> bool
+override StoreBilling.AppStore.TransactionHistoryRequest.GetHashCode() -> int
+override StoreBilling.AppStore.TransactionHistoryRequest.ToString() -> string!
+override StoreBilling.AppStore.TransactionInfoResponse.Equals(object? obj) -> bool
+override StoreBilling.AppStore.TransactionInfoResponse.GetHashCode() -> int
+override StoreBilling.AppStore.TransactionInfoResponse.ToString() -> string!
+override sealed StoreBilling.AppStore.AppStoreNotification.Equals(StoreBilling.StoreNotification? other) -> bool
+static StoreBilling.AppStore.AppStoreMapper.ToEnvironment(string? environment) -> StoreBilling.StoreEnvironment?
+static StoreBilling.AppStore.AppStoreMapper.ToNotificationKind(string! notificationType, string? subtype) -> StoreBilling.NotificationKind
+static StoreBilling.AppStore.AppStoreMapper.ToPurchaseSnapshot(StoreBilling.AppStore.JwsTransaction! transaction) -> StoreBilling.PurchaseSnapshot!
+static StoreBilling.AppStore.AppStoreMapper.ToSubscriptionSnapshot(StoreBilling.AppStore.JwsTransaction! transaction, StoreBilling.AppStore.JwsRenewalInfo? renewalInfo, int? status) -> StoreBilling.SubscriptionSnapshot!
+static StoreBilling.AppStore.AppStoreNotification.operator !=(StoreBilling.AppStore.AppStoreNotification? left, StoreBilling.AppStore.AppStoreNotification? right) -> bool
+static StoreBilling.AppStore.AppStoreNotification.operator ==(StoreBilling.AppStore.AppStoreNotification? left, StoreBilling.AppStore.AppStoreNotification? right) -> bool
+static StoreBilling.AppStore.AppStoreStoreBillingBuilderExtensions.AddAppStore(this StoreBilling.StoreBillingBuilder! builder, System.Action<StoreBilling.AppStore.AppStoreOptions!>! configure, System.Action<Microsoft.Extensions.DependencyInjection.IHttpClientBuilder!>? configureHttpClient = null) -> StoreBilling.StoreBillingBuilder!
+static StoreBilling.AppStore.HistoryResponse.operator !=(StoreBilling.AppStore.HistoryResponse? left, StoreBilling.AppStore.HistoryResponse? right) -> bool
+static StoreBilling.AppStore.HistoryResponse.operator ==(StoreBilling.AppStore.HistoryResponse? left, StoreBilling.AppStore.HistoryResponse? right) -> bool
 static StoreBilling.AppStore.JwsRenewalInfo.operator !=(StoreBilling.AppStore.JwsRenewalInfo? left, StoreBilling.AppStore.JwsRenewalInfo? right) -> bool
 static StoreBilling.AppStore.JwsRenewalInfo.operator ==(StoreBilling.AppStore.JwsRenewalInfo? left, StoreBilling.AppStore.JwsRenewalInfo? right) -> bool
 static StoreBilling.AppStore.JwsTransaction.operator !=(StoreBilling.AppStore.JwsTransaction? left, StoreBilling.AppStore.JwsTransaction? right) -> bool
 static StoreBilling.AppStore.JwsTransaction.operator ==(StoreBilling.AppStore.JwsTransaction? left, StoreBilling.AppStore.JwsTransaction? right) -> bool
+static StoreBilling.AppStore.LastTransactionsItem.operator !=(StoreBilling.AppStore.LastTransactionsItem? left, StoreBilling.AppStore.LastTransactionsItem? right) -> bool
+static StoreBilling.AppStore.LastTransactionsItem.operator ==(StoreBilling.AppStore.LastTransactionsItem? left, StoreBilling.AppStore.LastTransactionsItem? right) -> bool
 static StoreBilling.AppStore.NotificationData.operator !=(StoreBilling.AppStore.NotificationData? left, StoreBilling.AppStore.NotificationData? right) -> bool
 static StoreBilling.AppStore.NotificationData.operator ==(StoreBilling.AppStore.NotificationData? left, StoreBilling.AppStore.NotificationData? right) -> bool
 static StoreBilling.AppStore.NotificationPayload.operator !=(StoreBilling.AppStore.NotificationPayload? left, StoreBilling.AppStore.NotificationPayload? right) -> bool
 static StoreBilling.AppStore.NotificationPayload.operator ==(StoreBilling.AppStore.NotificationPayload? left, StoreBilling.AppStore.NotificationPayload? right) -> bool
+static StoreBilling.AppStore.SendTestNotificationResponse.operator !=(StoreBilling.AppStore.SendTestNotificationResponse? left, StoreBilling.AppStore.SendTestNotificationResponse? right) -> bool
+static StoreBilling.AppStore.SendTestNotificationResponse.operator ==(StoreBilling.AppStore.SendTestNotificationResponse? left, StoreBilling.AppStore.SendTestNotificationResponse? right) -> bool
+static StoreBilling.AppStore.StatusResponse.operator !=(StoreBilling.AppStore.StatusResponse? left, StoreBilling.AppStore.StatusResponse? right) -> bool
+static StoreBilling.AppStore.StatusResponse.operator ==(StoreBilling.AppStore.StatusResponse? left, StoreBilling.AppStore.StatusResponse? right) -> bool
+static StoreBilling.AppStore.SubscriptionGroupIdentifierItem.operator !=(StoreBilling.AppStore.SubscriptionGroupIdentifierItem? left, StoreBilling.AppStore.SubscriptionGroupIdentifierItem? right) -> bool
+static StoreBilling.AppStore.SubscriptionGroupIdentifierItem.operator ==(StoreBilling.AppStore.SubscriptionGroupIdentifierItem? left, StoreBilling.AppStore.SubscriptionGroupIdentifierItem? right) -> bool
+static StoreBilling.AppStore.TransactionHistoryRequest.operator !=(StoreBilling.AppStore.TransactionHistoryRequest? left, StoreBilling.AppStore.TransactionHistoryRequest? right) -> bool
+static StoreBilling.AppStore.TransactionHistoryRequest.operator ==(StoreBilling.AppStore.TransactionHistoryRequest? left, StoreBilling.AppStore.TransactionHistoryRequest? right) -> bool
+static StoreBilling.AppStore.TransactionInfoResponse.operator !=(StoreBilling.AppStore.TransactionInfoResponse? left, StoreBilling.AppStore.TransactionInfoResponse? right) -> bool
+static StoreBilling.AppStore.TransactionInfoResponse.operator ==(StoreBilling.AppStore.TransactionInfoResponse? left, StoreBilling.AppStore.TransactionInfoResponse? right) -> bool

@@ -89,7 +89,7 @@ public sealed class SignedDataVerifierTests : IDisposable
 
         Assert.Equal("DID_RENEW", notification.NotificationType);
         Assert.Equal("BILLING_RECOVERY", notification.Subtype);
-        Assert.Equal("002e14d5-51f5-4503-b5a8-c3a1af68eb20", notification.NotificationUuid);
+        Assert.Equal(TestPayloads.NotificationUuid, notification.NotificationUuid);
         Assert.Equal("2.0", notification.Version);
         Assert.NotNull(notification.Data);
         Assert.Equal(TestPayloads.AppAppleId, notification.Data.AppAppleId);

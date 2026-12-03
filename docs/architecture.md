@@ -55,6 +55,9 @@ Every layer is public, so advanced users can skip the facade.
 | 4 | Mapping | `AppStoreMapper` → snapshots, `AppStoreNotification` | `GooglePlayMapper` → snapshots, `GooglePlayNotification` |
 | 5 | Facade | `AppStoreVerifier` : `IStoreVerifier`; `AppStoreNotificationParser` | `GooglePlayVerifier` : `IStoreVerifier`; `GooglePlayNotificationParser` |
 
+`IStoreVerifier : ISubscriptionVerifier` adds the `Store` property. The composite takes
+`IEnumerable<IStoreVerifier>` and sends each proof to the verifier of its store.
+
 ## Core model
 
 ```csharp
@@ -96,10 +99,10 @@ public interface IGooglePlayNotificationParser
 | `Status` | renewal info + transaction | `subscriptionState` |
 | `StartedAt`, `ExpiresAt`, `GracePeriodEndsAt` | `originalPurchaseDate`, `expiresDate`, `gracePeriodExpiresDate` | `startTime`, `lineItems[].expiryTime`, grace end |
 | `AutoRenews`, `RenewalProductId` | `autoRenewStatus`, `autoRenewProductId` | `autoRenewingPlan` |
-| `OfferType` | `offerType` (intro, promotional, offer code, win-back) | offer phase of the line item |
+| `OfferType` | `offerType` (intro, promotional, offer code, win-back, retention) | offer phase of the line item |
 | `Price`, `Currency` | `price`, `currency` | line item price (when present) |
 | `AccountToken` | `appAccountToken` | `externalAccountIdentifiers.obfuscatedExternalAccountId` |
-| `Ownership` | `inAppOwnershipType` (purchased, family shared) | purchased |
+| `Ownership` | `inAppOwnershipType` (purchased, family shared, assigned) | purchased |
 | `IsAcknowledged` | always `true` | `acknowledgementState` |
 | `RevocationReason` | `revocationReason` | canceled-state reason |
 
@@ -116,7 +119,7 @@ with `AutoRenews = false`. `GrantsAccess(now)` is `true` for `Active` before `Ex
 | `TransactionId` | `transactionId` | `orderId` (may be empty) |
 | `PurchaseToken` | — | the token the app sent |
 | `LineItems` (list of `ProductId`, `Quantity`, `PurchaseOptionId`, `OfferId`) | one item: `productId`, `quantity` | `productLineItem[]` with `productOfferDetails` |
-| `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`) | `revocationDate` → `Refunded` | `purchaseStateContext.purchaseState` |
+| `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`) | `revocationDate` → `Refunded` (`Canceled` for `FAMILY_REVOKE`) | `purchaseStateContext.purchaseState` |
 | `PurchasedAt` | `purchaseDate` | `purchaseCompletionTime` |
 | `AccountToken` | `appAccountToken` | `obfuscatedExternalAccountId` |
 | `Ownership` | `inAppOwnershipType` | purchased |
@@ -165,13 +168,17 @@ services.AddStoreBilling()
 - `ISubscriptionVerifier` resolves to `CompositeSubscriptionVerifier`, which dispatches on
   `PurchaseProof.Store`. Store verifiers are also registered as keyed services (`Store.AppStore`,
   `Store.GooglePlay`).
-- Each `Add…` returns an `IHttpClientBuilder` hook so the host can add retries and timeouts.
+- Each `Add…` returns the builder, so the calls chain. It takes an optional
+  `Action<IHttpClientBuilder>`, so the host can add retries and change the timeout (default 30 s).
+  The library does not retry.
 - Options are validated on start (`ValidateOnStart`).
 
 ## Environments (App Store)
 
 - `AcceptedEnvironments` defaults to Production and Sandbox, because App Review uses Sandbox
   against a production backend.
+- The Production and Sandbox base URLs are options (`ProductionBaseUrl`, `SandboxBaseUrl`). The
+  defaults are the current Apple hosts.
 - When the proof is a JWS, the library reads `environment` from it and calls that base URL.
   Only a bare transaction ID uses "Production, then Sandbox on 404".
 - `Xcode` and `LocalTesting` data does not chain to Apple Root CA G3 and is rejected.

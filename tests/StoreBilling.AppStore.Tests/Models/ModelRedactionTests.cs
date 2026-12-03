@@ -1,9 +1,11 @@
+using StoreBilling.AppStore.Tests.TestPki;
+
 namespace StoreBilling.AppStore.Tests.Models;
 
 public class ModelRedactionTests
 {
     private const string Signed = "synthetic.signed.value";
-    private const string AccountToken = "7e3fb20b-4cdb-47cc-936d-99d65f608138";
+    private const string AccountToken = TestPayloads.AccountToken;
 
     [Fact]
     public void NotificationData_hides_signed_values()
@@ -30,7 +32,7 @@ public class ModelRedactionTests
         var payload = new NotificationPayload
         {
             NotificationType = "DID_RENEW",
-            NotificationUuid = "002e14d5-51f5-4503-b5a8-c3a1af68eb20",
+            NotificationUuid = TestPayloads.NotificationUuid,
             SignedDate = 1,
             Data = new NotificationData { SignedTransactionInfo = Signed },
         };

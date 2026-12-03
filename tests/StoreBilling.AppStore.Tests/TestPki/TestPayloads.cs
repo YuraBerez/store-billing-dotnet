@@ -10,6 +10,10 @@ internal static class TestPayloads
     public const string ProductId = "premium_monthly";
     public const string TransactionId = "1000000000000002";
     public const string OriginalTransactionId = "1000000000000001";
+    public const string AccountToken = "00000000-0000-4000-8000-000000000001";
+    public const string NotificationUuid = "00000000-0000-4000-8000-000000000002";
+    public const string RequestIdentifier = "00000000-0000-4000-8000-000000000003";
+    public const string ExternalPurchaseId = "external-purchase-1";
 
     public static readonly DateTimeOffset SignedDate = new(2025, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
@@ -26,7 +30,7 @@ internal static class TestPayloads
         ["expiresDate"] = SignedDate.AddDays(29).ToUnixTimeMilliseconds(),
         ["quantity"] = 1,
         ["type"] = "Auto-Renewable Subscription",
-        ["appAccountToken"] = "7e3fb20b-4cdb-47cc-936d-99d65f608138",
+        ["appAccountToken"] = AccountToken,
         ["inAppOwnershipType"] = "PURCHASED",
         ["signedDate"] = SignedDate.ToUnixTimeMilliseconds(),
         ["environment"] = environment,
@@ -87,7 +91,7 @@ internal static class TestPayloads
                 break;
             case "summary":
                 content["environment"] = environment;
-                content["requestIdentifier"] = "efb27071-45a4-4aca-9854-2a1e8f2b6c4c";
+                content["requestIdentifier"] = RequestIdentifier;
                 content["productId"] = ProductId;
                 content["storefrontCountryCodes"] = new JsonArray("USA");
                 content["succeededCount"] = 5;
@@ -96,8 +100,8 @@ internal static class TestPayloads
             case "externalPurchaseToken":
                 // No environment field: the "SANDBOX" prefix of externalPurchaseId marks Sandbox.
                 content["externalPurchaseId"] = environment == "Sandbox"
-                    ? "SANDBOX_b2158121-7af9-49d4-9561-1f588205523e"
-                    : "b2158121-7af9-49d4-9561-1f588205523e";
+                    ? "SANDBOX_" + ExternalPurchaseId
+                    : ExternalPurchaseId;
                 content["tokenCreationDate"] = SignedDate.ToUnixTimeMilliseconds();
                 break;
             case "appData":
@@ -117,7 +121,7 @@ internal static class TestPayloads
         {
             ["notificationType"] = notificationType,
             ["subtype"] = "BILLING_RECOVERY",
-            ["notificationUUID"] = "002e14d5-51f5-4503-b5a8-c3a1af68eb20",
+            ["notificationUUID"] = NotificationUuid,
             ["version"] = "2.0",
             ["signedDate"] = SignedDate.ToUnixTimeMilliseconds(),
             [block] = content,
