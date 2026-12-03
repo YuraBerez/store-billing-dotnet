@@ -412,8 +412,9 @@ in brackets):
    (IEEE P1363 `r||s`); `VerifyData(header.payload, signature, SHA256)` [`InvalidSignature`].
 7. App identity: read `bundleId`, `appAppleId` and `environment` from the payload (for a
    notification, from whichever block is present, see step 3). `bundleId` must be present and
-   equal `BundleId`. For `Production`, `appAppleId` must be present and equal `AppAppleId`
-   [`AppIdentityMismatch`]. A payload with no bundle ID in any block is rejected with
+   equal `BundleId`. Notification blocks only: for `Production`, `appAppleId` must be present
+   and equal `AppAppleId` [`AppIdentityMismatch`]. Signed transactions carry no `appAppleId`, so
+   a transaction checks `bundleId` and `environment` only. A payload with no bundle ID in any block is rejected with
    `AppIdentityMismatch` (fail closed). `VerifyRenewalInfoAsync` has no bundle ID (the payload
    has none): it checks `environment` only (and the chain and signature). Whoever pairs a
    renewal info with a transaction (parser, facade 5.3) requires equal `originalTransactionId`
@@ -599,7 +600,8 @@ CHANGELOG.md, README.md (end-to-end App Store sample), docs/architecture.md (cor
   item not found; a proof that is a non-original (renewal) transaction ID finds the item through
   Get Transaction Info; purchase accepts only `Non-Consumable`, one test per `type` value
   (`Auto-Renewable Subscription`, `Consumable`, `Non-Consumable`, `Non-Renewing Subscription`);
-  purchase `productId` mismatch → `ProductMismatch`; a renewal info with another
+  purchase `productId` mismatch → `ProductMismatch`; a Production signed transaction (no
+  `appAppleId` in the payload) with matching bundle ID and environment → accepted; a renewal info with another
   `originalTransactionId` or `environment` → `AppIdentityMismatch`.
 - **Notifications without `data`:** table test per payload kind (`summary`, `appData`,
   `externalPurchaseToken`, `unclaimInfo`): own-block IDs match → accepted, no snapshot; wrong
