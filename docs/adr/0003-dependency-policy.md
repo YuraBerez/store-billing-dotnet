@@ -9,7 +9,9 @@ Every dependency of a library becomes a dependency of its users and can cause ve
 
 ## Decision
 
-- `StoreBilling` has no package dependencies.
+- `StoreBilling` has no package dependencies, with one exception: `Microsoft.Extensions.DependencyInjection.Abstractions`
+  (amended 2026-12-03). It holds the `AddStoreBilling()` registration and the builder that store
+  packages extend. It has no further dependencies, and no other package may be added to the core.
 - Store packages may use `Microsoft.Extensions.Http`, `Microsoft.Extensions.Options` and
   `Microsoft.Extensions.Logging.Abstractions` (DI, typed HTTP clients, options validation,
   logging).
