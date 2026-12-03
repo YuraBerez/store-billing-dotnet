@@ -1,0 +1,8 @@
+# Architecture decision records
+
+| # | Title | Status |
+|---|---|---|
+| [0001](0001-stateless-library.md) | The library is stateless | ACCEPTED |
+| [0002](0002-errors-as-exceptions.md) | Errors as exceptions | ACCEPTED |
+| [0003](0003-dependency-policy.md) | Dependency policy | ACCEPTED |
+| [0004](0004-public-api-tracking.md) | Public API tracking and versioning | ACCEPTED |
