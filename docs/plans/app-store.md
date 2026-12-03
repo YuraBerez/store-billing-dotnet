@@ -1,6 +1,6 @@
 # Plan: App Store package (first slice)
 
-Status: DRAFT (plan only, no code)
+Status: APPROVED; PR-A merged, PR-B in progress
 Issues: #2 (App Store), #4 (core model, DI, release; only the parts the App Store package needs)
 Source of truth: [architecture](../architecture.md), [ADRs](../adr/README.md). This plan does not
 change a decision. When it must, it says so in "Changes to the architecture text" and asks first.
@@ -672,3 +672,43 @@ All six are closed by the owner.
   checked; the docs say to grant access from the snapshot.
 - **Q5.** `RevocationReason` stays a store-neutral enum.
 - **Q6.** Status 5 uses `revocationType` first; the rule in 5.4 is the fallback.
+
+## 12. Results from PR-B
+
+Checked on 2026-12-03.
+
+**Notification block field names** (Apple reference pages `data`, `summary`, `appData`,
+`externalPurchaseToken`, `unclaimInfo`):
+
+| Block | App identity fields | Environment |
+|---|---|---|
+| `data` | `appAppleId`, `bundleId` | `environment` |
+| `summary` | `appAppleId`, `bundleId` | `environment` |
+| `appData` | `appAppleId`, `bundleId` | `environment` |
+| `unclaimInfo` | `appAppleId`, `bundleId` | `environment` |
+| `externalPurchaseToken` | `appAppleId`, `bundleId` (both required) | no field. As in Apple's App Store Server Libraries: an `externalPurchaseId` that starts with `SANDBOX` means Sandbox, else Production |
+
+A payload with more than one block is rejected with `MalformedData` (fail closed; Apple says there
+is exactly one).
+
+**`DisableCertificateDownloads`** (.NET runtime source, `ChainPal.*`):
+
+- Linux (OpenSSL) and Windows (`CERT_CHAIN_DISABLE_AIA`): only the AIA issuer download is off.
+  CRL and OCSP downloads follow `RevocationMode` only.
+- macOS: one switch controls all network use. The network is on when `RevocationMode` is not
+  `NoCheck`, also with `DisableCertificateDownloads = true`. So in online mode macOS can fetch an
+  AIA issuer. The pin (chain element 1 must equal `x5c[1]`) rejects any other issuer.
+- Offline mode (`NoCheck`): no network on all three. A test checks that a leaf with an AIA URL to
+  a local listener causes no connection.
+
+The tests ran on macOS locally and on Linux in CI. Windows is not run yet (risk row 1).
+
+**Other confirmations:** leaf OID `1.2.840.113635.100.6.11.1`, intermediate OID
+`1.2.840.113635.100.6.2.1`, and the environment values `Xcode` and `LocalTesting` are in Apple's
+App Store Server Library (Java). The downloaded Apple Root CA - G3 has the SHA-256 in section 3.
+
+**Small differences from section 4.2:** the raw model fields are nullable (also
+`NotificationType`, `NotificationUuid` and `SignedDate`), so a missing field never fails
+deserialization; the verifier rejects a missing `signedDate` with `MalformedData`. The
+`SignedDataVerifier` constructor throws `StoreConfigurationException` for an empty `BundleId` or a
+root certificate that cannot be read.

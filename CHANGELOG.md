@@ -20,6 +20,15 @@ All notable changes are listed here. The format follows
   offer type, price, currency, ownership, revocation reason).
 - Public API tracking with `Microsoft.CodeAnalysis.PublicApiAnalyzers` (`PublicAPI.*.txt` files).
 - `StoreBilling` references `Microsoft.Extensions.DependencyInjection.Abstractions`.
+- `StoreBilling.AppStore`: `AppStoreOptions`, raw models (`JwsTransaction`, `JwsRenewalInfo`,
+  `NotificationPayload`, `NotificationData`) with source-generated `System.Text.Json` metadata.
+- `SignedDataVerifier`: verifies signed transactions, renewal info and notification payloads (ES256
+  only, `x5c` chain to the embedded Apple Root CA - G3 through the pinned `x5c[1]`, Apple
+  certificate extensions, P-256 signature in IEEE P1363 format, bundle ID, app Apple ID for
+  Production notifications, accepted environments). StoreKit testing data (`Xcode`,
+  `LocalTesting`) is rejected. Optional online revocation check that fails closed.
+- `StoreBilling.AppStore` references `Microsoft.Extensions.Options` and
+  `Microsoft.Extensions.Logging.Abstractions`.
 
 ### Changed
 
