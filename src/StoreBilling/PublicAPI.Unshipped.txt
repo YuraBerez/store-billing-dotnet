@@ -9,3 +9,6 @@ StoreBilling.SubscriptionSnapshot.LineItems.get -> System.Collections.Generic.IR
 StoreBilling.SubscriptionSnapshot.LineItems.init -> void
 StoreBilling.SubscriptionSnapshot.ObservedAt.get -> System.DateTimeOffset?
 StoreBilling.SubscriptionSnapshot.ObservedAt.init -> void
+StoreBilling.NotificationKind.SubscriptionUpdated = 32 -> StoreBilling.NotificationKind
+StoreBilling.Store.Stripe = 2 -> StoreBilling.Store
+StoreBilling.VerificationFailure.TimestampOutOfTolerance = 8 -> StoreBilling.VerificationFailure

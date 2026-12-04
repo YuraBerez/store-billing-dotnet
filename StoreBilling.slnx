@@ -4,6 +4,7 @@
     <Project Path="src/StoreBilling.Entitlements.EntityFrameworkCore/StoreBilling.Entitlements.EntityFrameworkCore.csproj" />
     <Project Path="src/StoreBilling.Entitlements/StoreBilling.Entitlements.csproj" />
     <Project Path="src/StoreBilling.GooglePlay/StoreBilling.GooglePlay.csproj" />
+    <Project Path="src/StoreBilling.Stripe/StoreBilling.Stripe.csproj" />
     <Project Path="src/StoreBilling/StoreBilling.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -11,6 +12,7 @@
     <Project Path="tests/StoreBilling.Entitlements.EntityFrameworkCore.Tests/StoreBilling.Entitlements.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/StoreBilling.Entitlements.Tests/StoreBilling.Entitlements.Tests.csproj" />
     <Project Path="tests/StoreBilling.GooglePlay.Tests/StoreBilling.GooglePlay.Tests.csproj" />
+    <Project Path="tests/StoreBilling.Stripe.Tests/StoreBilling.Stripe.Tests.csproj" />
     <Project Path="tests/StoreBilling.Tests/StoreBilling.Tests.csproj" />
   </Folder>
 </Solution>

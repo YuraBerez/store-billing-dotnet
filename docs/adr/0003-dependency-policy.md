@@ -26,6 +26,8 @@ Every dependency of a library becomes a dependency of its users and can cause ve
 - `StoreBilling.Entitlements.EntityFrameworkCore` (amended 2026-12-04, ADR-0006) adds only
   `Microsoft.EntityFrameworkCore.Relational`: the lowest supported major for each target
   framework (8.0.x for `net8.0`, 10.0.x for `net10.0`). The host brings the database provider.
+- `StoreBilling.Stripe` (amended 2026-12-04, ADR-0008) may use only the `Microsoft.Extensions.*`
+  packages above. It adds no store dependency: no `Stripe.net`, no JSON package.
 - A new dependency needs an ADR.
 
 ## Consequences

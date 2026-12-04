@@ -8,6 +8,27 @@ All notable changes are listed here. The format follows
 
 ### Added
 
+- `Store.Stripe`, `NotificationKind.SubscriptionUpdated` (the subscription changed and no more
+  exact kind applies) and `VerificationFailure.TimestampOutOfTolerance` (the signed timestamp is
+  outside the accepted window). All three are appended at the end of their enums, so the existing
+  numeric values do not change. A `switch` on these enums without a `default` branch gets a
+  compiler warning (CS8509/CS8524) after the update; add a `default` branch.
+- `PurchaseProof.Token` docs: the Stripe token forms (`sub_…`, `pi_…`, `cs_…`).
+- ADR-0008: Stripe through an own REST client (amends ADR-0003).
+- New package `StoreBilling.Stripe` (not released yet; AOT-compatible; no dependency outside
+  `Microsoft.Extensions.*`), first part:
+  - `StripeOptions` (key, webhook secrets, tolerance, API version, account token metadata key,
+    API base URL) and `StripeApiVersion.Default` (`2026-11-18.endive`).
+  - `StripeWebhookVerifier`: the `Stripe-Signature` header (HMAC-SHA256 over `{t}.{raw body}`,
+    any matching `v1` for each configured secret, constant-time compare, `v0` ignored), a
+    5-minute timestamp window checked after the signature, a 1 MiB body limit, the event mode
+    against the key mode, Connect events rejected, and the ID shape `^[a-z]+_[A-Za-z0-9_]+$`
+    (at most 255 characters). Returns a `StripeEvent` with the IDs and stable keys only.
+  - `IStripeNotificationParser.Parse` / `StripeNotificationParser`: a synchronous webhook parse
+    with no Stripe API call. `StripeNotification` gives the event ID, the kind, the object type and
+    ID, and the subscription or PaymentIntent ID. The kind of `customer.subscription.updated`
+    comes from `previous_attributes`.
+
 - `LineItem.PlanId`: the Google Play base plan of a subscription item, or the purchase option of
   a one-time item (the same value as `PurchaseOptionId`). `null` for the App Store.
 - `LineItem.ExpiresAt`: the end of the paid period of one item (Google Play `expiryTime` of a

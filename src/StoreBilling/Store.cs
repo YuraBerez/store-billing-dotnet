@@ -1,6 +1,7 @@
 namespace StoreBilling;
 
-/// <summary>The store that sold a subscription.</summary>
+/// <summary>The store that sold a subscription or a purchase.</summary>
+/// <remarks>New stores can be added in minor versions; use a <c>default</c> branch when you switch on this enum.</remarks>
 public enum Store
 {
     /// <summary>Apple App Store.</summary>
@@ -8,4 +9,7 @@ public enum Store
 
     /// <summary>Google Play.</summary>
     GooglePlay,
+
+    /// <summary>Stripe (web payments).</summary>
+    Stripe,
 }
