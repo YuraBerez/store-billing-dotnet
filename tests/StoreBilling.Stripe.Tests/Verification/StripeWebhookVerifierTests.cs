@@ -298,8 +298,6 @@ public sealed class StripeWebhookVerifierTests
     [InlineData("[]")]
     [InlineData("""{"id":"evt_1QaBcD2eFgH3iJ4k"}""")]
     [InlineData("""{"id":"evt_1QaBcD2eFgH3iJ4k","type":"x.y","created":1,"livemode":false}""")]
-    [InlineData("""{"id":"evt_1QaBcD2eFgH3iJ4k","type":"x.y","created":1,"livemode":false,"data":{"object":{"object":"charge"}}}""")]
-    [InlineData("""{"id":"evt_1QaBcD2eFgH3iJ4k","type":"x.y","created":1,"livemode":false,"data":{"object":{"id":"ch_3QaBcD2eFgH3iJ4k"}}}""")]
     [InlineData("""{"id":"evt_1QaBcD2eFgH3iJ4k","type":"x.y","created":1,"data":{"object":{"id":"ch_3QaBcD2eFgH3iJ4k","object":"charge"}}}""")]
     [InlineData("""{"id":"evt_1QaBcD2eFgH3iJ4k","type":"","created":1,"livemode":false,"data":{"object":{"id":"ch_3QaBcD2eFgH3iJ4k","object":"charge"}}}""")]
     [InlineData("""{"id":"evt_1QaBcD2eFgH3iJ4k","type":"x.y","created":-99999999999999,"livemode":false,"data":{"object":{"id":"ch_3QaBcD2eFgH3iJ4k","object":"charge"}}}""")]
@@ -335,20 +333,33 @@ public sealed class StripeWebhookVerifierTests
         Assert.Equal(VerificationFailure.MalformedData, Rejected(body, hook.Header(body)).Failure);
     }
 
-    [Fact]
-    public void Object_id_with_an_invalid_shape_is_malformed()
+    [Theory]
+    [InlineData("""{"object":"invoice","billing_reason":"upcoming","customer":"cus_QaBcD2eFgH3iJ4"}""", "invoice")]
+    [InlineData("""{"id":"ch_3Qa/../x","object":"charge"}""", "charge")]
+    [InlineData("""{"id":"","object":""}""", null)]
+    [InlineData("""{"id":"ch_3QaBcD2eFgH3iJ4k"}""", null)]
+    public void Signed_event_with_a_missing_or_invalid_object_id_is_accepted(string dataObject, string? objectType)
     {
-        var body = StripeWebhook.Event("charge.refunded", """{"id":"ch_3Qa/../x","object":"charge"}""");
+        var body = StripeWebhook.Event("invoice.upcoming", dataObject);
 
-        Assert.Equal(VerificationFailure.MalformedData, Rejected(body, hook.Header(body)).Failure);
+        var stripeEvent = hook.Verifier().Verify(body, hook.Header(body));
+
+        Assert.Equal(StripeWebhook.EventId, stripeEvent.Id);
+        Assert.Equal(objectType, stripeEvent.DataObject.ObjectType);
+        Assert.True(stripeEvent.DataObject.Id is null || stripeEvent.DataObject.Id == "ch_3QaBcD2eFgH3iJ4k");
+        Assert.Empty(hook.VerifierLog.Entries);
     }
 
     [Fact]
-    public void Referenced_id_with_an_invalid_shape_is_malformed()
+    public void Referenced_id_with_an_invalid_shape_reads_as_null()
     {
-        var body = StripeWebhook.Event("charge.refunded", """{"id":"ch_3QaBcD2eFgH3iJ4k","object":"charge","payment_intent":"pi_3Qa BcD"}""");
+        var body = StripeWebhook.Event("charge.refunded", """{"id":"ch_3QaBcD2eFgH3iJ4k","object":"charge","payment_intent":"pi_3Qa BcD","customer":"cus_a/b"}""");
 
-        Assert.Equal(VerificationFailure.MalformedData, Rejected(body, hook.Header(body)).Failure);
+        var data = hook.Verifier().Verify(body, hook.Header(body)).DataObject;
+
+        Assert.Equal(StripeWebhook.ChargeId, data.Id);
+        Assert.Null(data.PaymentIntentId);
+        Assert.Null(data.CustomerId);
     }
 
     [Fact]
@@ -405,6 +416,7 @@ public sealed class StripeWebhookVerifierTests
         Assert.NotNull(previous);
         Assert.Equal(["status", "cancel_at", "items"], previous.Keys);
         Assert.Equal("past_due", previous.Status);
+        Assert.True(previous.PlanChanged); // no old items, one current item
     }
 
     [Fact]

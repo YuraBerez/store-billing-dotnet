@@ -31,15 +31,15 @@ public sealed class StripeNotificationParser : IStripeNotificationParser
         {
             Store = Store.Stripe,
             NotificationId = stripeEvent.Id,
-            Kind = StripeKinds.Of(stripeEvent),
+            Kind = data.Id is null ? NotificationKind.Unknown : StripeKinds.Of(stripeEvent),
             RawType = stripeEvent.Type,
             SentAt = stripeEvent.Created,
             Environment = stripeEvent.Livemode ? StoreEnvironment.Production : StoreEnvironment.Sandbox,
             ObjectType = data.ObjectType,
             ObjectId = data.Id,
             ApiVersion = stripeEvent.ApiVersion,
-            SubscriptionId = data.ObjectType == "subscription" ? data.Id : data.SubscriptionId,
-            PaymentIntentId = data.ObjectType == "payment_intent" ? data.Id : data.PaymentIntentId,
+            SubscriptionId = data.ObjectType == "subscription" && data.Id is not null ? data.Id : data.SubscriptionId,
+            PaymentIntentId = data.ObjectType == "payment_intent" && data.Id is not null ? data.Id : data.PaymentIntentId,
         };
         StripeLog.NotificationParsed(logger, notification.RawType, notification.Kind);
         return notification;

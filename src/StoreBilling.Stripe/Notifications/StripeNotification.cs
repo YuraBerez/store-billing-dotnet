@@ -14,10 +14,14 @@ namespace StoreBilling.Stripe;
 public sealed record StripeNotification : StoreNotification
 {
     /// <summary>The type of the event object, for example <c>subscription</c>, <c>invoice</c>, <c>checkout.session</c> or <c>charge</c>.</summary>
-    public required string ObjectType { get; init; }
+    public string? ObjectType { get; init; }
 
-    /// <summary>The ID of the event object.</summary>
-    public required string ObjectId { get; init; }
+    /// <summary>
+    /// The ID of the event object, or <see langword="null"/> when the object has none (for example
+    /// <c>invoice.upcoming</c>). Such an event has the kind <see cref="NotificationKind.Unknown"/>;
+    /// answer it with 2xx.
+    /// </summary>
+    public string? ObjectId { get; init; }
 
     /// <summary>The API version of the event payload.</summary>
     public string? ApiVersion { get; init; }

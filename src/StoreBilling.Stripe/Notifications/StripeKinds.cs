@@ -18,12 +18,12 @@ internal static class StripeKinds
                 ? NotificationKind.SubscriptionPurchased
                 : NotificationKind.SubscriptionRenewed,
             "invoice.payment_failed" or "invoice.payment_action_required" => NotificationKind.SubscriptionRenewalFailed,
-            "checkout.session.completed" or "checkout.session.async_payment_succeeded" => data.Mode switch
-            {
-                "subscription" => NotificationKind.SubscriptionPurchased,
-                "payment" => NotificationKind.PurchaseCompleted,
-                _ => NotificationKind.Unknown,
-            },
+            // A delayed payment method (bank debit, bank transfer) completes the session unpaid; the
+            // money arrives with async_payment_succeeded, or async_payment_failed says it did not.
+            "checkout.session.completed" => data.PaymentStatus is "paid" or "no_payment_required"
+                ? Purchased(data.Mode)
+                : NotificationKind.Unknown,
+            "checkout.session.async_payment_succeeded" => Purchased(data.Mode),
             "checkout.session.async_payment_failed" => data.Mode switch
             {
                 "subscription" => NotificationKind.SubscriptionRenewalFailed,
@@ -44,6 +44,13 @@ internal static class StripeKinds
             _ => NotificationKind.Unknown,
         };
     }
+
+    private static NotificationKind Purchased(string? mode) => mode switch
+    {
+        "subscription" => NotificationKind.SubscriptionPurchased,
+        "payment" => NotificationKind.PurchaseCompleted,
+        _ => NotificationKind.Unknown,
+    };
 
     /// <summary>
     /// The kind of <c>customer.subscription.updated</c> from the old values in <c>previous_attributes</c>
@@ -80,6 +87,6 @@ internal static class StripeKinds
                 : NotificationKind.SubscriptionRenewalEnabled;
         }
 
-        return keys.Contains("items") ? NotificationKind.SubscriptionPlanChanged : NotificationKind.SubscriptionUpdated;
+        return previous.PlanChanged ? NotificationKind.SubscriptionPlanChanged : NotificationKind.SubscriptionUpdated;
     }
 }

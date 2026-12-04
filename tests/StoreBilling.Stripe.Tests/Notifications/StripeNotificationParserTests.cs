@@ -18,8 +18,8 @@ public sealed class StripeNotificationParserTests
     private static string Invoice(string? billingReason = "subscription_cycle") =>
         $$$"""{"id":"{{{StripeWebhook.InvoiceId}}}","object":"invoice","billing_reason":{{{(billingReason is null ? "null" : $"\"{billingReason}\"")}}},"customer":"{{{StripeWebhook.CustomerId}}}","parent":{"type":"subscription_details","subscription_details":{"subscription":"{{{Sub}}}"}} }""";
 
-    private static string Session(string mode, string? subscription = null, string? paymentIntent = null) =>
-        $$"""{"id":"{{StripeWebhook.SessionId}}","object":"checkout.session","mode":"{{mode}}","status":"complete","payment_status":"paid","client_reference_id":"user-0001","subscription":{{Quote(subscription)}},"payment_intent":{{Quote(paymentIntent)}}}""";
+    private static string Session(string mode, string? subscription = null, string? paymentIntent = null, string paymentStatus = "paid") =>
+        $$"""{"id":"{{StripeWebhook.SessionId}}","object":"checkout.session","mode":"{{mode}}","status":"complete","payment_status":"{{paymentStatus}}","client_reference_id":"user-0001","subscription":{{Quote(subscription)}},"payment_intent":{{Quote(paymentIntent)}}}""";
 
     private static string PaymentIntent(string status) =>
         $$$"""{"id":"{{{Pi}}}","object":"payment_intent","status":"{{{status}}}","amount":999,"currency":"usd","latest_charge":"{{{StripeWebhook.ChargeId}}}","metadata":{"account_token":"user-0001"}}""";
@@ -104,10 +104,62 @@ public sealed class StripeNotificationParserTests
         Assert.Equal(kind, notification.Kind);
     }
 
+    // The previous item as Stripe sends it since 2025-03-31.basil: the whole old items list.
+    private static string PreviousItems(string price = "price_1QaBcD2eFgH3iJ4k", int quantity = 1, string priceJson = "") =>
+        $$$"""{"items":{"object":"list","data":[{"id":"si_QaBcD2eFgH3iJ4","object":"subscription_item","current_period_start":1762250400,"current_period_end":1764842400,"price":{{{(priceJson.Length > 0 ? priceJson : $"{{\"id\":\"{price}\",\"object\":\"price\",\"product\":\"prod_QaBcD2eFgH3iJ4\"}}")}}},"quantity":{{{quantity}}}}],"has_more":false}, "latest_invoice":"in_1QaBcD2eFgH3iJ4j"}""";
+
     [Fact]
-    public void Updated_items_is_a_plan_change()
+    public void Renewal_with_new_item_periods_and_the_same_price_is_not_a_plan_change()
     {
-        var notification = Parse("customer.subscription.updated", StripeWebhook.Subscription(), """{"items":{"object":"list","data":[]},"plan":{"id":"price_1QaBcD2eFgH3iJ4x"}}""");
+        var notification = Parse("customer.subscription.updated", StripeWebhook.Subscription(), PreviousItems());
+
+        Assert.Equal(NotificationKind.SubscriptionUpdated, notification.Kind);
+    }
+
+    [Fact]
+    public void Price_change_in_items_is_a_plan_change()
+    {
+        var notification = Parse("customer.subscription.updated", StripeWebhook.Subscription(), PreviousItems(price: "price_1QaBcD2eFgH3iJ4x"));
+
+        Assert.Equal(NotificationKind.SubscriptionPlanChanged, notification.Kind);
+    }
+
+    [Fact]
+    public void Quantity_change_in_items_is_a_plan_change()
+    {
+        var notification = Parse("customer.subscription.updated", StripeWebhook.Subscription(), PreviousItems(quantity: 3));
+
+        Assert.Equal(NotificationKind.SubscriptionPlanChanged, notification.Kind);
+    }
+
+    [Fact]
+    public void Price_as_an_id_string_is_compared_too()
+    {
+        var same = Parse("customer.subscription.updated", StripeWebhook.Subscription(), PreviousItems(priceJson: "\"price_1QaBcD2eFgH3iJ4k\""));
+        var other = Parse("customer.subscription.updated", StripeWebhook.Subscription(), PreviousItems(priceJson: "\"price_1QaBcD2eFgH3iJ4x\""));
+
+        Assert.Equal(NotificationKind.SubscriptionUpdated, same.Kind);
+        Assert.Equal(NotificationKind.SubscriptionPlanChanged, other.Kind);
+    }
+
+    [Theory]
+    [InlineData("""{"items":{"object":"list","data":[{"id":"si_QaBcD2eFgH3iJ4","current_period_end":1764842400}]}}""")]
+    [InlineData("""{"items":{"object":"list"}}""")]
+    [InlineData("""{"items":null}""")]
+    public void Items_without_old_prices_are_not_a_plan_change(string previous)
+    {
+        var notification = Parse("customer.subscription.updated", StripeWebhook.Subscription(), previous);
+
+        Assert.Equal(NotificationKind.SubscriptionUpdated, notification.Kind);
+    }
+
+    [Fact]
+    public void Plan_field_is_used_when_an_item_has_no_price()
+    {
+        var notification = Parse(
+            "customer.subscription.updated",
+            StripeWebhook.Subscription(),
+            """{"items":{"object":"list","data":[{"id":"si_QaBcD2eFgH3iJ4","plan":{"id":"price_1QaBcD2eFgH3iJ4x"},"quantity":1}]}}""");
 
         Assert.Equal(NotificationKind.SubscriptionPlanChanged, notification.Kind);
     }
@@ -171,6 +223,44 @@ public sealed class StripeNotificationParserTests
         Assert.Equal(StripeWebhook.SessionId, notification.ObjectId);
         Assert.Equal(mode == "subscription" ? Sub : null, notification.SubscriptionId);
         Assert.Equal(mode == "payment" ? Pi : null, notification.PaymentIntentId);
+    }
+
+    [Theory]
+    [InlineData("checkout.session.completed", "payment", "unpaid", NotificationKind.Unknown)]
+    [InlineData("checkout.session.completed", "subscription", "unpaid", NotificationKind.Unknown)]
+    [InlineData("checkout.session.completed", "payment", "no_payment_required", NotificationKind.PurchaseCompleted)]
+    [InlineData("checkout.session.completed", "subscription", "no_payment_required", NotificationKind.SubscriptionPurchased)]
+    [InlineData("checkout.session.async_payment_succeeded", "payment", "paid", NotificationKind.PurchaseCompleted)]
+    [InlineData("checkout.session.async_payment_succeeded", "payment", "unpaid", NotificationKind.PurchaseCompleted)]
+    [InlineData("checkout.session.async_payment_failed", "payment", "unpaid", NotificationKind.PurchaseCanceled)]
+    public void Checkout_payment_status(string type, string mode, string paymentStatus, NotificationKind kind)
+    {
+        var notification = Parse(type, Session(mode, mode == "subscription" ? Sub : null, mode == "payment" ? Pi : null, paymentStatus));
+
+        Assert.Equal(kind, notification.Kind);
+    }
+
+    [Fact]
+    public void Invoice_upcoming_without_an_id_is_unknown_and_accepted()
+    {
+        var notification = Parse(
+            "invoice.upcoming",
+            $$"""{"object":"invoice","billing_reason":"upcoming","customer":"{{StripeWebhook.CustomerId}}","parent":{"type":"subscription_details","subscription_details":{"subscription":"{{Sub}}"} } }""");
+
+        Assert.Equal(NotificationKind.Unknown, notification.Kind);
+        Assert.Equal("invoice", notification.ObjectType);
+        Assert.Null(notification.ObjectId);
+        Assert.Equal(Sub, notification.SubscriptionId);
+        Assert.Equal(StripeWebhook.EventId, notification.NotificationId);
+    }
+
+    [Fact]
+    public void Mapped_type_without_an_object_id_is_unknown()
+    {
+        var notification = Parse("customer.subscription.updated", """{"object":"subscription","status":"active"}""");
+
+        Assert.Equal(NotificationKind.Unknown, notification.Kind);
+        Assert.Null(notification.SubscriptionId);
     }
 
     [Theory]

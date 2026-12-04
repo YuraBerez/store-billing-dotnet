@@ -23,11 +23,15 @@ All notable changes are listed here. The format follows
     any matching `v1` for each configured secret, constant-time compare, `v0` ignored), a
     5-minute timestamp window checked after the signature, a 1 MiB body limit, the event mode
     against the key mode, Connect events rejected, and the ID shape `^[a-z]+_[A-Za-z0-9_]+$`
-    (at most 255 characters). Returns a `StripeEvent` with the IDs and stable keys only.
+    (at most 255 characters) for the event ID. Returns a `StripeEvent` with the IDs and stable keys
+    only. The object shape never rejects a signed event: an object ID that is missing (for
+    example `invoice.upcoming`) or badly shaped reads as `null`.
   - `IStripeNotificationParser.Parse` / `StripeNotificationParser`: a synchronous webhook parse
     with no Stripe API call. `StripeNotification` gives the event ID, the kind, the object type and
     ID, and the subscription or PaymentIntent ID. The kind of `customer.subscription.updated`
-    comes from `previous_attributes`.
+    comes from `previous_attributes`: a plan change only when an item price or quantity changed
+    (not on each renewal). `checkout.session.completed` with `payment_status=unpaid` gives
+    `Unknown`; an event without an object ID gives `Unknown`.
 
 - `LineItem.PlanId`: the Google Play base plan of a subscription item, or the purchase option of
   a one-time item (the same value as `PurchaseOptionId`). `null` for the App Store.

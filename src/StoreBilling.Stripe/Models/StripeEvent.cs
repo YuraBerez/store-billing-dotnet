@@ -29,14 +29,21 @@ public sealed record StripeEvent
     public StripePreviousAttributes? PreviousAttributes { get; init; }
 }
 
-/// <summary>The IDs and stable keys of the object of a Stripe event. A field with another JSON type than expected reads as <see langword="null"/>.</summary>
+/// <summary>
+/// The IDs and stable keys of the object of a Stripe event. A field with another JSON type than
+/// expected, or an ID that is not a valid Stripe ID, reads as <see langword="null"/>.
+/// </summary>
 public sealed record StripeEventObject
 {
-    /// <summary>The object ID, for example <c>sub_…</c>, <c>in_…</c>, <c>cs_…</c>, <c>pi_…</c>, <c>ch_…</c> or <c>dp_…</c>.</summary>
-    public required string Id { get; init; }
+    /// <summary>
+    /// The object ID, for example <c>sub_…</c>, <c>in_…</c>, <c>cs_…</c>, <c>pi_…</c>, <c>ch_…</c> or
+    /// <c>dp_…</c>. <see langword="null"/> for an object without an ID, for example the invoice of
+    /// <c>invoice.upcoming</c>.
+    /// </summary>
+    public string? Id { get; init; }
 
     /// <summary>The object type (<c>object</c>), for example <c>subscription</c>, <c>invoice</c> or <c>checkout.session</c>.</summary>
-    public required string ObjectType { get; init; }
+    public string? ObjectType { get; init; }
 
     /// <summary>The <c>customer</c> ID (<c>cus_…</c>), if the object has one.</summary>
     public string? CustomerId { get; init; }
@@ -56,6 +63,9 @@ public sealed record StripeEventObject
     /// <summary>The Checkout Session <c>mode</c>: <c>payment</c>, <c>subscription</c> or <c>setup</c>.</summary>
     public string? Mode { get; init; }
 
+    /// <summary>The Checkout Session <c>payment_status</c>: <c>paid</c>, <c>unpaid</c> or <c>no_payment_required</c>.</summary>
+    public string? PaymentStatus { get; init; }
+
     /// <summary>The invoice <c>billing_reason</c>, for example <c>subscription_create</c> or <c>subscription_cycle</c>.</summary>
     public string? BillingReason { get; init; }
 
@@ -74,4 +84,11 @@ public sealed record StripePreviousAttributes
 
     /// <summary>The old <c>status</c>, when it changed.</summary>
     public string? Status { get; init; }
+
+    /// <summary>
+    /// <see langword="true"/> when the price (or plan) IDs or the quantities of the subscription items
+    /// changed. A change of <c>items</c> alone is not enough: since API version <c>2025-03-31.basil</c>
+    /// the billing period is on the items, so <c>items</c> changes on each renewal.
+    /// </summary>
+    public bool PlanChanged { get; init; }
 }
