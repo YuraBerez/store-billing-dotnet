@@ -1,7 +1,67 @@
 #nullable enable
 StoreBilling.Stripe.IStripeNotificationParser
 StoreBilling.Stripe.IStripeNotificationParser.Parse(System.ReadOnlyMemory<byte> body, string? signatureHeader) -> StoreBilling.Stripe.StripeNotification!
+StoreBilling.Stripe.StripeApiClient
+StoreBilling.Stripe.StripeApiClient.FindCheckoutSessionAsync(string! objectId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Stripe.StripeCheckoutSession?>!
+StoreBilling.Stripe.StripeApiClient.GetCheckoutSessionAsync(string! sessionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Stripe.StripeCheckoutSession!>!
+StoreBilling.Stripe.StripeApiClient.GetPaymentIntentAsync(string! paymentIntentId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Stripe.StripePaymentIntent!>!
+StoreBilling.Stripe.StripeApiClient.GetSubscriptionAsync(string! subscriptionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Stripe.StripeSubscription!>!
+StoreBilling.Stripe.StripeApiClient.ListDisputesAsync(string! paymentIntentId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Stripe.StripeDispute!>!>!
+StoreBilling.Stripe.StripeApiClient.ListSubscriptionsAsync(StoreBilling.Stripe.StripeSubscriptionQuery! query, string? startingAfter = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Stripe.StripeList<StoreBilling.Stripe.StripeSubscription!>!>!
+StoreBilling.Stripe.StripeApiClient.StripeApiClient(System.Net.Http.HttpClient! httpClient, Microsoft.Extensions.Options.IOptions<StoreBilling.Stripe.StripeOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.Stripe.StripeApiClient!>! logger) -> void
 StoreBilling.Stripe.StripeApiVersion
+StoreBilling.Stripe.StripeCharge
+StoreBilling.Stripe.StripeCharge.<Clone>$() -> StoreBilling.Stripe.StripeCharge!
+StoreBilling.Stripe.StripeCharge.Amount.get -> long?
+StoreBilling.Stripe.StripeCharge.Amount.init -> void
+StoreBilling.Stripe.StripeCharge.AmountRefunded.get -> long?
+StoreBilling.Stripe.StripeCharge.AmountRefunded.init -> void
+StoreBilling.Stripe.StripeCharge.Created.get -> long?
+StoreBilling.Stripe.StripeCharge.Created.init -> void
+StoreBilling.Stripe.StripeCharge.Disputed.get -> bool?
+StoreBilling.Stripe.StripeCharge.Disputed.init -> void
+StoreBilling.Stripe.StripeCharge.Equals(StoreBilling.Stripe.StripeCharge? other) -> bool
+StoreBilling.Stripe.StripeCharge.Id.get -> string?
+StoreBilling.Stripe.StripeCharge.Id.init -> void
+StoreBilling.Stripe.StripeCharge.PaymentIntent.get -> string?
+StoreBilling.Stripe.StripeCharge.PaymentIntent.init -> void
+StoreBilling.Stripe.StripeCharge.Refunded.get -> bool?
+StoreBilling.Stripe.StripeCharge.Refunded.init -> void
+StoreBilling.Stripe.StripeCharge.StripeCharge() -> void
+StoreBilling.Stripe.StripeCheckoutSession
+StoreBilling.Stripe.StripeCheckoutSession.<Clone>$() -> StoreBilling.Stripe.StripeCheckoutSession!
+StoreBilling.Stripe.StripeCheckoutSession.ClientReferenceId.get -> string?
+StoreBilling.Stripe.StripeCheckoutSession.ClientReferenceId.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.Equals(StoreBilling.Stripe.StripeCheckoutSession? other) -> bool
+StoreBilling.Stripe.StripeCheckoutSession.Id.get -> string?
+StoreBilling.Stripe.StripeCheckoutSession.Id.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.LineItems.get -> StoreBilling.Stripe.StripeList<StoreBilling.Stripe.StripeLineItem!>?
+StoreBilling.Stripe.StripeCheckoutSession.LineItems.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.Livemode.get -> bool?
+StoreBilling.Stripe.StripeCheckoutSession.Livemode.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+StoreBilling.Stripe.StripeCheckoutSession.Metadata.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.Mode.get -> string?
+StoreBilling.Stripe.StripeCheckoutSession.Mode.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.PaymentIntent.get -> string?
+StoreBilling.Stripe.StripeCheckoutSession.PaymentIntent.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.PaymentStatus.get -> string?
+StoreBilling.Stripe.StripeCheckoutSession.PaymentStatus.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.Status.get -> string?
+StoreBilling.Stripe.StripeCheckoutSession.Status.init -> void
+StoreBilling.Stripe.StripeCheckoutSession.StripeCheckoutSession() -> void
+StoreBilling.Stripe.StripeCheckoutSession.Subscription.get -> string?
+StoreBilling.Stripe.StripeCheckoutSession.Subscription.init -> void
+StoreBilling.Stripe.StripeDispute
+StoreBilling.Stripe.StripeDispute.<Clone>$() -> StoreBilling.Stripe.StripeDispute!
+StoreBilling.Stripe.StripeDispute.Equals(StoreBilling.Stripe.StripeDispute? other) -> bool
+StoreBilling.Stripe.StripeDispute.Id.get -> string?
+StoreBilling.Stripe.StripeDispute.Id.init -> void
+StoreBilling.Stripe.StripeDispute.PaymentIntent.get -> string?
+StoreBilling.Stripe.StripeDispute.PaymentIntent.init -> void
+StoreBilling.Stripe.StripeDispute.Status.get -> string?
+StoreBilling.Stripe.StripeDispute.Status.init -> void
+StoreBilling.Stripe.StripeDispute.StripeDispute() -> void
 StoreBilling.Stripe.StripeEvent
 StoreBilling.Stripe.StripeEvent.<Clone>$() -> StoreBilling.Stripe.StripeEvent!
 StoreBilling.Stripe.StripeEvent.ApiVersion.get -> string?
@@ -46,6 +106,37 @@ StoreBilling.Stripe.StripeEventObject.Status.init -> void
 StoreBilling.Stripe.StripeEventObject.StripeEventObject() -> void
 StoreBilling.Stripe.StripeEventObject.SubscriptionId.get -> string?
 StoreBilling.Stripe.StripeEventObject.SubscriptionId.init -> void
+StoreBilling.Stripe.StripeInvoice
+StoreBilling.Stripe.StripeInvoice.<Clone>$() -> StoreBilling.Stripe.StripeInvoice!
+StoreBilling.Stripe.StripeInvoice.CollectionMethod.get -> string?
+StoreBilling.Stripe.StripeInvoice.CollectionMethod.init -> void
+StoreBilling.Stripe.StripeInvoice.Equals(StoreBilling.Stripe.StripeInvoice? other) -> bool
+StoreBilling.Stripe.StripeInvoice.Id.get -> string?
+StoreBilling.Stripe.StripeInvoice.Id.init -> void
+StoreBilling.Stripe.StripeInvoice.NextPaymentAttempt.get -> long?
+StoreBilling.Stripe.StripeInvoice.NextPaymentAttempt.init -> void
+StoreBilling.Stripe.StripeInvoice.Status.get -> string?
+StoreBilling.Stripe.StripeInvoice.Status.init -> void
+StoreBilling.Stripe.StripeInvoice.StripeInvoice() -> void
+StoreBilling.Stripe.StripeLineItem
+StoreBilling.Stripe.StripeLineItem.<Clone>$() -> StoreBilling.Stripe.StripeLineItem!
+StoreBilling.Stripe.StripeLineItem.Equals(StoreBilling.Stripe.StripeLineItem? other) -> bool
+StoreBilling.Stripe.StripeLineItem.Id.get -> string?
+StoreBilling.Stripe.StripeLineItem.Id.init -> void
+StoreBilling.Stripe.StripeLineItem.Price.get -> StoreBilling.Stripe.StripePrice?
+StoreBilling.Stripe.StripeLineItem.Price.init -> void
+StoreBilling.Stripe.StripeLineItem.Quantity.get -> long?
+StoreBilling.Stripe.StripeLineItem.Quantity.init -> void
+StoreBilling.Stripe.StripeLineItem.StripeLineItem() -> void
+StoreBilling.Stripe.StripeList<T>
+StoreBilling.Stripe.StripeList<T>.<Clone>$() -> StoreBilling.Stripe.StripeList<T>!
+StoreBilling.Stripe.StripeList<T>.Data.get -> System.Collections.Generic.IReadOnlyList<T>?
+StoreBilling.Stripe.StripeList<T>.Data.init -> void
+StoreBilling.Stripe.StripeList<T>.Equals(StoreBilling.Stripe.StripeList<T>? other) -> bool
+StoreBilling.Stripe.StripeList<T>.HasMore.get -> bool?
+StoreBilling.Stripe.StripeList<T>.HasMore.init -> void
+StoreBilling.Stripe.StripeList<T>.StripeList() -> void
+StoreBilling.Stripe.StripeMapper
 StoreBilling.Stripe.StripeNotification
 StoreBilling.Stripe.StripeNotification.ApiVersion.get -> string?
 StoreBilling.Stripe.StripeNotification.ApiVersion.init -> void
@@ -75,6 +166,26 @@ StoreBilling.Stripe.StripeOptions.StripeOptions() -> void
 StoreBilling.Stripe.StripeOptions.WebhookSecrets.get -> System.Collections.Generic.IList<string!>!
 StoreBilling.Stripe.StripeOptions.WebhookTolerance.get -> System.TimeSpan
 StoreBilling.Stripe.StripeOptions.WebhookTolerance.set -> void
+StoreBilling.Stripe.StripePaymentIntent
+StoreBilling.Stripe.StripePaymentIntent.<Clone>$() -> StoreBilling.Stripe.StripePaymentIntent!
+StoreBilling.Stripe.StripePaymentIntent.Amount.get -> long?
+StoreBilling.Stripe.StripePaymentIntent.Amount.init -> void
+StoreBilling.Stripe.StripePaymentIntent.Created.get -> long?
+StoreBilling.Stripe.StripePaymentIntent.Created.init -> void
+StoreBilling.Stripe.StripePaymentIntent.Currency.get -> string?
+StoreBilling.Stripe.StripePaymentIntent.Currency.init -> void
+StoreBilling.Stripe.StripePaymentIntent.Equals(StoreBilling.Stripe.StripePaymentIntent? other) -> bool
+StoreBilling.Stripe.StripePaymentIntent.Id.get -> string?
+StoreBilling.Stripe.StripePaymentIntent.Id.init -> void
+StoreBilling.Stripe.StripePaymentIntent.LatestCharge.get -> StoreBilling.Stripe.StripeCharge?
+StoreBilling.Stripe.StripePaymentIntent.LatestCharge.init -> void
+StoreBilling.Stripe.StripePaymentIntent.Livemode.get -> bool?
+StoreBilling.Stripe.StripePaymentIntent.Livemode.init -> void
+StoreBilling.Stripe.StripePaymentIntent.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+StoreBilling.Stripe.StripePaymentIntent.Metadata.init -> void
+StoreBilling.Stripe.StripePaymentIntent.Status.get -> string?
+StoreBilling.Stripe.StripePaymentIntent.Status.init -> void
+StoreBilling.Stripe.StripePaymentIntent.StripePaymentIntent() -> void
 StoreBilling.Stripe.StripePreviousAttributes
 StoreBilling.Stripe.StripePreviousAttributes.<Clone>$() -> StoreBilling.Stripe.StripePreviousAttributes!
 StoreBilling.Stripe.StripePreviousAttributes.Equals(StoreBilling.Stripe.StripePreviousAttributes? other) -> bool
@@ -85,29 +196,167 @@ StoreBilling.Stripe.StripePreviousAttributes.PlanChanged.init -> void
 StoreBilling.Stripe.StripePreviousAttributes.Status.get -> string?
 StoreBilling.Stripe.StripePreviousAttributes.Status.init -> void
 StoreBilling.Stripe.StripePreviousAttributes.StripePreviousAttributes() -> void
+StoreBilling.Stripe.StripePrice
+StoreBilling.Stripe.StripePrice.<Clone>$() -> StoreBilling.Stripe.StripePrice!
+StoreBilling.Stripe.StripePrice.Currency.get -> string?
+StoreBilling.Stripe.StripePrice.Currency.init -> void
+StoreBilling.Stripe.StripePrice.Equals(StoreBilling.Stripe.StripePrice? other) -> bool
+StoreBilling.Stripe.StripePrice.Id.get -> string?
+StoreBilling.Stripe.StripePrice.Id.init -> void
+StoreBilling.Stripe.StripePrice.Product.get -> string?
+StoreBilling.Stripe.StripePrice.Product.init -> void
+StoreBilling.Stripe.StripePrice.StripePrice() -> void
+StoreBilling.Stripe.StripePrice.UnitAmount.get -> long?
+StoreBilling.Stripe.StripePrice.UnitAmount.init -> void
+StoreBilling.Stripe.StripeStoreBillingBuilderExtensions
+StoreBilling.Stripe.StripeSubscription
+StoreBilling.Stripe.StripeSubscription.<Clone>$() -> StoreBilling.Stripe.StripeSubscription!
+StoreBilling.Stripe.StripeSubscription.CancelAt.get -> long?
+StoreBilling.Stripe.StripeSubscription.CancelAt.init -> void
+StoreBilling.Stripe.StripeSubscription.CancelAtPeriodEnd.get -> bool?
+StoreBilling.Stripe.StripeSubscription.CancelAtPeriodEnd.init -> void
+StoreBilling.Stripe.StripeSubscription.CanceledAt.get -> long?
+StoreBilling.Stripe.StripeSubscription.CanceledAt.init -> void
+StoreBilling.Stripe.StripeSubscription.CollectionMethod.get -> string?
+StoreBilling.Stripe.StripeSubscription.CollectionMethod.init -> void
+StoreBilling.Stripe.StripeSubscription.Customer.get -> string?
+StoreBilling.Stripe.StripeSubscription.Customer.init -> void
+StoreBilling.Stripe.StripeSubscription.Discounts.get -> System.Collections.Generic.IReadOnlyList<System.Text.Json.JsonElement>?
+StoreBilling.Stripe.StripeSubscription.Discounts.init -> void
+StoreBilling.Stripe.StripeSubscription.EndedAt.get -> long?
+StoreBilling.Stripe.StripeSubscription.EndedAt.init -> void
+StoreBilling.Stripe.StripeSubscription.Equals(StoreBilling.Stripe.StripeSubscription? other) -> bool
+StoreBilling.Stripe.StripeSubscription.Id.get -> string?
+StoreBilling.Stripe.StripeSubscription.Id.init -> void
+StoreBilling.Stripe.StripeSubscription.Items.get -> StoreBilling.Stripe.StripeList<StoreBilling.Stripe.StripeSubscriptionItem!>?
+StoreBilling.Stripe.StripeSubscription.Items.init -> void
+StoreBilling.Stripe.StripeSubscription.LatestInvoice.get -> StoreBilling.Stripe.StripeInvoice?
+StoreBilling.Stripe.StripeSubscription.LatestInvoice.init -> void
+StoreBilling.Stripe.StripeSubscription.Livemode.get -> bool?
+StoreBilling.Stripe.StripeSubscription.Livemode.init -> void
+StoreBilling.Stripe.StripeSubscription.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+StoreBilling.Stripe.StripeSubscription.Metadata.init -> void
+StoreBilling.Stripe.StripeSubscription.StartDate.get -> long?
+StoreBilling.Stripe.StripeSubscription.StartDate.init -> void
+StoreBilling.Stripe.StripeSubscription.Status.get -> string?
+StoreBilling.Stripe.StripeSubscription.Status.init -> void
+StoreBilling.Stripe.StripeSubscription.StripeSubscription() -> void
+StoreBilling.Stripe.StripeSubscription.TrialEnd.get -> long?
+StoreBilling.Stripe.StripeSubscription.TrialEnd.init -> void
+StoreBilling.Stripe.StripeSubscriptionItem
+StoreBilling.Stripe.StripeSubscriptionItem.<Clone>$() -> StoreBilling.Stripe.StripeSubscriptionItem!
+StoreBilling.Stripe.StripeSubscriptionItem.CurrentPeriodEnd.get -> long?
+StoreBilling.Stripe.StripeSubscriptionItem.CurrentPeriodEnd.init -> void
+StoreBilling.Stripe.StripeSubscriptionItem.CurrentPeriodStart.get -> long?
+StoreBilling.Stripe.StripeSubscriptionItem.CurrentPeriodStart.init -> void
+StoreBilling.Stripe.StripeSubscriptionItem.Equals(StoreBilling.Stripe.StripeSubscriptionItem? other) -> bool
+StoreBilling.Stripe.StripeSubscriptionItem.Id.get -> string?
+StoreBilling.Stripe.StripeSubscriptionItem.Id.init -> void
+StoreBilling.Stripe.StripeSubscriptionItem.Price.get -> StoreBilling.Stripe.StripePrice?
+StoreBilling.Stripe.StripeSubscriptionItem.Price.init -> void
+StoreBilling.Stripe.StripeSubscriptionItem.Quantity.get -> long?
+StoreBilling.Stripe.StripeSubscriptionItem.Quantity.init -> void
+StoreBilling.Stripe.StripeSubscriptionItem.StripeSubscriptionItem() -> void
+StoreBilling.Stripe.StripeSubscriptionQuery
+StoreBilling.Stripe.StripeSubscriptionQuery.<Clone>$() -> StoreBilling.Stripe.StripeSubscriptionQuery!
+StoreBilling.Stripe.StripeSubscriptionQuery.CreatedAfter.get -> System.DateTimeOffset?
+StoreBilling.Stripe.StripeSubscriptionQuery.CreatedAfter.init -> void
+StoreBilling.Stripe.StripeSubscriptionQuery.CustomerId.get -> string?
+StoreBilling.Stripe.StripeSubscriptionQuery.CustomerId.init -> void
+StoreBilling.Stripe.StripeSubscriptionQuery.Equals(StoreBilling.Stripe.StripeSubscriptionQuery? other) -> bool
+StoreBilling.Stripe.StripeSubscriptionQuery.Status.get -> string!
+StoreBilling.Stripe.StripeSubscriptionQuery.Status.init -> void
+StoreBilling.Stripe.StripeSubscriptionQuery.StripeSubscriptionQuery() -> void
+StoreBilling.Stripe.StripeVerifier
+StoreBilling.Stripe.StripeVerifier.AcknowledgeAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.Stripe.StripeVerifier.ListSubscriptionsAsync(StoreBilling.Stripe.StripeSubscriptionQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.SubscriptionSnapshot!>!
+StoreBilling.Stripe.StripeVerifier.Store.get -> StoreBilling.Store
+StoreBilling.Stripe.StripeVerifier.StripeVerifier(StoreBilling.Stripe.StripeApiClient! client, Microsoft.Extensions.Options.IOptions<StoreBilling.Stripe.StripeOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.Stripe.StripeVerifier!>! logger) -> void
+StoreBilling.Stripe.StripeVerifier.VerifyPurchaseAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.PurchaseSnapshot!>!
+StoreBilling.Stripe.StripeVerifier.VerifySubscriptionAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.SubscriptionSnapshot!>!
 StoreBilling.Stripe.StripeWebhookVerifier
 StoreBilling.Stripe.StripeWebhookVerifier.StripeWebhookVerifier(Microsoft.Extensions.Options.IOptions<StoreBilling.Stripe.StripeOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.Stripe.StripeWebhookVerifier!>! logger) -> void
 StoreBilling.Stripe.StripeWebhookVerifier.Verify(System.ReadOnlySpan<byte> body, string? signatureHeader) -> StoreBilling.Stripe.StripeEvent!
 const StoreBilling.Stripe.StripeApiVersion.Default = "2026-11-18.endive" -> string!
+const StoreBilling.Stripe.StripeMapper.PriceIdMetadataKey = "price_id" -> string!
+const StoreBilling.Stripe.StripeMapper.ProductIdMetadataKey = "product_id" -> string!
+override StoreBilling.Stripe.StripeCharge.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeCharge.GetHashCode() -> int
+override StoreBilling.Stripe.StripeCharge.ToString() -> string!
+override StoreBilling.Stripe.StripeCheckoutSession.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeCheckoutSession.GetHashCode() -> int
+override StoreBilling.Stripe.StripeCheckoutSession.ToString() -> string!
+override StoreBilling.Stripe.StripeDispute.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeDispute.GetHashCode() -> int
+override StoreBilling.Stripe.StripeDispute.ToString() -> string!
 override StoreBilling.Stripe.StripeEvent.Equals(object? obj) -> bool
 override StoreBilling.Stripe.StripeEvent.GetHashCode() -> int
 override StoreBilling.Stripe.StripeEvent.ToString() -> string!
 override StoreBilling.Stripe.StripeEventObject.Equals(object? obj) -> bool
 override StoreBilling.Stripe.StripeEventObject.GetHashCode() -> int
 override StoreBilling.Stripe.StripeEventObject.ToString() -> string!
+override StoreBilling.Stripe.StripeInvoice.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeInvoice.GetHashCode() -> int
+override StoreBilling.Stripe.StripeInvoice.ToString() -> string!
+override StoreBilling.Stripe.StripeLineItem.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeLineItem.GetHashCode() -> int
+override StoreBilling.Stripe.StripeLineItem.ToString() -> string!
+override StoreBilling.Stripe.StripeList<T>.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeList<T>.GetHashCode() -> int
+override StoreBilling.Stripe.StripeList<T>.ToString() -> string!
 override StoreBilling.Stripe.StripeNotification.<Clone>$() -> StoreBilling.Stripe.StripeNotification!
 override StoreBilling.Stripe.StripeNotification.Equals(object? obj) -> bool
 override StoreBilling.Stripe.StripeNotification.GetHashCode() -> int
 override StoreBilling.Stripe.StripeNotification.ToString() -> string!
+override StoreBilling.Stripe.StripePaymentIntent.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripePaymentIntent.GetHashCode() -> int
+override StoreBilling.Stripe.StripePaymentIntent.ToString() -> string!
 override StoreBilling.Stripe.StripePreviousAttributes.Equals(object? obj) -> bool
 override StoreBilling.Stripe.StripePreviousAttributes.GetHashCode() -> int
 override StoreBilling.Stripe.StripePreviousAttributes.ToString() -> string!
+override StoreBilling.Stripe.StripePrice.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripePrice.GetHashCode() -> int
+override StoreBilling.Stripe.StripePrice.ToString() -> string!
+override StoreBilling.Stripe.StripeSubscription.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeSubscription.GetHashCode() -> int
+override StoreBilling.Stripe.StripeSubscription.ToString() -> string!
+override StoreBilling.Stripe.StripeSubscriptionItem.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeSubscriptionItem.GetHashCode() -> int
+override StoreBilling.Stripe.StripeSubscriptionItem.ToString() -> string!
+override StoreBilling.Stripe.StripeSubscriptionQuery.Equals(object? obj) -> bool
+override StoreBilling.Stripe.StripeSubscriptionQuery.GetHashCode() -> int
+override StoreBilling.Stripe.StripeSubscriptionQuery.ToString() -> string!
 override sealed StoreBilling.Stripe.StripeNotification.Equals(StoreBilling.StoreNotification? other) -> bool
+static StoreBilling.Stripe.StripeCharge.operator !=(StoreBilling.Stripe.StripeCharge? left, StoreBilling.Stripe.StripeCharge? right) -> bool
+static StoreBilling.Stripe.StripeCharge.operator ==(StoreBilling.Stripe.StripeCharge? left, StoreBilling.Stripe.StripeCharge? right) -> bool
+static StoreBilling.Stripe.StripeCheckoutSession.operator !=(StoreBilling.Stripe.StripeCheckoutSession? left, StoreBilling.Stripe.StripeCheckoutSession? right) -> bool
+static StoreBilling.Stripe.StripeCheckoutSession.operator ==(StoreBilling.Stripe.StripeCheckoutSession? left, StoreBilling.Stripe.StripeCheckoutSession? right) -> bool
+static StoreBilling.Stripe.StripeDispute.operator !=(StoreBilling.Stripe.StripeDispute? left, StoreBilling.Stripe.StripeDispute? right) -> bool
+static StoreBilling.Stripe.StripeDispute.operator ==(StoreBilling.Stripe.StripeDispute? left, StoreBilling.Stripe.StripeDispute? right) -> bool
 static StoreBilling.Stripe.StripeEvent.operator !=(StoreBilling.Stripe.StripeEvent? left, StoreBilling.Stripe.StripeEvent? right) -> bool
 static StoreBilling.Stripe.StripeEvent.operator ==(StoreBilling.Stripe.StripeEvent? left, StoreBilling.Stripe.StripeEvent? right) -> bool
 static StoreBilling.Stripe.StripeEventObject.operator !=(StoreBilling.Stripe.StripeEventObject? left, StoreBilling.Stripe.StripeEventObject? right) -> bool
 static StoreBilling.Stripe.StripeEventObject.operator ==(StoreBilling.Stripe.StripeEventObject? left, StoreBilling.Stripe.StripeEventObject? right) -> bool
+static StoreBilling.Stripe.StripeInvoice.operator !=(StoreBilling.Stripe.StripeInvoice? left, StoreBilling.Stripe.StripeInvoice? right) -> bool
+static StoreBilling.Stripe.StripeInvoice.operator ==(StoreBilling.Stripe.StripeInvoice? left, StoreBilling.Stripe.StripeInvoice? right) -> bool
+static StoreBilling.Stripe.StripeLineItem.operator !=(StoreBilling.Stripe.StripeLineItem? left, StoreBilling.Stripe.StripeLineItem? right) -> bool
+static StoreBilling.Stripe.StripeLineItem.operator ==(StoreBilling.Stripe.StripeLineItem? left, StoreBilling.Stripe.StripeLineItem? right) -> bool
+static StoreBilling.Stripe.StripeList<T>.operator !=(StoreBilling.Stripe.StripeList<T>? left, StoreBilling.Stripe.StripeList<T>? right) -> bool
+static StoreBilling.Stripe.StripeList<T>.operator ==(StoreBilling.Stripe.StripeList<T>? left, StoreBilling.Stripe.StripeList<T>? right) -> bool
+static StoreBilling.Stripe.StripeMapper.ToPurchase(StoreBilling.Stripe.StripePaymentIntent? paymentIntent, StoreBilling.Stripe.StripeCheckoutSession? session, System.Collections.Generic.IReadOnlyList<StoreBilling.Stripe.StripeDispute!>? disputes, string? accountToken) -> StoreBilling.PurchaseSnapshot!
+static StoreBilling.Stripe.StripeMapper.ToSubscription(StoreBilling.Stripe.StripeSubscription! subscription, string? accountToken) -> StoreBilling.SubscriptionSnapshot!
 static StoreBilling.Stripe.StripeNotification.operator !=(StoreBilling.Stripe.StripeNotification? left, StoreBilling.Stripe.StripeNotification? right) -> bool
 static StoreBilling.Stripe.StripeNotification.operator ==(StoreBilling.Stripe.StripeNotification? left, StoreBilling.Stripe.StripeNotification? right) -> bool
+static StoreBilling.Stripe.StripePaymentIntent.operator !=(StoreBilling.Stripe.StripePaymentIntent? left, StoreBilling.Stripe.StripePaymentIntent? right) -> bool
+static StoreBilling.Stripe.StripePaymentIntent.operator ==(StoreBilling.Stripe.StripePaymentIntent? left, StoreBilling.Stripe.StripePaymentIntent? right) -> bool
 static StoreBilling.Stripe.StripePreviousAttributes.operator !=(StoreBilling.Stripe.StripePreviousAttributes? left, StoreBilling.Stripe.StripePreviousAttributes? right) -> bool
 static StoreBilling.Stripe.StripePreviousAttributes.operator ==(StoreBilling.Stripe.StripePreviousAttributes? left, StoreBilling.Stripe.StripePreviousAttributes? right) -> bool
+static StoreBilling.Stripe.StripePrice.operator !=(StoreBilling.Stripe.StripePrice? left, StoreBilling.Stripe.StripePrice? right) -> bool
+static StoreBilling.Stripe.StripePrice.operator ==(StoreBilling.Stripe.StripePrice? left, StoreBilling.Stripe.StripePrice? right) -> bool
+static StoreBilling.Stripe.StripeStoreBillingBuilderExtensions.AddStripe(this StoreBilling.StoreBillingBuilder! builder, System.Action<StoreBilling.Stripe.StripeOptions!>! configure, System.Action<Microsoft.Extensions.DependencyInjection.IHttpClientBuilder!>? configureHttpClient = null) -> StoreBilling.StoreBillingBuilder!
+static StoreBilling.Stripe.StripeSubscription.operator !=(StoreBilling.Stripe.StripeSubscription? left, StoreBilling.Stripe.StripeSubscription? right) -> bool
+static StoreBilling.Stripe.StripeSubscription.operator ==(StoreBilling.Stripe.StripeSubscription? left, StoreBilling.Stripe.StripeSubscription? right) -> bool
+static StoreBilling.Stripe.StripeSubscriptionItem.operator !=(StoreBilling.Stripe.StripeSubscriptionItem? left, StoreBilling.Stripe.StripeSubscriptionItem? right) -> bool
+static StoreBilling.Stripe.StripeSubscriptionItem.operator ==(StoreBilling.Stripe.StripeSubscriptionItem? left, StoreBilling.Stripe.StripeSubscriptionItem? right) -> bool
+static StoreBilling.Stripe.StripeSubscriptionQuery.operator !=(StoreBilling.Stripe.StripeSubscriptionQuery? left, StoreBilling.Stripe.StripeSubscriptionQuery? right) -> bool
+static StoreBilling.Stripe.StripeSubscriptionQuery.operator ==(StoreBilling.Stripe.StripeSubscriptionQuery? left, StoreBilling.Stripe.StripeSubscriptionQuery? right) -> bool
