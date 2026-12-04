@@ -12,6 +12,9 @@ public sealed class AppStoreServerApiClientTests : IDisposable
 {
     private const string TransactionInfo = """{"signedTransactionInfo":"synthetic.signed.transaction"}""";
 
+    private const string NotificationHistory =
+        """{"notificationHistory":[{"signedPayload":"synthetic.signed.payload","sendAttempts":[{"attemptDate":1748779200000,"sendAttemptResult":"SUCCESS"}]}],"hasMore":true,"paginationToken":"page-token-2"}""";
+
     private readonly TestApiKey key = new();
 
     public void Dispose() => key.Dispose();
@@ -124,6 +127,151 @@ public sealed class AppStoreServerApiClientTests : IDisposable
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("https://api.storekit-sandbox.apple.com/inApps/v1/notifications/test", request.Uri.AbsoluteUri);
+    }
+
+    [Theory]
+    [InlineData(StoreEnvironment.Production, "https://api.storekit.apple.com/inApps/v1/notifications/history")]
+    [InlineData(StoreEnvironment.Sandbox, "https://api.storekit-sandbox.apple.com/inApps/v1/notifications/history")]
+    public async Task GetNotificationHistory_posts_the_time_span_as_json(StoreEnvironment environment, string expected)
+    {
+        var handler = FakeHttpMessageHandler.Json(HttpStatusCode.OK, NotificationHistory);
+        var client = ApiHarness.Client(handler, ApiHarness.Options(key));
+
+        var response = await client.GetNotificationHistoryAsync(environment, HistoryRequest());
+
+        var item = Assert.Single(response.NotificationHistory);
+        Assert.Equal("synthetic.signed.payload", item.SignedPayload);
+        var attempt = Assert.Single(item.SendAttempts!);
+        Assert.Equal("SUCCESS", attempt.SendAttemptResult);
+        Assert.Equal(1748779200000, attempt.AttemptDate);
+        Assert.True(response.HasMore);
+        Assert.Equal("page-token-2", response.PaginationToken);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(expected, request.Uri.AbsoluteUri);
+        Assert.Equal("application/json", request.ContentType);
+        using var body = JsonDocument.Parse(request.Body!);
+        Assert.Equal(1748736000000, body.RootElement.GetProperty("startDate").GetInt64());
+        Assert.Equal(1748822400000, body.RootElement.GetProperty("endDate").GetInt64());
+        Assert.Equal(2, body.RootElement.EnumerateObject().Count());
+    }
+
+    [Fact]
+    public async Task GetNotificationHistory_sends_the_filters_and_the_page_token()
+    {
+        var handler = FakeHttpMessageHandler.Json(HttpStatusCode.OK, NotificationHistory);
+        var client = ApiHarness.Client(handler, ApiHarness.Options(key));
+        var request = HistoryRequest() with
+        {
+            NotificationType = "DID_RENEW",
+            NotificationSubtype = "BILLING_RECOVERY",
+            OnlyFailures = true,
+            PaginationToken = "token/with space",
+        };
+
+        await client.GetNotificationHistoryAsync(StoreEnvironment.Production, request);
+
+        var recorded = Assert.Single(handler.Requests);
+        Assert.Equal("?paginationToken=token%2Fwith%20space", recorded.Uri.Query);
+        using var body = JsonDocument.Parse(recorded.Body!);
+        Assert.Equal("DID_RENEW", body.RootElement.GetProperty("notificationType").GetString());
+        Assert.Equal("BILLING_RECOVERY", body.RootElement.GetProperty("notificationSubtype").GetString());
+        Assert.True(body.RootElement.GetProperty("onlyFailures").GetBoolean());
+        Assert.False(body.RootElement.TryGetProperty("transactionId", out _));
+    }
+
+    [Fact]
+    public async Task GetNotificationHistory_filters_by_transaction()
+    {
+        var handler = FakeHttpMessageHandler.Json(HttpStatusCode.OK, NotificationHistory);
+        var client = ApiHarness.Client(handler, ApiHarness.Options(key));
+
+        await client.GetNotificationHistoryAsync(
+            StoreEnvironment.Production,
+            HistoryRequest() with { TransactionId = TestPayloads.TransactionId });
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body!);
+        Assert.Equal(TestPayloads.TransactionId, body.RootElement.GetProperty("transactionId").GetString());
+        Assert.Equal("", Assert.Single(handler.Requests).Uri.Query);
+    }
+
+    [Fact]
+    public async Task GetNotificationHistory_accepts_an_empty_page()
+    {
+        var client = ApiHarness.Client(
+            FakeHttpMessageHandler.Json(HttpStatusCode.OK, """{"notificationHistory":[],"hasMore":false}"""),
+            ApiHarness.Options(key));
+
+        var response = await client.GetNotificationHistoryAsync(StoreEnvironment.Production, HistoryRequest());
+
+        Assert.Empty(response.NotificationHistory);
+        Assert.False(response.HasMore);
+        Assert.Null(response.PaginationToken);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, 4000015, false)]
+    [InlineData(HttpStatusCode.Unauthorized, 4010001, false)]
+    [InlineData(HttpStatusCode.NotFound, 4040002, true)]
+    [InlineData(HttpStatusCode.NotFound, 4040010, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, 4290000, true)]
+    [InlineData(HttpStatusCode.InternalServerError, 5000000, true)]
+    public async Task GetNotificationHistory_maps_errors_as_the_other_endpoints(HttpStatusCode status, long errorCode, bool transient)
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(status, $$"""{"errorCode":{{errorCode}}}"""), ApiHarness.Options(key));
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(
+            () => client.GetNotificationHistoryAsync(StoreEnvironment.Production, HistoryRequest()));
+
+        Assert.Equal((int)status, e.StatusCode);
+        Assert.Equal(errorCode.ToString(System.Globalization.CultureInfo.InvariantCulture), e.ErrorCode);
+        Assert.Equal(transient, e.IsTransient);
+    }
+
+    [Theory]
+    [InlineData("""{"notificationHistory":null}""")]
+    [InlineData("""{"hasMore":false}""")]
+    [InlineData("""{"notificationHistory":[{"signedPayload":""}]}""")]
+    [InlineData("""{"notificationHistory":[null]}""")]
+    [InlineData("not json")]
+    public async Task GetNotificationHistory_rejects_a_body_that_is_not_valid(string body)
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(HttpStatusCode.OK, body), ApiHarness.Options(key));
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(
+            () => client.GetNotificationHistoryAsync(StoreEnvironment.Production, HistoryRequest()));
+
+        Assert.False(e.IsTransient);
+    }
+
+    [Fact]
+    public async Task GetNotificationHistory_checks_the_request()
+    {
+        var client = ApiHarness.Client(FakeHttpMessageHandler.Json(HttpStatusCode.OK, NotificationHistory), ApiHarness.Options(key));
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => client.GetNotificationHistoryAsync(StoreEnvironment.Production, null!));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetNotificationHistoryAsync(
+            StoreEnvironment.Production,
+            HistoryRequest() with { StartDate = HistoryRequest().EndDate.AddDays(1) }));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetNotificationHistoryAsync(
+            StoreEnvironment.Production,
+            HistoryRequest() with { NotificationSubtype = "BILLING_RECOVERY" }));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetNotificationHistoryAsync(
+            StoreEnvironment.Production,
+            HistoryRequest() with { NotificationType = "DID_RENEW", TransactionId = TestPayloads.TransactionId }));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.GetNotificationHistoryAsync((StoreEnvironment)9, HistoryRequest()));
+    }
+
+    [Fact]
+    public void Notification_history_response_hides_signed_payloads()
+    {
+        var response = new NotificationHistoryResponse
+        {
+            NotificationHistory = [new NotificationHistoryItem { SignedPayload = "synthetic.signed.payload" }],
+        };
+
+        Assert.DoesNotContain("synthetic.signed.payload", response.ToString());
+        Assert.DoesNotContain("synthetic.signed.payload", response.NotificationHistory[0].ToString());
     }
 
     [Fact]
@@ -406,4 +554,10 @@ public sealed class AppStoreServerApiClientTests : IDisposable
         padded += new string('=', (4 - (padded.Length % 4)) % 4);
         return Convert.FromBase64String(padded);
     }
+
+    private static NotificationHistoryRequest HistoryRequest() => new()
+    {
+        StartDate = new DateTimeOffset(2025, 6, 1, 0, 0, 0, TimeSpan.Zero),
+        EndDate = new DateTimeOffset(2025, 6, 2, 0, 0, 0, TimeSpan.Zero),
+    };
 }
