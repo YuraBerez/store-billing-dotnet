@@ -619,7 +619,7 @@ Tests first, from the tables in sections 4 and 5.
   per-item `ExpiresAt`; `past_due` with and without `next_payment_attempt`; trial; cancel at
   period end; partial vs full refund; lost dispute; zero-decimal currency; unknown status →
   `Unknown`; pre-basil invoice field and basil `parent.subscription_details`.
-- **Account binding.** metadata only; session only; both equal; both different (→ `null`, event
+- **Account binding.** metadata only; session only; both equal; both different (event
   3001, the metadata token is returned); neither; the session lookup is skipped when metadata
   exists (request count); the same purchase gives the same token through a `sub_`/`pi_` proof, a
   `cs_` proof and `GetEventAsync`.
