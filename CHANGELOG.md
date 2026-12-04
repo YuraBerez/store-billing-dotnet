@@ -32,6 +32,47 @@ All notable changes are listed here. The format follows
     comes from `previous_attributes`: a plan change only when an item price or quantity changed
     (not on each renewal). `checkout.session.completed` with `payment_status=unpaid` gives
     `Unknown`; an event without an object ID gives `Unknown`.
+- `StoreBilling.Stripe`, second part (still not released):
+  - `StripeApiClient`: a read-only REST client (GET only, no `Idempotency-Key`) with
+    `Stripe-Version` pinned per request, a `Bearer` key (a restricted read-only key is
+    recommended) and source-generated JSON. Subscriptions (`expand[]=latest_invoice`), Checkout
+    Sessions (`expand[]=line_items`), the session of a subscription or a PaymentIntent, PaymentIntents
+    (`expand[]=latest_charge`), disputes of a PaymentIntent, subscription pages, and the pages of a
+    session's line items and of a subscription's items. IDs are
+    checked (`^[a-z]+_[A-Za-z0-9_]+$`, at most 255 characters) before a request. 408, 429, 5xx,
+    timeouts (also a host or Polly timeout) and network errors are transient; the
+    `Stripe-Should-Retry` header overrides the status rule; `ErrorCode` is the Stripe `error.code`
+    (else `error.type`). 401 and 403 say to check the key and its permissions. The client does not
+    retry.
+  - Raw models `StripeSubscription`, `StripeSubscriptionItem`, `StripePrice`, `StripeInvoice`,
+    `StripeCheckoutSession`, `StripeLineItem`, `StripePaymentIntent`, `StripeCharge`,
+    `StripeDispute`, `StripeList<T>`. A reference field reads as the ID whether Stripe expanded it
+    or not. `ToString()` leaves out metadata, the customer and `client_reference_id`.
+  - `StripeMapper`: `incomplete` → `Pending`; `trialing`, `active` → `Active` (a trial is
+    `Introductory` and lasts to `trial_end`); `past_due` → `GracePeriod` until the latest invoice's
+    `next_payment_attempt`, else `OnHold` (always for `send_invoice`); `unpaid` → `OnHold`;
+    `paused` → `Paused`; `canceled`, `incomplete_expired` → `Expired`. Each subscription item is a
+    `LineItem` with the product as `ProductId`, the price as `PlanId` and its own period end.
+    `cancel_at_period_end` or `cancel_at` → `AutoRenews = false`. A one-time payment is keyed by its
+    PaymentIntent (`pi_…`, `PurchaseToken = null`); a full refund or a lost dispute gives
+    `Refunded`, a partial refund or an open dispute stays `Purchased`. Prices use Stripe's
+    zero-decimal currencies (ISK and UGX stay two-decimal, as the API sends them).
+  - `StripeVerifier` (`IStoreVerifier`): `VerifySubscriptionAsync` takes `sub_…` or a
+    `mode=subscription` `cs_…`; `VerifyPurchaseAsync` takes `pi_…` or a `mode=payment` `cs_…`. A
+    token of another shape fails with `MalformedData` before any request. The object mode must
+    match the key mode (`EnvironmentNotAccepted`). A non-empty `PurchaseProof.ProductId` must be the
+    product or the price of an item (`ProductMismatch`). The account token is the metadata value
+    (`AccountTokenMetadataKey`), else the session `client_reference_id`; a different
+    `client_reference_id` is logged (event 3001), the metadata wins. `ObservedAt` is read before
+    the request that returns the state. `AcknowledgeAsync` does nothing.
+    `ListSubscriptionsAsync(StripeSubscriptionQuery)` pages 100 at a time for reconciliation.
+    When a session's `line_items` or a subscription's `items` has more (`has_more`), the verifier
+    reads the other pages before the product check and the mapping.
+  - `AddStripe`: options validated on start, `StripeWebhookVerifier` singleton, typed
+    `StripeApiClient` (30-second timeout, headers redacted, default HTTP loggers removed),
+    `IStripeNotificationParser`, and `StripeVerifier` as itself, as `IStoreVerifier` and keyed
+    `Store.Stripe`. Log events 2001, 2002, 3001 and 3002; none holds a key, a URI, a body,
+    metadata or a customer value.
 
 - `LineItem.PlanId`: the Google Play base plan of a subscription item, or the purchase option of
   a one-time item (the same value as `PurchaseOptionId`). `null` for the App Store.

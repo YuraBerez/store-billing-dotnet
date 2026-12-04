@@ -43,6 +43,12 @@ selects (ADR-0006, section "Entitlements").
 │ .Options, .Logging.Abstractions   │ │ .Options, .Logging.Abstractions,  │
 │ (JWS, X.509, ES256: base library) │ │ Google.Apis.Auth (ADR-0005)       │
 └───────────────────────────────────┘ └───────────────────────────────────┘
+┌───────────────────────────────────┐
+│ StoreBilling.Stripe (not released)│
+│ deps: Microsoft.Extensions.Http,  │
+│ .Options, .Logging.Abstractions   │
+│ (own REST client, HMAC: ADR-0008) │
+└───────────────────────────────────┘
 
          optional, stateful through a host-selected store (ADR-0006)
 ┌──────────────────────────────────────────────────────────────────┐
@@ -66,13 +72,13 @@ selects (ADR-0006, section "Entitlements").
 
 Every layer is public, so advanced users can skip the facade.
 
-| # | Layer | App Store | Google Play |
-|---|---|---|---|
-| 1 | Raw models (own records, `System.Text.Json` source-generated) | `JwsTransaction`, `JwsRenewalInfo`, `NotificationPayload` | `SubscriptionPurchaseV2` with `lineItems`, `ProductPurchaseV2` with `productLineItem`, `DeveloperNotification` |
-| 2 | Verification | `SignedDataVerifier`: JWS `x5c` chain to the bundled Apple Root CA G3, OID checks, ES256 signature, bundle ID, environment, optional online revocation check | `PushTokenVerifier`: Pub/Sub push OIDC token (issuer, audience, service account email); package name check |
-| 3 | Store API client (`IHttpClientFactory`) | `AppStoreServerApiClient`: JWT ES256 auth; Production and Sandbox base URLs | `PlayDeveloperApiClient`: REST calls to `purchases.subscriptionsv2.get`, `purchases.productsv2.getproductpurchasev2`, `purchases.subscriptions.acknowledge`, `purchases.products.acknowledge`, `purchases.voidedpurchases.list` (ADR-0005) |
-| 4 | Mapping | `AppStoreMapper` → snapshots, `AppStoreNotification` | `GooglePlayMapper` → snapshots, `GooglePlayNotification` |
-| 5 | Facade | `AppStoreVerifier` : `IStoreVerifier`; `AppStoreNotificationParser` | `GooglePlayVerifier` : `IStoreVerifier`; `GooglePlayNotificationParser` |
+| # | Layer | App Store | Google Play | Stripe |
+|---|---|---|---|---|
+| 1 | Raw models (own records, `System.Text.Json` source-generated) | `JwsTransaction`, `JwsRenewalInfo`, `NotificationPayload` | `SubscriptionPurchaseV2` with `lineItems`, `ProductPurchaseV2` with `productLineItem`, `DeveloperNotification` | `StripeSubscription` with `items`, `StripeCheckoutSession`, `StripePaymentIntent`, `StripeCharge`, `StripeDispute`, `StripeList<T>`, `StripeEvent` |
+| 2 | Verification | `SignedDataVerifier`: JWS `x5c` chain to the bundled Apple Root CA G3, OID checks, ES256 signature, bundle ID, environment, optional online revocation check | `PushTokenVerifier`: Pub/Sub push OIDC token (issuer, audience, service account email); package name check | `StripeWebhookVerifier`: `Stripe-Signature` HMAC-SHA256, timestamp window, key mode |
+| 3 | Store API client (`IHttpClientFactory`) | `AppStoreServerApiClient`: JWT ES256 auth; Production and Sandbox base URLs | `PlayDeveloperApiClient`: REST calls to `purchases.subscriptionsv2.get`, `purchases.productsv2.getproductpurchasev2`, `purchases.subscriptions.acknowledge`, `purchases.products.acknowledge`, `purchases.voidedpurchases.list` (ADR-0005) | `StripeApiClient`: GET only, `Bearer` key (restricted read-only key recommended), `Stripe-Version` pinned to `StripeApiVersion.Default` (ADR-0008) |
+| 4 | Mapping | `AppStoreMapper` → snapshots, `AppStoreNotification` | `GooglePlayMapper` → snapshots, `GooglePlayNotification` | `StripeMapper` → snapshots |
+| 5 | Facade | `AppStoreVerifier` : `IStoreVerifier`; `AppStoreNotificationParser` | `GooglePlayVerifier` : `IStoreVerifier`; `GooglePlayNotificationParser` | `StripeVerifier` : `IStoreVerifier` (plus `ListSubscriptionsAsync`); `StripeNotificationParser` |
 
 `IStoreVerifier : ISubscriptionVerifier` adds the `Store` property. The composite takes
 `IEnumerable<IStoreVerifier>` and sends each proof to the verifier of its store.
@@ -109,24 +115,24 @@ public interface IGooglePlayNotificationParser
 
 ### SubscriptionSnapshot
 
-| Field | App Store source | Google Play source |
-|---|---|---|
-| `Store`, `Environment` | `environment` | test purchase flag |
-| `SubscriptionId` | `originalTransactionId` | purchase token |
-| `LatestTransactionId` | `transactionId` | `latestSuccessfulOrderId` of the line item with the latest expiry (`latestOrderId` is not in the schema any more) |
-| `LinkedPurchaseToken` | — | `linkedPurchaseToken` (upgrade, downgrade, resubscribe) |
-| `ProductIds` (list) | `productId` | `lineItems[].productId` |
-| `LineItems` (list of `LineItem`) | one item: `productId`, `offerIdentifier` → `OfferId` | `lineItems[]`: `productId`, `offerDetails.basePlanId` → `PlanId`, `offerDetails.offerId` → `OfferId`, `expiryTime` → `ExpiresAt` |
-| `Status` | renewal info + transaction | `subscriptionState` |
-| `StartedAt`, `ExpiresAt`, `GracePeriodEndsAt` | `originalPurchaseDate`, `expiresDate`, `gracePeriodExpiresDate` | `startTime`, latest `lineItems[].expiryTime`, `expiryTime` during the grace period (Google extends it) |
-| `AutoRenews`, `RenewalProductId` | `autoRenewStatus`, `autoRenewProductId` | `autoRenewingPlan` |
-| `OfferType` | `offerType` (intro, promotional, offer code, win-back, retention) | offer phase of the line item |
-| `Price`, `Currency` | `price`, `currency` | `autoRenewingPlan.recurringPrice` of the line item (none for prepaid) |
-| `AccountToken` | `appAccountToken` | `externalAccountIdentifiers.obfuscatedExternalAccountId` |
-| `Ownership` | `inAppOwnershipType` (purchased, family shared, assigned) | purchased |
-| `IsAcknowledged` | always `true` | `acknowledgementState` |
-| `RevocationReason` | `revocationReason` | set only by the notification parser for a revoke or a refund: `Other` for a developer or system cancellation, else `Unknown` |
-| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) |
+| Field | App Store source | Google Play source | Stripe source |
+|---|---|---|---|
+| `Store`, `Environment` | `environment` | test purchase flag | `livemode` (the key mode must match) |
+| `SubscriptionId` | `originalTransactionId` | purchase token | `id` (`sub_…`) |
+| `LatestTransactionId` | `transactionId` | `latestSuccessfulOrderId` of the line item with the latest expiry (`latestOrderId` is not in the schema any more) | `latest_invoice.id` (`in_…`) |
+| `LinkedPurchaseToken` | — | `linkedPurchaseToken` (upgrade, downgrade, resubscribe) | — (a price change keeps the subscription) |
+| `ProductIds` (list) | `productId` | `lineItems[].productId` | distinct `items.data[].price.product` |
+| `LineItems` (list of `LineItem`) | one item: `productId`, `offerIdentifier` → `OfferId` | `lineItems[]`: `productId`, `offerDetails.basePlanId` → `PlanId`, `offerDetails.offerId` → `OfferId`, `expiryTime` → `ExpiresAt` | `items.data[]`: `price.product` → `ProductId`, `price.id` → `PlanId`, `quantity`, item `current_period_end` → `ExpiresAt` |
+| `Status` | renewal info + transaction | `subscriptionState` | `status`; `past_due` → `GracePeriod` while `latest_invoice.next_payment_attempt` is set, else `OnHold` (always for `send_invoice`) |
+| `StartedAt`, `ExpiresAt`, `GracePeriodEndsAt` | `originalPurchaseDate`, `expiresDate`, `gracePeriodExpiresDate` | `startTime`, latest `lineItems[].expiryTime`, `expiryTime` during the grace period (Google extends it) | `start_date`; `ended_at`, else the latest item `current_period_end` (the later `trial_end` for `trialing`); `next_payment_attempt` |
+| `AutoRenews`, `RenewalProductId` | `autoRenewStatus`, `autoRenewProductId` | `autoRenewingPlan` | `false` for `cancel_at_period_end`, `cancel_at` or an ended status; — |
+| `OfferType` | `offerType` (intro, promotional, offer code, win-back, retention) | offer phase of the line item | `trialing` → introductory; `discounts` → promotional |
+| `Price`, `Currency` | `price`, `currency` | `autoRenewingPlan.recurringPrice` of the line item (none for prepaid) | one item only: `unit_amount × quantity` in major units (Stripe zero-decimal currencies) |
+| `AccountToken` | `appAccountToken` | `externalAccountIdentifiers.obfuscatedExternalAccountId` | metadata `AccountTokenMetadataKey`, else the Checkout Session `client_reference_id` |
+| `Ownership` | `inAppOwnershipType` (purchased, family shared, assigned) | purchased | purchased |
+| `IsAcknowledged` | always `true` | `acknowledgementState` | always `true` |
+| `RevocationReason` | `revocationReason` | set only by the notification parser for a revoke or a refund: `Other` for a developer or system cancellation, else `Unknown` | `None` (set only by the notification resolution, which comes later) |
+| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) | clock time before the subscription request |
 
 `SubscriptionStatus`: `Pending`, `Active`, `GracePeriod`, `OnHold` (billing retry, no access),
 `Paused`, `Expired`, `Revoked`, `Refunded`, `Unknown`. "Canceled but still active" is `Active`
@@ -135,18 +141,18 @@ with `AutoRenews = false`. `GrantsAccess(now)` is `true` for `Active` before `Ex
 
 ### PurchaseSnapshot
 
-| Field | App Store source | Google Play source (`productsv2`) |
-|---|---|---|
-| `Store`, `Environment` | `environment` | `testPurchaseContext` |
-| `TransactionId` | `transactionId` | `orderId` (may be empty) |
-| `PurchaseToken` | — | the token the app sent |
-| `LineItems` (list of `ProductId`, `Quantity`, `PurchaseOptionId`, `PlanId`, `OfferId`, `ExpiresAt`) | one item: `productId`, `quantity` | `productLineItem[]` with `productOfferDetails`; `PlanId` = `purchaseOptionId` |
-| `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`) | `revocationDate` → `Refunded` (`Canceled` for `FAMILY_REVOKE`) | `purchaseStateContext.purchaseState` |
-| `PurchasedAt` | `purchaseDate` | `purchaseCompletionTime` |
-| `AccountToken` | `appAccountToken` | `obfuscatedExternalAccountId` |
-| `Ownership` | `inAppOwnershipType` | purchased |
-| `IsAcknowledged` | always `true` | `acknowledgementState` |
-| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) |
+| Field | App Store source | Google Play source (`productsv2`) | Stripe source |
+|---|---|---|---|
+| `Store`, `Environment` | `environment` | `testPurchaseContext` | `livemode` (the key mode must match) |
+| `TransactionId` | `transactionId` | `orderId` (may be empty) | PaymentIntent `id` (`pi_…`); the session `id` only for a session with nothing to pay |
+| `PurchaseToken` | — | the token the app sent | — (so the entitlements key is the `pi_…` ID) |
+| `LineItems` (list of `ProductId`, `Quantity`, `PurchaseOptionId`, `PlanId`, `OfferId`, `ExpiresAt`) | one item: `productId`, `quantity` | `productLineItem[]` with `productOfferDetails`; `PlanId` = `purchaseOptionId` | Checkout Session `line_items` (`price.product`, `price.id` → `PlanId`, `quantity`); a bare PaymentIntent: metadata `product_id` / `price_id` |
+| `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`) | `revocationDate` → `Refunded` (`Canceled` for `FAMILY_REVOKE`) | `purchaseStateContext.purchaseState` | PaymentIntent `status`; `succeeded` with a full refund of `latest_charge` or a lost dispute → `Refunded` |
+| `PurchasedAt` | `purchaseDate` | `purchaseCompletionTime` | `latest_charge.created` |
+| `AccountToken` | `appAccountToken` | `obfuscatedExternalAccountId` | metadata `AccountTokenMetadataKey`, else the session `client_reference_id` |
+| `Ownership` | `inAppOwnershipType` | purchased | purchased |
+| `IsAcknowledged` | always `true` | `acknowledgementState` | always `true` |
+| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) | clock time before the PaymentIntent request |
 
 ### Notifications
 
@@ -275,12 +281,17 @@ services.AddStoreBilling()
         o.ServiceAccountJson = configuration["GooglePlay:ServiceAccount"];
         o.PushAudience = "https://example.com/notifications/google-play";
         o.PushServiceAccountEmail = "pubsub-push@example.iam.gserviceaccount.com";
+    })
+    .AddStripe(o =>
+    {
+        o.SecretKey = configuration["Stripe:RestrictedKey"];  // rk_live_/rk_test_; the key mode is the environment
+        o.WebhookSecrets.Add(configuration["Stripe:WebhookSecret"]);
     });
 ```
 
 - `ISubscriptionVerifier` resolves to `CompositeSubscriptionVerifier`, which dispatches on
   `PurchaseProof.Store`. Store verifiers are also registered as keyed services (`Store.AppStore`,
-  `Store.GooglePlay`).
+  `Store.GooglePlay`, `Store.Stripe`).
 - Each `Add…` returns the builder, so the calls chain. It takes an optional
   `Action<IHttpClientBuilder>`, so the host can add retries and change the timeout (default 30 s).
   The library does not retry.

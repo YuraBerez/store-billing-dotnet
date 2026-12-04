@@ -752,7 +752,20 @@ New section "Web purchases with Stripe":
 - PR-B: `expand[]=data.line_items` on the session list; `Invoice.next_payment_attempt` and
   `collection_method`; Charge `amount_refunded`, `refunded`, `disputed`; the
   `Stripe-Should-Retry` header; Stripe's zero-decimal currency list; the metadata key length
-  limit; the restricted key resource names.
+  limit; the restricted key resource names. Results in 13.4.
+
+### 13.4 PR-B results (checked 2026-12-04)
+
+| Point | Result | Source |
+|---|---|---|
+| `expand[]=data.line_items` on `GET /v1/checkout/sessions` | Confirmed by rule: `line_items` is "includable" (returned only with `expand`), and list expansions use the `data.` prefix. The list page itself does not name it | <https://docs.stripe.com/api/checkout/sessions/object>, <https://docs.stripe.com/expand> |
+| `Invoice.next_payment_attempt`, `collection_method` | Confirmed: nullable timestamp, "`null` for invoices where `collection_method=send_invoice`"; `collection_method` is `charge_automatically` or `send_invoice` on the invoice and on the subscription | <https://docs.stripe.com/api/invoices/object>, <https://docs.stripe.com/api/subscriptions/object> |
+| Charge `amount`, `amount_refunded`, `refunded`, `disputed`, `payment_intent`, `created` | Confirmed. `refunded` is `true` only for a full refund | <https://docs.stripe.com/api/charges/object> |
+| `Stripe-Should-Retry` | Confirmed: `true` (retry with back-off), `false` (do not retry), absent (decide from the status) | <https://docs.stripe.com/error-low-level> |
+| Zero-decimal currencies | Confirmed: BIF, CLP, DJF, GNF, JPY, KMF, KRW, MGA, PYG, RWF, UGX, VND, VUV, XAF, XOF, XPF. Special cases: ISK and UGX are sent as two-decimal values (`500` = 5), so the mapper divides them by 100; HUF and TWD are zero-decimal for payouts only. The page names three-decimal support but lists no currencies; the mapper uses the ISO 4217 three-decimal codes BHD, JOD, KWD, OMR, TND (not confirmed) | <https://docs.stripe.com/currencies> |
+| Metadata key length | Confirmed: 40 characters (50 keys, values up to 500 characters, no `[` or `]` in keys) | <https://docs.stripe.com/api/metadata> |
+| Restricted key resource names | Not confirmed: the page shows only examples ("Payment Intents", "Customers", "Disputes") and the levels None, Read, Write (GET needs Read). The guide (PR-C) names the resources the library reads, and the manual sandbox check confirms the Dashboard names | <https://docs.stripe.com/keys/restricted-api-keys> |
+| Also read | Subscription item `current_period_end` is on the item; `price.product` is a string ID unless expanded; `discounts` is an array of IDs (expandable); the error object has `type` and `code`. The `Request-Id` response header is not on the error pages; the client logs it when present | <https://docs.stripe.com/api/subscription_items/object>, <https://docs.stripe.com/api/errors> |
 - PR-C: the response path from an invoice payment to its invoice, and the invoice
   `parent.subscription_details.subscription` path; whether `Charge.invoice` is gone in the pinned
   version; `billing_reason` values on `invoice.paid`.
