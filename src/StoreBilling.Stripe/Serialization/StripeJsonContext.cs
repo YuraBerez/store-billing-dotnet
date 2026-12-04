@@ -13,5 +13,7 @@ namespace StoreBilling.Stripe.Serialization;
 [JsonSerializable(typeof(StripeList<StripeSubscription>))]
 [JsonSerializable(typeof(StripeList<StripeCheckoutSession>))]
 [JsonSerializable(typeof(StripeList<StripeDispute>))]
+[JsonSerializable(typeof(StripeList<StripeLineItem>))]
+[JsonSerializable(typeof(StripeList<StripeSubscriptionItem>))]
 [JsonSerializable(typeof(StripeErrorResponse))]
 internal sealed partial class StripeJsonContext : JsonSerializerContext;

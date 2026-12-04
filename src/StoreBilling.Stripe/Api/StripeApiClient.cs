@@ -118,6 +118,50 @@ public sealed class StripeApiClient
         return page.Data?.FirstOrDefault(s => s is not null);
     }
 
+    /// <summary>
+    /// Gets one page of the line items of a Checkout Session (<c>GET /v1/checkout/sessions/{id}/line_items</c>,
+    /// 100 per page). The <c>line_items</c> field of a session holds only the first items; read the rest
+    /// here while <see cref="StripeList{T}.HasMore"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="sessionId">The session ID (<c>cs_…</c>).</param>
+    /// <param name="startingAfter">The ID of the last line item of the previous page (<c>li_…</c>), or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>One page of line items.</returns>
+    /// <exception cref="ArgumentException">An ID is not a Stripe ID.</exception>
+    /// <exception cref="StoreApiException">The request failed.</exception>
+    /// <exception cref="StoreConfigurationException">The key is not set.</exception>
+    public Task<StripeList<StripeLineItem>> ListCheckoutSessionLineItemsAsync(
+        string sessionId,
+        string? startingAfter = null,
+        CancellationToken cancellationToken = default) =>
+        GetAsync(
+            "ListCheckoutSessionLineItems",
+            "v1/checkout/sessions/" + Id(sessionId, nameof(sessionId)) + "/line_items?limit=100" + StartingAfter(startingAfter),
+            StripeJsonContext.Default.StripeListStripeLineItem,
+            cancellationToken);
+
+    /// <summary>
+    /// Gets one page of the items of a subscription (<c>GET /v1/subscription_items?subscription={id}</c>,
+    /// 100 per page). The <c>items</c> field of a subscription can hold only the first items; read the
+    /// rest here while <see cref="StripeList{T}.HasMore"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="subscriptionId">The subscription ID (<c>sub_…</c>).</param>
+    /// <param name="startingAfter">The ID of the last item of the previous page (<c>si_…</c>), or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>One page of subscription items.</returns>
+    /// <exception cref="ArgumentException">An ID is not a Stripe ID.</exception>
+    /// <exception cref="StoreApiException">The request failed.</exception>
+    /// <exception cref="StoreConfigurationException">The key is not set.</exception>
+    public Task<StripeList<StripeSubscriptionItem>> ListSubscriptionItemsAsync(
+        string subscriptionId,
+        string? startingAfter = null,
+        CancellationToken cancellationToken = default) =>
+        GetAsync(
+            "ListSubscriptionItems",
+            "v1/subscription_items?subscription=" + Id(subscriptionId, nameof(subscriptionId)) + "&limit=100" + StartingAfter(startingAfter),
+            StripeJsonContext.Default.StripeListStripeSubscriptionItem,
+            cancellationToken);
+
     /// <summary>Gets a PaymentIntent with its latest charge (<c>GET /v1/payment_intents/{id}?expand[]=latest_charge</c>).</summary>
     /// <param name="paymentIntentId">The PaymentIntent ID (<c>pi_…</c>).</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -183,13 +227,13 @@ public sealed class StripeApiClient
             path.Append("&created[gte]=").Append(created.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
         }
 
-        if (startingAfter is not null)
-        {
-            path.Append("&starting_after=").Append(Id(startingAfter, nameof(startingAfter)));
-        }
+        path.Append(StartingAfter(startingAfter));
 
         return GetAsync("ListSubscriptions", path.ToString(), StripeJsonContext.Default.StripeListStripeSubscription, cancellationToken);
     }
+
+    private static string StartingAfter(string? startingAfter) =>
+        startingAfter is null ? "" : "&starting_after=" + Id(startingAfter, nameof(startingAfter));
 
     /// <summary>Checks the ID shape (<c>^[a-z]+_[A-Za-z0-9_]+$</c>, at most 255 characters) and URL-encodes it.</summary>
     private static string Id(string? value, string name) =>

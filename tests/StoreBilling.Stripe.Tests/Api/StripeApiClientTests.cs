@@ -74,6 +74,38 @@ public sealed class StripeApiClientTests
     }
 
     [Fact]
+    public async Task Line_item_and_subscription_item_pages_use_the_documented_paths()
+    {
+        var pages = FakeStripeHandler.Routes(
+            ("/v1/checkout/sessions/", $$"""{"object":"list","data":[{{LineItem()}}],"has_more":true}"""),
+            ("/v1/subscription_items", $$"""{"object":"list","data":[{{Item()}}],"has_more":false}"""));
+        var client = Client(pages);
+
+        var lineItems = await client.ListCheckoutSessionLineItemsAsync(TestSessionId);
+        await client.ListCheckoutSessionLineItemsAsync(TestSessionId, "li_1QaBcD2eFgH3iJ4k");
+        var items = await client.ListSubscriptionItemsAsync(SubscriptionId, "si_QaBcD2eFgH3iJ4");
+
+        Assert.True(lineItems.HasMore);
+        Assert.Equal(ProductId, Assert.Single(lineItems.Data!).Price!.Product);
+        Assert.Equal(At(PeriodEnd), DateTimeOffset.FromUnixTimeSeconds(Assert.Single(items.Data!).CurrentPeriodEnd!.Value));
+        Assert.Equal(
+            [
+                "/v1/checkout/sessions/cs_test_a1B2c3D4e5/line_items?limit=100",
+                "/v1/checkout/sessions/cs_test_a1B2c3D4e5/line_items?limit=100&starting_after=li_1QaBcD2eFgH3iJ4k",
+                "/v1/subscription_items?subscription=sub_1QaBcD2eFgH3iJ4k&limit=100&starting_after=si_QaBcD2eFgH3iJ4",
+            ],
+            pages.Requests.Select(r => r.Target));
+    }
+
+    [Fact]
+    public async Task Page_cursor_must_be_a_stripe_id()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => Client(handler).ListCheckoutSessionLineItemsAsync(TestSessionId, "li_1&limit=1"));
+        await Assert.ThrowsAsync<ArgumentException>(() => Client(handler).ListSubscriptionItemsAsync(SubscriptionId, "../x"));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
     public async Task Subscription_list_sends_the_filters_and_the_cursor()
     {
         var list = FakeStripeHandler.Routes(("/v1/subscriptions", $$"""{"object":"list","data":[{{Subscription()}}],"has_more":true}"""));

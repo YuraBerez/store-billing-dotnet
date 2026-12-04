@@ -37,7 +37,8 @@ All notable changes are listed here. The format follows
     `Stripe-Version` pinned per request, a `Bearer` key (a restricted read-only key is
     recommended) and source-generated JSON. Subscriptions (`expand[]=latest_invoice`), Checkout
     Sessions (`expand[]=line_items`), the session of a subscription or a PaymentIntent, PaymentIntents
-    (`expand[]=latest_charge`), disputes of a PaymentIntent, and subscription pages. IDs are
+    (`expand[]=latest_charge`), disputes of a PaymentIntent, subscription pages, and the pages of a
+    session's line items and of a subscription's items. IDs are
     checked (`^[a-z]+_[A-Za-z0-9_]+$`, at most 255 characters) before a request. 408, 429, 5xx,
     timeouts (also a host or Polly timeout) and network errors are transient; the
     `Stripe-Should-Retry` header overrides the status rule; `ErrorCode` is the Stripe `error.code`
@@ -65,6 +66,8 @@ All notable changes are listed here. The format follows
     `client_reference_id` is logged (event 3001), the metadata wins. `ObservedAt` is read before
     the request that returns the state. `AcknowledgeAsync` does nothing.
     `ListSubscriptionsAsync(StripeSubscriptionQuery)` pages 100 at a time for reconciliation.
+    When a session's `line_items` or a subscription's `items` has more (`has_more`), the verifier
+    reads the other pages before the product check and the mapping.
   - `AddStripe`: options validated on start, `StripeWebhookVerifier` singleton, typed
     `StripeApiClient` (30-second timeout, headers redacted, default HTTP loggers removed),
     `IStripeNotificationParser`, and `StripeVerifier` as itself, as `IStoreVerifier` and keyed

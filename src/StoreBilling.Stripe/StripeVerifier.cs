@@ -86,6 +86,7 @@ public sealed class StripeVerifier : IStoreVerifier
         var observedAt = client.TimeProvider.GetUtcNow();
         var subscription = await client.GetSubscriptionAsync(subscriptionId, ct).ConfigureAwait(false);
         CheckEnvironment(subscription.Livemode);
+        subscription = await WithAllItemsAsync(subscription, ct).ConfigureAwait(false);
         CheckProduct(subscription.Items?.Data?.Select(i => i?.Price), proof.ProductId);
         var accountToken = await AccountTokenAsync(subscription.Metadata, subscription.Id, session, sessionResolved: session is not null, ct).ConfigureAwait(false);
         return StripeMapper.ToSubscription(subscription, accountToken) with { ObservedAt = observedAt };
@@ -113,6 +114,7 @@ public sealed class StripeVerifier : IStoreVerifier
             var sessionObservedAt = client.TimeProvider.GetUtcNow();
             session = await client.GetCheckoutSessionAsync(token, ct).ConfigureAwait(false);
             CheckSessionMode(session, "payment");
+            session = await WithAllLineItemsAsync(session, ct).ConfigureAwait(false);
             if (session.PaymentIntent is null)
             {
                 // Nothing to pay (for example a 100 % discount): the session is the only state.
@@ -137,6 +139,7 @@ public sealed class StripeVerifier : IStoreVerifier
             || MetadataValue(paymentIntent.Metadata, options.AccountTokenMetadataKey) is null))
         {
             session = await client.FindCheckoutSessionAsync(paymentIntentId, ct).ConfigureAwait(false);
+            session = session is null ? null : await WithAllLineItemsAsync(session, ct).ConfigureAwait(false);
             sessionResolved = true;
         }
 
@@ -181,8 +184,9 @@ public sealed class StripeVerifier : IStoreVerifier
             var observedAt = client.TimeProvider.GetUtcNow();
             var page = await client.ListSubscriptionsAsync(query, startingAfter, ct).ConfigureAwait(false);
             var subscriptions = page.Data?.Where(s => !string.IsNullOrEmpty(s?.Id)).ToArray() ?? [];
-            foreach (var subscription in subscriptions)
+            foreach (var listed in subscriptions)
             {
+                var subscription = await WithAllItemsAsync(listed, ct).ConfigureAwait(false);
                 var accountToken = await AccountTokenAsync(subscription.Metadata, subscription.Id, null, sessionResolved: false, ct).ConfigureAwait(false);
                 yield return StripeMapper.ToSubscription(subscription, accountToken) with { ObservedAt = observedAt };
             }
@@ -231,6 +235,63 @@ public sealed class StripeVerifier : IStoreVerifier
         }
 
         return fromSession;
+    }
+
+    /// <summary>
+    /// Reads the line items after the first page when the session's <c>line_items</c> has more
+    /// (<c>has_more</c>), so the product check and the mapping see every item.
+    /// </summary>
+    private async Task<StripeCheckoutSession> WithAllLineItemsAsync(StripeCheckoutSession session, CancellationToken ct)
+    {
+        if (session.LineItems is not { HasMore: true } first || session.Id is null)
+        {
+            return session;
+        }
+
+        var items = await AllPagesAsync(
+            first,
+            i => i.Id,
+            after => client.ListCheckoutSessionLineItemsAsync(session.Id, after, ct)).ConfigureAwait(false);
+        return session with { LineItems = new StripeList<StripeLineItem> { Data = items, HasMore = false } };
+    }
+
+    /// <summary>Reads the subscription items after the first page when <c>items</c> has more (<c>has_more</c>).</summary>
+    private async Task<StripeSubscription> WithAllItemsAsync(StripeSubscription subscription, CancellationToken ct)
+    {
+        if (subscription.Items is not { HasMore: true } first || subscription.Id is null)
+        {
+            return subscription;
+        }
+
+        var items = await AllPagesAsync(
+            first,
+            i => i.Id,
+            after => client.ListSubscriptionItemsAsync(subscription.Id, after, ct)).ConfigureAwait(false);
+        return subscription with { Items = new StripeList<StripeSubscriptionItem> { Data = items, HasMore = false } };
+    }
+
+    /// <summary>
+    /// The items of the first page, then each next page after the last item ID, until a page has no
+    /// more, is empty, or its last item has no ID.
+    /// </summary>
+    private static async Task<IReadOnlyList<T>> AllPagesAsync<T>(StripeList<T> first, Func<T, string?> id, Func<string, Task<StripeList<T>>> next)
+        where T : class
+    {
+        var all = first.Data?.Where(i => i is not null).ToList() ?? [];
+        var page = first;
+        while (page.HasMore == true && all.Count > 0 && id(all[^1]) is { } after)
+        {
+            page = await next(after).ConfigureAwait(false);
+            var data = page.Data?.Where(i => i is not null).ToArray() ?? [];
+            if (data.Length == 0)
+            {
+                break;
+            }
+
+            all.AddRange(data);
+        }
+
+        return all;
     }
 
     private static string? MetadataValue(IReadOnlyDictionary<string, string>? metadata, string key) =>

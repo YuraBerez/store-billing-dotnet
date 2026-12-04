@@ -76,8 +76,9 @@ internal static class StripeApi
         long periodEnd = PeriodEnd,
         int quantity = 1,
         string unitAmount = "999",
-        string currency = "usd") => $$"""
-        {"id":"si_QaBcD2eFgH3iJ4","object":"subscription_item","quantity":{{quantity}},
+        string currency = "usd",
+        string id = "si_QaBcD2eFgH3iJ4") => $$"""
+        {"id":"{{id}}","object":"subscription_item","quantity":{{quantity}},
          "current_period_start":{{Start}},"current_period_end":{{periodEnd}},
          "price":{"id":"{{price}}","object":"price","product":"{{product}}","unit_amount":{{unitAmount}},"currency":"{{currency}}" } }
         """;
@@ -98,11 +99,12 @@ internal static class StripeApi
         string trialEnd = "null",
         string discounts = "[]",
         string collectionMethod = "charge_automatically",
-        string id = SubscriptionId) => $$"""
+        string id = SubscriptionId,
+        bool itemsHaveMore = false) => $$"""
         {"id":"{{id}}","object":"subscription","status":"{{status}}","customer":"{{CustomerId}}",
          "collection_method":"{{collectionMethod}}","cancel_at_period_end":{{(cancelAtPeriodEnd ? "true" : "false")}},
          "cancel_at":{{cancelAt}},"canceled_at":null,"ended_at":{{endedAt}},"start_date":{{Start}},"trial_end":{{trialEnd}},
-         "items":{"object":"list","data":[{{items ?? Item()}}],"has_more":false},
+         "items":{"object":"list","data":[{{items ?? Item()}}],"has_more":{{(itemsHaveMore ? "true" : "false")}} },
          "latest_invoice":{{latestInvoice ?? Invoice()}},"discounts":{{discounts}},
          "metadata":{{metadata}},"livemode":{{(livemode ? "true" : "false")}},"unknown_future_field":{"x":1} }
         """;
@@ -116,16 +118,17 @@ internal static class StripeApi
         string paymentIntent = "null",
         string? lineItems = null,
         bool livemode = false,
-        string id = TestSessionId) => $$"""
+        string id = TestSessionId,
+        bool lineItemsHaveMore = false) => $$"""
         {"id":"{{id}}","object":"checkout.session","mode":"{{mode}}","status":"{{status}}","payment_status":"{{paymentStatus}}",
          "client_reference_id":{{(clientReferenceId is null ? "null" : "\"" + clientReferenceId + "\"")}},
          "subscription":{{subscription}},"payment_intent":{{paymentIntent}},"metadata":{},
-         "line_items":{"object":"list","data":[{{lineItems ?? LineItem()}}],"has_more":false},
+         "line_items":{"object":"list","data":[{{lineItems ?? LineItem()}}],"has_more":{{(lineItemsHaveMore ? "true" : "false")}} },
          "livemode":{{(livemode ? "true" : "false")}} }
         """;
 
-    public static string LineItem(string price = PriceId, string product = ProductId, int quantity = 1) => $$"""
-        {"id":"li_1QaBcD2eFgH3iJ4k","object":"item","quantity":{{quantity}},
+    public static string LineItem(string price = PriceId, string product = ProductId, int quantity = 1, string id = "li_1QaBcD2eFgH3iJ4k") => $$"""
+        {"id":"{{id}}","object":"item","quantity":{{quantity}},
          "price":{"id":"{{price}}","object":"price","product":"{{product}}","unit_amount":1999,"currency":"eur"} }
         """;
 
@@ -146,6 +149,9 @@ internal static class StripeApi
         {"id":"{{PaymentIntentId}}","object":"payment_intent","status":"{{status}}","amount":1999,"currency":"eur",
          "latest_charge":{{latestCharge ?? Charge()}},"metadata":{{metadata}},"livemode":{{(livemode ? "true" : "false")}},"created":{{Start}} }
         """;
+
+    public static string Page(bool hasMore, params string[] items) =>
+        $$"""{"object":"list","data":[{{string.Join(',', items)}}],"has_more":{{(hasMore ? "true" : "false")}} }""";
 
     public static string Disputes(params string[] statuses) =>
         $$"""{"object":"list","data":[{{string.Join(',', statuses.Select(s => $$"""{"id":"{{DisputeId}}","object":"dispute","status":"{{s}}","payment_intent":"{{PaymentIntentId}}" }"""))}}],"has_more":false}""";

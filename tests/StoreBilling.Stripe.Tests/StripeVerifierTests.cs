@@ -409,6 +409,158 @@ public sealed class StripeVerifierTests
         Assert.Equal(StripeWebhook.Now.AddSeconds(10), snapshot.ObservedAt);
     }
 
+    // ---- lists past the first page -----------------------------------------------------------
+
+    private const string Product2 = "prod_QaBcD2eFgH3iJ4z";
+    private const string Price2 = "price_1QaBcD2eFgH3iJ4z";
+    private const string Product3 = "prod_QaBcD2eFgH3iJ4y";
+
+    private static readonly string FirstLineItem = LineItem();
+    private static readonly string SecondLineItem = LineItem(price: Price2, product: Product2, id: "li_1QaBcD2eFgH3iJ4z");
+    private static readonly string ThirdLineItem = LineItem(price: "price_1QaBcD2eFgH3iJ4y", product: Product3, id: "li_1QaBcD2eFgH3iJ4y");
+
+    /// <summary>Line item pages: after li_…4k the second item with more, after li_…4z the third item.</summary>
+    private static string LineItemPage(string query) =>
+        query.Contains("starting_after=li_1QaBcD2eFgH3iJ4z", StringComparison.Ordinal) ? Page(false, ThirdLineItem)
+        : Page(true, SecondLineItem);
+
+    [Fact]
+    public async Task Payment_session_with_more_line_items_reads_every_page_before_the_product_check()
+    {
+        var clock = new FakeTimeProvider(StripeWebhook.Now);
+        var handler = new FakeStripeHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var query = Uri.UnescapeDataString(request.RequestUri.Query);
+            var body = path.EndsWith("/line_items", StringComparison.Ordinal) ? LineItemPage(query)
+                : path.StartsWith("/v1/checkout/sessions/", StringComparison.Ordinal) ? Session("payment", subscription: "null", paymentIntent: $"\"{PaymentIntentId}\"", clientReferenceId: ReferenceToken, lineItems: FirstLineItem, lineItemsHaveMore: true)
+                : PaymentIntent();
+            return Task.FromResult(FakeStripeHandler.Json(HttpStatusCode.OK, body));
+        });
+        handler.OnRequest = _ => clock.Advance(TimeSpan.FromSeconds(10));
+
+        var snapshot = await Verifier(handler, timeProvider: clock).VerifyPurchaseAsync(Proof(TestSessionId, Product3));
+
+        Assert.Equal([ProductId, Product2, Product3], snapshot.LineItems.Select(i => i.ProductId));
+        Assert.Equal(Price2, snapshot.LineItems[1].PlanId);
+        Assert.Equal(
+            [
+                "/v1/checkout/sessions/cs_test_a1B2c3D4e5?expand[]=line_items",
+                "/v1/checkout/sessions/cs_test_a1B2c3D4e5/line_items?limit=100&starting_after=li_1QaBcD2eFgH3iJ4k",
+                "/v1/checkout/sessions/cs_test_a1B2c3D4e5/line_items?limit=100&starting_after=li_1QaBcD2eFgH3iJ4z",
+                "/v1/payment_intents/pi_3QaBcD2eFgH3iJ4k?expand[]=latest_charge",
+            ],
+            handler.Requests.Select(r => r.Target));
+        // ObservedAt: the time before the PaymentIntent request (3 calls of 10 s before it).
+        Assert.Equal(StripeWebhook.Now.AddSeconds(30), snapshot.ObservedAt);
+    }
+
+    [Fact]
+    public async Task Session_with_nothing_to_pay_and_more_line_items_keeps_observed_at_before_the_first_call()
+    {
+        var clock = new FakeTimeProvider(StripeWebhook.Now);
+        var handler = new FakeStripeHandler((request, _) =>
+        {
+            var body = request.RequestUri!.AbsolutePath.EndsWith("/line_items", StringComparison.Ordinal)
+                ? Page(false, SecondLineItem)
+                : Session("payment", paymentStatus: "no_payment_required", subscription: "null", lineItems: FirstLineItem, lineItemsHaveMore: true);
+            return Task.FromResult(FakeStripeHandler.Json(HttpStatusCode.OK, body));
+        });
+        handler.OnRequest = _ => clock.Advance(TimeSpan.FromSeconds(10));
+
+        var snapshot = await Verifier(handler, timeProvider: clock).VerifyPurchaseAsync(Proof(TestSessionId, Price2));
+
+        Assert.Equal([ProductId, Product2], snapshot.LineItems.Select(i => i.ProductId));
+        Assert.Equal(StripeWebhook.Now, snapshot.ObservedAt);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Payment_by_id_reads_every_line_item_page_of_its_session()
+    {
+        var handler = new FakeStripeHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var body = path.EndsWith("/line_items", StringComparison.Ordinal) ? Page(false, SecondLineItem)
+                : path == "/v1/checkout/sessions" ? SessionList(Session("payment", subscription: "null", paymentIntent: $"\"{PaymentIntentId}\"", lineItems: FirstLineItem, lineItemsHaveMore: true))
+                : PaymentIntent();
+            return Task.FromResult(FakeStripeHandler.Json(HttpStatusCode.OK, body));
+        });
+
+        var snapshot = await Verifier(handler).VerifyPurchaseAsync(Proof(PaymentIntentId, Product2));
+
+        Assert.Equal([ProductId, Product2], snapshot.LineItems.Select(i => i.ProductId));
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Line_items_without_more_make_no_extra_call()
+    {
+        var handler = FakeStripeHandler.Routes(
+            ("/v1/checkout/sessions/", PaymentSession(ReferenceToken)),
+            ("/v1/payment_intents/", PaymentIntent()));
+
+        await Verifier(handler).VerifyPurchaseAsync(Proof(TestSessionId));
+
+        Assert.DoesNotContain(handler.Requests, r => r.Uri.AbsolutePath.EndsWith("/line_items", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Line_item_paging_stops_on_an_empty_page()
+    {
+        var handler = new FakeStripeHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var body = path.EndsWith("/line_items", StringComparison.Ordinal) ? Page(true)
+                : path.StartsWith("/v1/checkout/sessions/", StringComparison.Ordinal) ? Session("payment", subscription: "null", paymentIntent: $"\"{PaymentIntentId}\"", lineItems: FirstLineItem, lineItemsHaveMore: true)
+                : PaymentIntent();
+            return Task.FromResult(FakeStripeHandler.Json(HttpStatusCode.OK, body));
+        });
+
+        var snapshot = await Verifier(handler).VerifyPurchaseAsync(Proof(TestSessionId));
+
+        Assert.Single(snapshot.LineItems);
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Subscription_with_more_items_reads_every_page_before_the_product_check()
+    {
+        var second = Item(price: Price2, product: Product2, periodEnd: PeriodEnd + 900, id: "si_QaBcD2eFgH3iJ4z");
+        var handler = new FakeStripeHandler((request, _) =>
+        {
+            var body = request.RequestUri!.AbsolutePath == "/v1/subscription_items"
+                ? Page(false, second)
+                : Subscription(metadata: Metadata(MetadataToken), itemsHaveMore: true);
+            return Task.FromResult(FakeStripeHandler.Json(HttpStatusCode.OK, body));
+        });
+
+        var snapshot = await Verifier(handler).VerifySubscriptionAsync(Proof(SubscriptionId, Price2));
+
+        Assert.Equal([ProductId, Product2], snapshot.ProductIds);
+        Assert.Equal(At(PeriodEnd + 900), snapshot.ExpiresAt);
+        Assert.Equal(
+            "/v1/subscription_items?subscription=sub_1QaBcD2eFgH3iJ4k&limit=100&starting_after=si_QaBcD2eFgH3iJ4",
+            handler.Requests[1].Target);
+    }
+
+    [Fact]
+    public async Task Listed_subscriptions_with_more_items_read_every_page()
+    {
+        var second = Item(price: Price2, product: Product2, id: "si_QaBcD2eFgH3iJ4z");
+        var handler = new FakeStripeHandler((request, _) =>
+        {
+            var body = request.RequestUri!.AbsolutePath == "/v1/subscription_items"
+                ? Page(false, second)
+                : Page(false, Subscription(metadata: Metadata(MetadataToken), itemsHaveMore: true));
+            return Task.FromResult(FakeStripeHandler.Json(HttpStatusCode.OK, body));
+        });
+
+        var snapshot = Assert.Single(await ToListAsync(Verifier(handler).ListSubscriptionsAsync(new StripeSubscriptionQuery())));
+
+        Assert.Equal([ProductId, Product2], snapshot.ProductIds);
+    }
+
     // ---- reconciliation -----------------------------------------------------------------------
 
     [Fact]
