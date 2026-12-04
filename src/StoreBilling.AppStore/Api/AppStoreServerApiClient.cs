@@ -6,13 +6,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StoreBilling.AppStore.Api;
 using StoreBilling.AppStore.Logging;
+using StoreBilling.AppStore.Models;
 using StoreBilling.AppStore.Serialization;
 
 namespace StoreBilling.AppStore;
 
 /// <summary>
 /// A client for the App Store Server API: Get Transaction Info, Get Transaction History, Get All
-/// Subscription Statuses and Request a Test Notification.
+/// Subscription Statuses, Request a Test Notification and Get Notification History.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -181,8 +182,71 @@ public sealed class AppStoreServerApiClient : IDisposable
             r => !string.IsNullOrEmpty(r.TestNotificationToken),
             cancellationToken);
 
+    /// <summary>
+    /// Gets one page of the notification history (<c>POST /inApps/v1/notifications/history</c>). Use it
+    /// to find notifications that your server missed. Pass the <see cref="NotificationHistoryResponse.PaginationToken"/>
+    /// in <see cref="NotificationHistoryRequest.PaginationToken"/> while <see cref="NotificationHistoryResponse.HasMore"/> is true.
+    /// </summary>
+    /// <param name="environment">The environment to call.</param>
+    /// <param name="request">The time span, the filters and the page token.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>One page of signed notification payloads. They are not verified.</returns>
+    /// <exception cref="ArgumentException">The start date is after the end date, a notification subtype has no type, or a type and a transaction ID are both set.</exception>
+    /// <exception cref="StoreApiException">The request failed.</exception>
+    /// <exception cref="StoreConfigurationException">The API credentials are not set.</exception>
+    public Task<NotificationHistoryResponse> GetNotificationHistoryAsync(
+        StoreEnvironment environment,
+        NotificationHistoryRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ValidateHistoryRequest(request);
+        var body = JsonSerializer.SerializeToUtf8Bytes(
+            new NotificationHistoryBody
+            {
+                StartDate = request.StartDate.ToUnixTimeMilliseconds(),
+                EndDate = request.EndDate.ToUnixTimeMilliseconds(),
+                NotificationType = request.NotificationType,
+                NotificationSubtype = request.NotificationSubtype,
+                OnlyFailures = request.OnlyFailures,
+                TransactionId = request.TransactionId,
+            },
+            AppStoreJsonContext.Default.NotificationHistoryBody);
+        var query = string.IsNullOrEmpty(request.PaginationToken)
+            ? ""
+            : "?paginationToken=" + Uri.EscapeDataString(request.PaginationToken);
+        return SendAsync(
+            "GetNotificationHistory",
+            environment,
+            HttpMethod.Post,
+            "inApps/v1/notifications/history" + query,
+            AppStoreJsonContext.Default.NotificationHistoryResponse,
+            r => r.NotificationHistory is not null
+                && r.NotificationHistory.All(i => i is not null && !string.IsNullOrEmpty(i.SignedPayload)),
+            cancellationToken,
+            body);
+    }
+
     private static AppStoreTokenGenerator CreateGenerator(IOptions<AppStoreOptions> options, TimeProvider timeProvider) =>
         new(options, timeProvider);
+
+    private static void ValidateHistoryRequest(NotificationHistoryRequest request)
+    {
+        if (request.StartDate > request.EndDate)
+        {
+            throw new ArgumentException("The start date must not be after the end date.", nameof(request));
+        }
+
+        if (!string.IsNullOrEmpty(request.NotificationSubtype) && string.IsNullOrEmpty(request.NotificationType))
+        {
+            throw new ArgumentException("A notification subtype needs a notification type.", nameof(request));
+        }
+
+        if (!string.IsNullOrEmpty(request.NotificationType) && !string.IsNullOrEmpty(request.TransactionId))
+        {
+            throw new ArgumentException("Set a notification type or a transaction ID, not both.", nameof(request));
+        }
+    }
 
     private static string HistoryQuery(TransactionHistoryRequest? request)
     {
@@ -243,10 +307,17 @@ public sealed class AppStoreServerApiClient : IDisposable
         string path,
         JsonTypeInfo<T> typeInfo,
         Func<T, bool> isWellFormed,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        byte[]? jsonBody = null)
     {
         var uri = BuildUri(environment, path);
         using var request = new HttpRequestMessage(method, uri);
+        if (jsonBody is not null)
+        {
+            request.Content = new ByteArrayContent(jsonBody);
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        }
+
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TokenGenerator.CreateToken());
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
