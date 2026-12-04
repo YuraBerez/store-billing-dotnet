@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Optional entitlements layer: a catalog of products, entitlements and features, store and manual grants, and access computed at read time. State lives only in a store that the host selects.</Description>
+    <PackageTags>$(PackageTags);entitlements</PackageTags>
+    <!-- Not packed until the EF Core store ships (plan PR-D): a release tag before then must not publish it. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StoreBilling\StoreBilling.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ADR-0003 and ADR-0006: no store package, no other dependency. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StoreBilling.Entitlements.Tests" />
+  </ItemGroup>
+
+</Project>

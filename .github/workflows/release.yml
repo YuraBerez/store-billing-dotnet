@@ -95,6 +95,7 @@ jobs:
         run: scripts/check-content.sh
       - name: Pack
         run: dotnet pack StoreBilling.slnx -c Release -o ./artifacts "-p:Version=${GITHUB_REF_NAME#v}"
+      # StoreBilling.Entitlements has IsPackable=false until its EF Core store ships (plan PR-D sets 5).
       - name: Exactly three packages
         run: |
           ls -1 artifacts

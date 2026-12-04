@@ -20,6 +20,26 @@ All notable changes are listed here. The format follows
   the API call that returns the state; the App Store notification parser sets the `signedDate` of the notification. `null`
   for a snapshot that the host builds itself.
 - ADR-0006: entitlements as an optional stateful layer (amends ADR-0001 and ADR-0003).
+- New package `StoreBilling.Entitlements` (optional; depends on the core, not on a store
+  package; AOT-compatible):
+  - Catalog: `EntitlementCatalog` (immutable, validated, versioned) with `FeatureDefinition`,
+    `EntitlementDefinition`, `ProductMapping` and `ProductRef` (store product with an optional plan
+    and offer; union matching), `IEntitlementCatalogProvider` and `IEntitlementCatalogStore`
+    (whole-catalog save with an optimistic version check).
+  - Grants and storage: `EntitlementSubject`, `StoreGrant` (`GrantsAccess(now)`; `ToString()`
+    hides Google Play tokens and the account token), `ManualGrant`, `ActiveGrants` and
+    `IEntitlementStore` (atomic compare-and-set on the newest `ObservedAt`, filtered read query,
+    paged history, refresh list, supersede, manual grants, subject deletion).
+    `InMemoryEntitlementStore` and `InMemoryEntitlementCatalogStore` for tests and one-instance hosts.
+  - `IEntitlementService`: `GetAccessAsync`, `HasFeatureAsync` and `HasEntitlementAsync` computed at
+    read time (`AccessSet`, `ActiveEntitlement`, `UnknownEntitlementKeys`), `GrantAsync` and
+    `RevokeGrantAsync` for manual grants (`ManualGrantRequest`).
+  - `EntitlementCatalogCache` (singleton; `EntitlementOptions.CatalogCacheDuration`, default
+    30 s; `Invalidate()` after a save).
+  - `AddEntitlements(...)` on the `AddStoreBilling()` builder, with an in-code catalog
+    (`AddFeature`, `AddEntitlement`, `MapProduct`, `AddCatalog`) and `UseInMemoryStore()`.
+  - The snapshot rules (`ApplyAsync`, `RefreshAsync`) follow in a later change. The package is not
+    packed (`IsPackable=false`) until its EF Core store ships.
 
 ### Changed
 

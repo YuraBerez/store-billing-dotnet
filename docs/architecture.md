@@ -7,19 +7,23 @@ questions for a backend:
 2. "What does this store notification mean?" (store-specific notification parsers)
 3. "Tell the store that I granted access." (`AcknowledgeAsync`, Google Play)
 
-It does not store anything and does not decide who gets access. Storage, entitlements,
-deduplication and ordering of notifications, and business rules belong to the host application.
+The core and the store packages do not store anything and do not decide who gets access.
+Storage, deduplication and ordering of notifications, and business rules belong to the host
+application. The optional package `StoreBilling.Entitlements` answers a fourth question,
+"Does this subject have this feature now?", and keeps state only in a store that the host
+selects (ADR-0006, section "Entitlements").
 
 ## Goals and non-goals
 
 | Goals (0.x) | Non-goals |
 |---|---|
-| Verify that data really comes from Apple or Google | Persist purchases or users |
-| Read subscription state from the store APIs | Grant or revoke access in the host app |
+| Verify that data really comes from Apple or Google | Persist purchases or users in the core or the store packages |
+| Read subscription state from the store APIs | Access rules in the core or the store packages |
 | Read one-time (non-consumable) purchases | Consumables, consumption info, refund requests (after 1.0) |
 | Map both stores to one store-neutral model | StoreKit 1 receipts (`verifyReceipt`, deprecated by Apple) |
 | Parse store server notifications | Client-side (device) purchase flows, web payments, other stores |
 | Acknowledge Google Play purchases | More than one app per registration (planned, see "Later") |
+| Grant or revoke access in the host app: optional, in `StoreBilling.Entitlements` | Consumables and quantities in entitlements, a ready-made reconciliation job |
 
 ## Packages
 
@@ -39,6 +43,14 @@ deduplication and ordering of notifications, and business rules belong to the ho
 │ .Options, .Logging.Abstractions   │ │ .Options, .Logging.Abstractions,  │
 │ (JWS, X.509, ES256: base library) │ │ Google.Apis.Auth (ADR-0005)       │
 └───────────────────────────────────┘ └───────────────────────────────────┘
+
+         optional, stateful through a host-selected store (ADR-0006)
+┌──────────────────────────────────────────────────────────────────┐
+│ StoreBilling.Entitlements — deps: StoreBilling, Microsoft.       │
+│ Extensions.Options, .Logging.Abstractions; no store package      │
+│  EntitlementCatalog · IEntitlementStore · IEntitlementService    │
+│  InMemoryEntitlementStore · InMemoryEntitlementCatalogStore      │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
 `StoreBilling.AspNetCore` (ready-made notification endpoints) comes after 0.1.0.
@@ -156,6 +168,62 @@ returns `Expired` for a revoked or refunded subscription.
 New store values map to `Unknown` with the raw strings preserved, so hosts never break on new
 store events. Hosts must use a `default` branch in `switch` statements on library enums.
 
+## Entitlements
+
+`StoreBilling.Entitlements` is optional. It depends on the core, not on a store package, so a new
+`Store` value needs no change in it.
+
+Model:
+
+| Type | Meaning |
+|---|---|
+| `EntitlementSubject(Type, Id)` | Who holds access; default type `user` |
+| `FeatureDefinition`, `EntitlementDefinition` | A feature key (`offline_maps`); an entitlement key (`premium`) with its feature keys. Keys: `^[a-z0-9][a-z0-9._-]{0,63}$` |
+| `ProductRef`, `ProductMapping` | A store product, with an optional plan (Google base plan or purchase option) and offer, mapped to entitlement keys. `null` plan or offer matches any value; matching is a union |
+| `EntitlementCatalog` | Immutable and validated (`StoreConfigurationException`); `Version` changes on every save |
+| `StoreGrant` | One store subscription or purchase bound to one subject, unique on (`Store`, `StoreKey`); keeps line items, not entitlement keys |
+| `ManualGrant` | An entitlement given by hand for a window (`StartsAt` inclusive, `EndsAt` exclusive), with who and why; revoked once |
+| `IEntitlementStore`, `IEntitlementCatalogStore` | Storage contracts; in-memory implementations ship in the package (one instance only, data lost on restart) |
+
+Read-time rule (`GetAccessAsync`, `HasFeatureAsync`, `HasEntitlementAsync`):
+
+1. The catalog comes from `EntitlementCatalogCache` (singleton): kept for `CatalogCacheDuration`
+   (30 s). A load with the same version keeps the loaded instance, so its lookups are built once
+   for each version. A save through a catalog store calls `Invalidate()`, so this process sees it at
+   once; other instances see it after the cache duration.
+2. `ListActiveGrantsAsync(subject, now)` loads only rows that can give access (not superseded;
+   `Active` before `ExpiresAt`, `GracePeriod` before `GracePeriodEndsAt`, or a `Purchased`
+   purchase; manual grants not revoked and in their window). The service checks each row again with
+   the same rule. The rule agrees with `SubscriptionSnapshot.GrantsAccess`; a test pins this.
+3. Each item of an active store grant gives the catalog entitlements of the item, unless the item
+   ended (`LineItem.ExpiresAt`) outside a grace period. Each active manual grant gives its key; a key
+   that is not in the catalog gives nothing and is listed in `UnknownEntitlementKeys`.
+4. Features are the union over the active entitlements. `EndsAt` of an entitlement is the latest
+   end of its sources (`null` if a source has no end).
+5. Only the catalog is cached; an access result is never written or cached. The catalog is applied
+   at read time, so a new mapping takes effect for old purchases.
+
+Ordering: a store keeps the newest snapshot of a grant. `UpsertStoreGrantAsync` is one atomic
+compare-and-set on (`Store`, `StoreKey`): it writes only when the new `ObservedAt` is greater, never
+changes `Subject` or `SupersededBy`, and returns `BoundToOtherSubject` for a grant of another subject.
+The rules that apply snapshots (`ApplyAsync`, `RefreshAsync`) are planned in
+[the entitlements plan](plans/entitlements.md).
+
+```csharp
+services.AddStoreBilling()
+    .AddEntitlements(e => e
+        .AddFeature("offline_maps")
+        .AddFeature("no_ads")
+        .AddEntitlement("premium", "offline_maps", "no_ads")
+        .MapProduct(Store.AppStore, "premium_monthly", "premium")
+        .MapProduct(new ProductRef { Store = Store.GooglePlay, ProductId = "premium", PlanId = "monthly" }, "premium")
+        .UseInMemoryStore());
+```
+
+`IEntitlementService` is scoped. Without `UseInMemoryStore()`, the host registers its own
+`IEntitlementStore`, and the in-code catalog is a read-only `IEntitlementCatalogProvider`. Log
+events 6001–6011 never contain a token, an account token or a subject identifier.
+
 ## Dependency injection
 
 ```csharp
@@ -200,7 +268,7 @@ services.AddStoreBilling()
 
 | Topic | Decision | ADR |
 |---|---|---|
-| State | Stateless; only in-memory caches of certificates, Google keys and Google access tokens (no App Store JWT cache; a new JWT for each request) | [0001](adr/0001-stateless-library.md) |
+| State | Core and store packages: stateless; only in-memory caches of certificates, Google keys and Google access tokens (no App Store JWT cache; a new JWT for each request) | [0001](adr/0001-stateless-library.md) |
 | Errors | `StoreBillingException` hierarchy; expected business states never throw | [0002](adr/0002-errors-as-exceptions.md) |
 | Dependencies | Core: `Microsoft.Extensions.DependencyInjection.Abstractions` only; store packages: `Microsoft.Extensions.*` + one store dependency at most | [0003](adr/0003-dependency-policy.md) |
 | Entitlements | Optional stateful packages; the core and the store packages stay stateless | [0006](adr/0006-entitlements-optional-stateful-layer.md) |
@@ -209,7 +277,7 @@ services.AddStoreBilling()
 | Time | `TimeProvider` injected everywhere a clock is read, except the OIDC token time check inside `Google.Apis.Auth` (its clock is internal) | — |
 | JSON | `System.Text.Json` with source generators | — |
 | Logging | `ILogger` with event IDs; no tokens, payloads, keys or receipts in logs or exception messages | — |
-| Targets | `net8.0` and `net10.0`. App Store and core packages are trimming and AOT friendly; Google Play is not while it depends on `Google.Apis.Auth` | — |
+| Targets | `net8.0` and `net10.0`. App Store, core and entitlements packages are trimming and AOT friendly; Google Play is not while it depends on `Google.Apis.Auth` | — |
 
 ## Security
 

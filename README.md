@@ -20,6 +20,7 @@ Targets .NET 8 and .NET 10.
 | `StoreBilling` | Store-neutral subscription model and abstractions |
 | `StoreBilling.AppStore` | Signed data (JWS) verification, App Store Server API, Server Notifications v2 |
 | `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
+| `StoreBilling.Entitlements` | Optional (not released yet, planned for 0.2.0): a catalog of products, entitlements and features, store and manual grants, access computed at read time. It keeps state only in a store that you select |
 
 ## Install
 
@@ -39,6 +40,8 @@ Install `StoreBilling` alone only for the model and the abstractions.
   Real-time Developer Notifications.
 - Map both stores to one `SubscriptionSnapshot` with a `SubscriptionStatus`.
 - Dependency-injection extensions for ASP.NET Core hosts.
+- Optional: `StoreBilling.Entitlements` maps products to entitlements and features and answers
+  "does this user have this feature now?". The other packages stay stateless.
 
 ## Verify App Store signed data
 

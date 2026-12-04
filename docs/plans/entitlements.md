@@ -785,6 +785,10 @@ tests/StoreBilling.Entitlements.EntityFrameworkCore.Tests/ (contract suite and E
 docs/adr/0007-*.md, docs/adr/README.md, README.md, CHANGELOG.md
 ```
 
+`StoreBilling.Entitlements` has `IsPackable=false` from PR-B until PR-D, so a release tag before
+PR-D does not publish it. PR-D removes the property from the entitlements project, makes both new
+packages packable, and changes the `release.yml` package count from three to five.
+
 Release 0.2.0 (move PublicAPI entries, CHANGELOG version, tag) is a separate maintainer step after
 PR-D, as for 0.1.0.
 
