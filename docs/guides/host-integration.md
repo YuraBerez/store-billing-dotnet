@@ -1,0 +1,214 @@
+# Host integration guide
+
+How to turn store notifications into reliable access decisions with StoreBilling. The library is
+stateless: it stores nothing, retries nothing and queues nothing. Your host does these jobs. This
+guide shows how.
+
+## The rule: a notification is a signal
+
+A notification tells you that something changed. It is not the source of truth. Apple and Google
+can send a notification twice, late or in the wrong order, and a notification shows the state at
+the time the store sent it.
+
+So do not apply a notification to your data. Use it as a trigger:
+
+1. Read the notification.
+2. Ask the store for the current state of the subscription.
+3. Write that state (the snapshot) to your data.
+
+The snapshot replaces the old state. Duplicates and order then do not matter: the last fresh
+snapshot wins.
+
+```text
+store ──► your endpoint ──► inbox (durable) ──► worker ──► fresh snapshot ──► access data
+                │                                  │
+                │ 2xx only after the write         └─ failure: retry, then dead-letter queue
+                └──────────────────────────────────── client app: verify on app start
+reconciliation job ───────────────────────────────► fresh snapshot (near or past expiry)
+```
+
+## Inbox pattern
+
+The endpoint does only three things: verify, store, answer.
+
+1. Verify the notification. A forged or damaged one throws `SignatureVerificationException`;
+   answer with a 4xx and store nothing.
+2. Store the notification in an inbox table with a unique key on `NotificationId`. A duplicate
+   insert is not an error: treat it as done.
+3. Answer 2xx only after the write is durable (committed to the database).
+
+```csharp
+using StoreBilling;
+using StoreBilling.AppStore;
+
+app.MapPost("/notifications/app-store", async (
+    IAppStoreNotificationParser parser,
+    IInbox inbox, // your own durable store
+    SignedBody body,
+    CancellationToken ct) =>
+{
+    AppStoreNotification notification;
+    try
+    {
+        notification = await parser.ParseAsync(body.SignedPayload, ct);
+    }
+    catch (SignatureVerificationException)
+    {
+        return Results.BadRequest(); // never store what failed verification
+    }
+
+    // Unique key on NotificationId: the second insert of the same notification does nothing.
+    await inbox.AddIfNewAsync(notification.NotificationId, notification.Store, notification.Environment, body.SignedPayload, ct);
+    return Results.Ok(); // after the commit, not before
+});
+```
+
+`IInbox` is your type. StoreBilling does not give you one, because it has no storage.
+
+A worker reads the inbox, not the HTTP request:
+
+- It takes a row, finds the subscription to refresh, gets the fresh snapshot, applies it and marks
+  the row done, in one transaction when possible.
+- A failure keeps the row and schedules a retry with a growing delay. Retry only when
+  `StoreApiException.IsTransient` is true, or the failure is in your own code.
+- After a fixed number of attempts the row moves to a dead-letter queue. A person looks at it.
+  Do not drop it.
+- The work is idempotent: running it twice gives the same result, because it applies a snapshot,
+  not a change.
+
+```csharp
+public async Task ProcessAsync(InboxRow row, CancellationToken ct)
+{
+    // Parse again: the stored payload is the proof, and parsing checks the signature.
+    AppStoreNotification notification = await parser.ParseAsync(row.SignedPayload, ct);
+    if (notification.Transaction is not { } transaction)
+    {
+        return; // for example a summary: nothing to refresh
+    }
+
+    // ProductId and TransactionId are nullable in the signed data. Without them there is nothing
+    // to look up, so send the row to the dead-letter queue instead of guessing.
+    if (transaction.ProductId is not { } productId || transaction.TransactionId is not { } transactionId)
+    {
+        throw new InvalidOperationException("The notification has no product ID or transaction ID.");
+    }
+
+    // Fresh state from the store, never the state inside the notification.
+    var proof = new PurchaseProof(Store.AppStore, productId, transactionId);
+    SubscriptionSnapshot snapshot = await verifier.VerifySubscriptionAsync(proof, ct);
+    await access.ApplyAsync(snapshot, ct);
+}
+```
+
+## Why 2xx waits for the durable write
+
+Both stores resend a notification until your endpoint says it got it:
+
+- **App Store.** If your server does not answer with a 2xx status, Apple retries the notification
+  a limited number of times with growing delays. The schedule is different in Production and in
+  Sandbox. See the Apple documentation for the current schedule. After the last attempt Apple
+  stops. The notification is then in the notification history only.
+- **Google Play.** Real-time Developer Notifications use Pub/Sub. If a push endpoint does not
+  acknowledge a message, Pub/Sub sends it again with a backoff, until the message retention time
+  ends. The retention time is a setting of the subscription.
+
+An early 2xx tells the store "done" before it is true. If your database write then fails, the store
+does not send the notification again, and the change is lost for good. A late 2xx costs only a
+retry. So answer 2xx after the commit, and keep the endpoint fast: do the slow work in the worker.
+
+## Reconciliation
+
+Notifications can be lost (a long outage, a wrong URL, an expired retry window). Do not depend on
+them alone. Two periodic checks close the gap:
+
+- **A job that refreshes subscriptions near or past their expiry.** Pick the rows whose
+  `ExpiresAt` is close or already past, and whose last fresh snapshot is old. Get a new snapshot
+  for each. An expired date with no renewal notification is the normal sign of a lost message.
+- **Verification on app start.** The app sends its proof to your backend when it starts, or after
+  a purchase. Your backend calls `VerifySubscriptionAsync` and applies the snapshot. This fixes a
+  single user fast, without waiting for the job.
+
+```csharp
+app.MapPost("/purchases/app-store", async (ISubscriptionVerifier verifier, PurchaseRequest request, CancellationToken ct) =>
+{
+    var snapshot = await verifier.VerifySubscriptionAsync(
+        new PurchaseProof(Store.AppStore, request.ProductId, request.Token), ct);
+    // Grant from snapshot.ProductIds, never from request.ProductId (the client sends it).
+    return Results.Ok(snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()));
+});
+```
+
+## Recovery after an outage
+
+When your endpoint was down, find what you missed.
+
+- **App Store.** Read the notification history. Use `AppStoreNotificationHistory`: it pages through
+  the history and verifies each notification like a pushed one. For every result with an `Item`,
+  put `item.SignedPayload` (the raw payload) in the inbox, the same row as a pushed notification.
+  The unique key on `NotificationId` (from `item.Notification.NotificationId`) removes the ones you
+  already have. A result with a `Failure` does not stop the recovery: write its reason, page number,
+  index and send attempts to the log or the dead-letter queue. The failure has no payload. See "Recovering missed
+  notifications" in the README. Apple keeps the history for 180 days in Production and 30 days in
+  Sandbox, so recover before that time ends.
+- **Google Play.** Voided purchases (refunds and chargebacks) can be listed from the Play
+  Developer API. This is coming in the `StoreBilling.GooglePlay` package. Until then, Pub/Sub
+  retention and reconciliation are your safety net.
+
+After the recovery, run the reconciliation job once for the outage window.
+
+## Access rules
+
+Decide access only from a fresh snapshot.
+
+- Call `snapshot.GrantsAccess(now)` with the current time. Do not cache the result. Only `Active`
+  and `GracePeriod` can grant access, and only until `ExpiresAt` or `GracePeriodEndsAt`.
+- Remove access at once on `Refunded` and `Revoked`. Do not wait for the end of the period.
+- `Pending`, `OnHold` and `Paused` give no access. `Unknown` also gives none: handle it as an alert,
+  not as a grant. Always keep a `default` branch when you switch on `SubscriptionStatus`, because
+  new states can come in minor versions.
+- Bind the purchase to one account. If `snapshot.AccountToken` is missing, do not grant: a null
+  token would match every user who has none. Otherwise compare it with the account token of the
+  user who sent the proof, as UUIDs and not as strings: Apple returns the UUID in lower case, and
+  your value can have another case. If they differ, do not grant. A store receipt can be sent by
+  another user.
+- Grant from `snapshot.ProductIds`, not from the product ID in the request.
+- On Google Play, acknowledge a purchase only after you granted access. An unacknowledged purchase
+  is refunded by Google after about three days. `ISubscriptionVerifier.AcknowledgeAsync` does
+  nothing for the App Store, so you can call it for every store.
+
+```csharp
+var snapshot = await verifier.VerifySubscriptionAsync(proof, ct);
+// A missing token binds to nobody: do not grant, or verify the user in another way.
+// Parse both values as UUIDs, so a different letter case does not matter.
+if (!Guid.TryParse(snapshot.AccountToken, out var purchaseToken)
+    || !Guid.TryParse(currentUser.AccountToken, out var userToken)
+    || purchaseToken != userToken)
+{
+    return Results.Forbid();
+}
+
+if (snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()))
+{
+    await access.GrantAsync(currentUser, snapshot.ProductIds, snapshot.ExpiresAt, ct);
+    if (!snapshot.IsAcknowledged)
+    {
+        await verifier.AcknowledgeAsync(proof, ct); // after granting
+    }
+}
+```
+
+## Monitoring
+
+Watch these signals. Each one points to a different fault.
+
+| Signal | What it shows | Action |
+|---|---|---|
+| Dead-letter queue size above zero | Work that retries could not finish | Read the cause, fix it, replay the rows |
+| Age of the oldest inbox row | The worker is slow or stopped | Check the worker and the store API errors |
+| No notification from a store for longer than usual | The endpoint, the URL or the store push is broken | Send a test notification (`RequestTestNotificationAsync` for the App Store), then check the history |
+| Reconciliation mismatches | A snapshot differs from your data, so a notification was lost or applied wrongly | Count them per day. A rise means lost notifications |
+| Rate of `SignatureVerificationException` | Forged traffic or a wrong bundle ID, environment or root certificate setting | Check the options |
+| Rate of transient `StoreApiException` | The store API is slow, or you hit a rate limit | Add backoff to the worker and the `HttpClient` |
+
+Log the `NotificationId`, the store and the environment. Never log a purchase token, a signed
+payload or an API key.

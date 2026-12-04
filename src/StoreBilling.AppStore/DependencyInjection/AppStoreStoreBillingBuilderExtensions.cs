@@ -17,7 +17,7 @@ public static class AppStoreStoreBillingBuilderExtensions
     /// Registers the App Store services: <see cref="AppStoreOptions"/> (validated on start),
     /// <see cref="SignedDataVerifier"/>, the typed client <see cref="AppStoreServerApiClient"/>,
     /// <see cref="AppStoreVerifier"/> as <see cref="IStoreVerifier"/> and as a keyed service with
-    /// the key <see cref="Store.AppStore"/>, and <see cref="IAppStoreNotificationParser"/>.
+    /// the key <see cref="Store.AppStore"/>, <see cref="IAppStoreNotificationParser"/> and <see cref="AppStoreNotificationHistory"/>.
     /// </summary>
     /// <param name="builder">The builder from <c>AddStoreBilling()</c>.</param>
     /// <param name="configure">Sets the options.</param>
@@ -42,6 +42,7 @@ public static class AppStoreStoreBillingBuilderExtensions
         services.TryAddSingleton<SignedDataVerifier>();
         services.TryAddSingleton<AppStoreTokenGenerator>();
         services.TryAddSingleton<IAppStoreNotificationParser, AppStoreNotificationParser>();
+        services.TryAddTransient<AppStoreNotificationHistory>();
 
         var httpClientBuilder = services
             .AddHttpClient<AppStoreServerApiClient, AppStoreServerApiClient>((httpClient, provider) => new AppStoreServerApiClient(

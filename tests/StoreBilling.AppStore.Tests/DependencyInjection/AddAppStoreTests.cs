@@ -25,6 +25,7 @@ public sealed class AddAppStoreTests : IDisposable
         Assert.IsType<AppStoreNotificationParser>(provider.GetRequiredService<IAppStoreNotificationParser>());
         Assert.NotNull(provider.GetRequiredService<SignedDataVerifier>());
         Assert.NotNull(provider.GetRequiredService<AppStoreServerApiClient>());
+        Assert.NotNull(provider.GetRequiredService<AppStoreNotificationHistory>());
     }
 
     [Fact]
