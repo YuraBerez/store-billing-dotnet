@@ -295,6 +295,39 @@ while (request.PageToken is not null);
   page token is set.
 - Errors map as for the other endpoints: `StoreApiException` with `IsTransient`.
 
+## Entitlements (preview)
+
+`StoreBilling.Entitlements` is not released yet (planned for 0.2.0). It maps store products to
+entitlements and features, stores one grant for each purchase, and answers access checks at read
+time.
+
+```csharp
+services.AddStoreBilling()
+    .AddAppStore(...)
+    .AddGooglePlay(...)
+    .AddEntitlements(e => e
+        .AddFeature("offline_maps")
+        .AddEntitlement("premium", "offline_maps")
+        .MapProduct(Store.AppStore, "premium_monthly", "premium")
+        .MapProduct(new ProductRef { Store = Store.GooglePlay, ProductId = "premium", PlanId = "monthly" }, "premium")
+        .UseInMemoryStore());
+
+// Purchase endpoint: bind the purchase to the signed-in user.
+var result = await entitlements.ApplyAsync(snapshot, EntitlementSubject.User(user.Id), user.AccountToken, ct);
+
+// Notification worker: the subject comes from the stored grant.
+await entitlements.RefreshAsync(snapshot, ct);
+
+// Access check, computed at read time.
+var allowed = await entitlements.HasFeatureAsync(EntitlementSubject.User(user.Id), "offline_maps");
+```
+
+`ApplyAsync` grants only when the account token matches and the purchase is not bound to another
+user. A refund, revoke or expiry of a stored grant always lands, also when the token is missing.
+The newest snapshot (`ObservedAt`) wins. A Google Play replacement supersedes the old purchase only
+after it is paid. `UseInMemoryStore()` is for tests and one instance; for production, implement
+`IEntitlementStore`. Rules: [host integration guide](docs/guides/host-integration.md#with-storebillingentitlements).
+
 ## Guides
 
 - [Host integration guide](docs/guides/host-integration.md): inbox, retries, reconciliation, recovery

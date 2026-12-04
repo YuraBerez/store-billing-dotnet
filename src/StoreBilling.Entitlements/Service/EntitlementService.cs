@@ -1,13 +1,18 @@
 using System.Collections.Frozen;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace StoreBilling.Entitlements;
 
-/// <summary>The read path and the manual grants of <see cref="IEntitlementService"/>.</summary>
-internal sealed class EntitlementService(
+/// <summary>
+/// The read path and the manual grants of <see cref="IEntitlementService"/>. The snapshot rules are in
+/// <c>EntitlementService.Apply.cs</c>.
+/// </summary>
+internal sealed partial class EntitlementService(
     IEntitlementStore store,
     IEntitlementCatalogProvider catalogProvider,
     EntitlementCatalogCache catalogCache,
+    IOptions<EntitlementOptions> options,
     TimeProvider timeProvider,
     ILogger logger) : IEntitlementService
 {

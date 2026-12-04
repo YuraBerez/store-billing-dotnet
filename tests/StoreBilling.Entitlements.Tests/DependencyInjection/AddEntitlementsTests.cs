@@ -91,9 +91,41 @@ public class AddEntitlementsTests
     }
 
     [Fact]
+    public void An_empty_environment_set_is_rejected()
+    {
+        var services = new ServiceCollection();
+        services.AddStoreBilling().AddEntitlements(e => e.Configure(o => o.AcceptedEnvironments = StoreEnvironments.None));
+        using var provider = services.BuildServiceProvider();
+
+        var error = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<EntitlementOptions>>().Value);
+        Assert.Contains("AcceptedEnvironments", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_registered_service_applies_snapshots_with_the_configured_options()
+    {
+        var services = new ServiceCollection();
+        services.AddStoreBilling().AddEntitlements(e => e
+            .AddFeature("offline_maps")
+            .AddEntitlement("premium", "offline_maps")
+            .MapProduct(Store.AppStore, "premium_monthly", "premium")
+            .Configure(o => o.AcceptedEnvironments = StoreEnvironments.Sandbox)
+            .UseInMemoryStore());
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IEntitlementService>();
+
+        var result = await service.ApplyAsync(TestData.AppStoreSnapshot(), TestData.Alice, TestData.AliceToken, CancellationToken.None);
+
+        Assert.Equal(ApplyOutcome.EnvironmentNotAccepted, result.Outcome);
+    }
+
+    [Fact]
     public void Defaults_are_thirty_seconds_and_the_registration_runs_once()
     {
         Assert.Equal(TimeSpan.FromSeconds(30), new EntitlementOptions().CatalogCacheDuration);
+        Assert.Equal(StoreEnvironments.Production | StoreEnvironments.Sandbox, new EntitlementOptions().AcceptedEnvironments);
+        Assert.True(new EntitlementOptions().RequireAccountToken);
         var builder = new ServiceCollection().AddStoreBilling();
         builder.AddEntitlements(_ => { });
 

@@ -206,8 +206,13 @@ Read-time rule (`GetAccessAsync`, `HasFeatureAsync`, `HasEntitlementAsync`):
 Ordering: a store keeps the newest snapshot of a grant. `UpsertStoreGrantAsync` is one atomic
 compare-and-set on (`Store`, `StoreKey`): it writes only when the new `ObservedAt` is greater, never
 changes `Subject` or `SupersededBy`, and returns `BoundToOtherSubject` for a grant of another subject.
-The rules that apply snapshots (`ApplyAsync`, `RefreshAsync`) are planned in
-[the entitlements plan](plans/entitlements.md).
+
+Apply rules (`ApplyAsync` with a subject and its account token, `RefreshAsync` with the subject of
+the stored or linked grant): a snapshot that removes access from a stored grant always lands under
+the stored owner, and a failed binding check is only reported (`BindingIssue`). A snapshot that
+grants needs an accepted environment, a matching account token (UUIDs as UUIDs, else ordinal) and no
+other owner. A Google Play replacement supersedes the linked purchase only once it gives access.
+Details: [host integration guide](guides/host-integration.md#with-storebillingentitlements).
 
 ```csharp
 services.AddStoreBilling()

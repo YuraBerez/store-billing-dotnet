@@ -39,6 +39,72 @@ internal static class TestData
         UpdatedAt = T0,
     };
 
+    public const string AliceToken = "6f9619ff-8b86-d011-b42d-00cf4fc964ff";
+
+    public const string BobToken = "00000000-0000-4000-8000-000000000002";
+
+    /// <summary>
+    /// An App Store premium_monthly subscription snapshot with Alice's token, observed at T0 + 1 hour,
+    /// expiring at T0 + 30 days.
+    /// </summary>
+    public static SubscriptionSnapshot AppStoreSnapshot(
+        SubscriptionStatus status = SubscriptionStatus.Active,
+        string? accountToken = AliceToken,
+        DateTimeOffset? observedAt = null,
+        string subscriptionId = "1000000000000001") => new()
+        {
+            Store = Store.AppStore,
+            Environment = StoreEnvironment.Production,
+            SubscriptionId = subscriptionId,
+            ProductIds = ["premium_monthly"],
+            LineItems = [new LineItem { ProductId = "premium_monthly" }],
+            Status = status,
+            ExpiresAt = T0.AddDays(30),
+            AccountToken = accountToken,
+            ObservedAt = observedAt ?? T0.AddHours(1),
+        };
+
+    /// <summary>
+    /// A Google Play premium (base plan monthly) subscription snapshot with Alice's token, observed at
+    /// T0 + 1 hour, expiring at T0 + 30 days.
+    /// </summary>
+    public static SubscriptionSnapshot GoogleSnapshot(
+        string purchaseToken,
+        SubscriptionStatus status = SubscriptionStatus.Active,
+        string? linkedPurchaseToken = null,
+        DateTimeOffset? observedAt = null,
+        string? accountToken = AliceToken) => new()
+        {
+            Store = Store.GooglePlay,
+            Environment = StoreEnvironment.Production,
+            SubscriptionId = purchaseToken,
+            ProductIds = ["premium"],
+            LineItems = [new LineItem { ProductId = "premium", PlanId = "monthly", ExpiresAt = T0.AddDays(30) }],
+            Status = status,
+            ExpiresAt = T0.AddDays(30),
+            AccountToken = accountToken,
+            LinkedPurchaseToken = linkedPurchaseToken,
+            ObservedAt = observedAt ?? T0.AddHours(1),
+        };
+
+    /// <summary>A Google Play lifetime_unlock purchase snapshot with Alice's token, observed at T0 + 1 hour.</summary>
+    public static PurchaseSnapshot PurchaseSnapshot(
+        PurchaseState state = PurchaseState.Purchased,
+        string? accountToken = AliceToken,
+        DateTimeOffset? observedAt = null,
+        string? purchaseToken = "test-token-0001",
+        string? transactionId = "GPA.0000-0000-0000-00001") => new()
+        {
+            Store = Store.GooglePlay,
+            Environment = StoreEnvironment.Production,
+            PurchaseToken = purchaseToken,
+            TransactionId = transactionId,
+            LineItems = [new LineItem { ProductId = "lifetime_unlock", PurchaseOptionId = "buy", PlanId = "buy" }],
+            State = state,
+            AccountToken = accountToken,
+            ObservedAt = observedAt ?? T0.AddHours(1),
+        };
+
     public static ManualGrant Manual(string entitlementKey = "premium", Guid? id = null) => new()
     {
         Id = id ?? Guid.NewGuid(),

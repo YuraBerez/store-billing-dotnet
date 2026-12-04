@@ -200,6 +200,65 @@ if (snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()))
 }
 ```
 
+### With StoreBilling.Entitlements
+
+`StoreBilling.Entitlements` applies the rules above for you. Use these calls instead of the
+hand-written checks.
+
+| Where | Call | Subject |
+|---|---|---|
+| Purchase endpoint, app-start verification | `ApplyAsync(snapshot, subject, subjectAccountToken, ct)` | The signed-in user |
+| Notification worker | `RefreshAsync(snapshot, ct)` | The owner of the stored grant, or of the grant of `LinkedPurchaseToken` |
+| Reconciliation job | `ListStoreGrantsToRefreshAsync`, then verify and `RefreshAsync` | The owner of the stored grant |
+| Access check | `HasFeatureAsync`, `GetAccessAsync` | Computed at read time, never cached |
+
+The rules of `ApplyAsync` and `RefreshAsync`:
+
+- A snapshot grants only when its environment is in `EntitlementOptions.AcceptedEnvironments`
+  and its account token matches the subject's token. One rule for all stores: two UUIDs compare
+  as UUIDs (the letter case does not matter); two other values compare ordinal; one UUID and one
+  other value never match; a missing token on either side is `AccountTokenMissing`. Set
+  `RequireAccountToken = false` only when your app sends no token.
+- Access comes from the line items of the snapshot (or from `ProductIds` when the snapshot has no
+  line items), never from the product ID in the request.
+- One purchase binds to one subject. A second subject gets `BoundToOtherSubject`; your app decides
+  what to show.
+- A snapshot that removes access (refunded, revoked, expired, on hold, paused, canceled) for a
+  stored grant is always stored under the stored owner, also when the token is missing or
+  different. `ApplyResult.BindingIssue` and the Warning event 6003 tell you that a check failed. A
+  token check never keeps access alive.
+- The newest snapshot wins. A snapshot with an older or equal `ObservedAt` is `Stale`: nothing
+  changes, and the result is still a success. Set `ObservedAt` when you build a snapshot yourself;
+  without it, the apply time is used.
+- A Google Play replacement (`LinkedPurchaseToken`) supersedes the old purchase only when the new
+  purchase gives access. A pending, on-hold, paused or expired replacement leaves the old purchase
+  its access. Each later apply of the new purchase tries again.
+
+```csharp
+// Purchase endpoint.
+var snapshot = await verifier.VerifySubscriptionAsync(proof, ct);
+var result = await entitlements.ApplyAsync(snapshot, EntitlementSubject.User(user.Id), user.AccountToken, ct);
+if (!result.Succeeded)
+{
+    return Results.Problem(result.Outcome.ToString(), statusCode: StatusCodes.Status409Conflict);
+}
+
+if (!snapshot.IsAcknowledged)
+{
+    await verifier.AcknowledgeAsync(proof, ct); // after the grant is stored
+}
+
+// Notification worker: no user in the request.
+var refreshed = await entitlements.RefreshAsync(snapshot, ct);
+if (refreshed.Outcome == ApplyOutcome.NotBound)
+{
+    // No stored grant yet: find the user from snapshot.AccountToken and call ApplyAsync.
+}
+```
+
+Acknowledge a Google Play purchase only after `Succeeded` (`Applied` or `Stale`). Both mean that the
+store holds this state or a newer one. Treat the grants table as sensitive: it holds purchase tokens.
+
 ## Resilience handlers
 
 The SDK sets a timeout on each HTTP client. `AddAppStore` and `AddGooglePlay` take an optional
