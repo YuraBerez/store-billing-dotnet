@@ -55,4 +55,22 @@ public class SubscriptionSnapshotTests
     [InlineData(SubscriptionStatus.Refunded)]
     public void Other_states_do_not_grant_access(SubscriptionStatus status) =>
         Assert.False(Snapshot(status, Now.AddDays(30)).GrantsAccess(Now));
+
+    [Fact]
+    public void Construction_without_the_new_members_gives_empty_line_items_and_no_observed_time()
+    {
+        var snapshot = Snapshot(SubscriptionStatus.Active);
+
+        Assert.Empty(snapshot.LineItems);
+        Assert.Null(snapshot.ObservedAt);
+    }
+
+    [Fact]
+    public void Equality_includes_the_observed_time()
+    {
+        var first = Snapshot(SubscriptionStatus.Active, Now.AddDays(1)) with { ObservedAt = Now };
+
+        Assert.Equal(first, first with { ObservedAt = Now });
+        Assert.NotEqual(first, first with { ObservedAt = Now.AddSeconds(1) });
+    }
 }

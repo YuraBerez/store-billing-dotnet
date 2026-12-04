@@ -16,3 +16,10 @@ StoreBilling never stores purchases, users or notifications. It verifies data, c
 - Hosts own storage, entitlement rules and idempotency.
 - The library is easy to test and safe to run on many instances.
 - An optional storage package can come later without breaking the core.
+
+## Amendment (2026-12-04, ADR-0006)
+
+This decision stays valid for `StoreBilling`, `StoreBilling.AppStore` and
+`StoreBilling.GooglePlay`. The optional packages `StoreBilling.Entitlements` and
+`StoreBilling.Entitlements.EntityFrameworkCore` keep state, but only through a store that the
+host selects ([ADR-0006](0006-entitlements-optional-stateful-layer.md)).

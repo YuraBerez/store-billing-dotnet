@@ -97,6 +97,7 @@ public interface IGooglePlayNotificationParser
 | `LatestTransactionId` | `transactionId` | `latestSuccessfulOrderId` of the line item with the latest expiry (`latestOrderId` is not in the schema any more) |
 | `LinkedPurchaseToken` | — | `linkedPurchaseToken` (upgrade, downgrade, resubscribe) |
 | `ProductIds` (list) | `productId` | `lineItems[].productId` |
+| `LineItems` (list of `LineItem`) | one item: `productId`, `offerIdentifier` → `OfferId` | `lineItems[]`: `productId`, `offerDetails.basePlanId` → `PlanId`, `offerDetails.offerId` → `OfferId`, `expiryTime` → `ExpiresAt` |
 | `Status` | renewal info + transaction | `subscriptionState` |
 | `StartedAt`, `ExpiresAt`, `GracePeriodEndsAt` | `originalPurchaseDate`, `expiresDate`, `gracePeriodExpiresDate` | `startTime`, latest `lineItems[].expiryTime`, `expiryTime` during the grace period (Google extends it) |
 | `AutoRenews`, `RenewalProductId` | `autoRenewStatus`, `autoRenewProductId` | `autoRenewingPlan` |
@@ -106,6 +107,7 @@ public interface IGooglePlayNotificationParser
 | `Ownership` | `inAppOwnershipType` (purchased, family shared, assigned) | purchased |
 | `IsAcknowledged` | always `true` | `acknowledgementState` |
 | `RevocationReason` | `revocationReason` | set only by the notification parser for a revoke or a refund: `Other` for a developer or system cancellation, else `Unknown` |
+| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) |
 
 `SubscriptionStatus`: `Pending`, `Active`, `GracePeriod`, `OnHold` (billing retry, no access),
 `Paused`, `Expired`, `Revoked`, `Refunded`, `Unknown`. "Canceled but still active" is `Active`
@@ -119,12 +121,13 @@ with `AutoRenews = false`. `GrantsAccess(now)` is `true` for `Active` before `Ex
 | `Store`, `Environment` | `environment` | `testPurchaseContext` |
 | `TransactionId` | `transactionId` | `orderId` (may be empty) |
 | `PurchaseToken` | — | the token the app sent |
-| `LineItems` (list of `ProductId`, `Quantity`, `PurchaseOptionId`, `OfferId`) | one item: `productId`, `quantity` | `productLineItem[]` with `productOfferDetails` |
+| `LineItems` (list of `ProductId`, `Quantity`, `PurchaseOptionId`, `PlanId`, `OfferId`, `ExpiresAt`) | one item: `productId`, `quantity` | `productLineItem[]` with `productOfferDetails`; `PlanId` = `purchaseOptionId` |
 | `State` (`Pending`, `Purchased`, `Canceled`, `Refunded`, `Unknown`) | `revocationDate` → `Refunded` (`Canceled` for `FAMILY_REVOKE`) | `purchaseStateContext.purchaseState` |
 | `PurchasedAt` | `purchaseDate` | `purchaseCompletionTime` |
 | `AccountToken` | `appAccountToken` | `obfuscatedExternalAccountId` |
 | `Ownership` | `inAppOwnershipType` | purchased |
 | `IsAcknowledged` | always `true` | `acknowledgementState` |
+| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) |
 
 ### Notifications
 
@@ -200,6 +203,7 @@ services.AddStoreBilling()
 | State | Stateless; only in-memory caches of certificates, Google keys and Google access tokens (no App Store JWT cache; a new JWT for each request) | [0001](adr/0001-stateless-library.md) |
 | Errors | `StoreBillingException` hierarchy; expected business states never throw | [0002](adr/0002-errors-as-exceptions.md) |
 | Dependencies | Core: `Microsoft.Extensions.DependencyInjection.Abstractions` only; store packages: `Microsoft.Extensions.*` + one store dependency at most | [0003](adr/0003-dependency-policy.md) |
+| Entitlements | Optional stateful packages; the core and the store packages stay stateless | [0006](adr/0006-entitlements-optional-stateful-layer.md) |
 | Public API | `PublicApiAnalyzers`, SemVer, breaks in `CHANGELOG.md` | [0004](adr/0004-public-api-tracking.md) |
 | Google Play API access | Own REST client + `Google.Apis.Auth` instead of the generated client | [0005](adr/0005-google-play-rest-client.md) |
 | Time | `TimeProvider` injected everywhere a clock is read, except the OIDC token time check inside `Google.Apis.Auth` (its clock is internal) | — |

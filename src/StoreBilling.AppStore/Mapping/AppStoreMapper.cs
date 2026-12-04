@@ -29,6 +29,7 @@ public static class AppStoreMapper
             SubscriptionId = Require(transaction.OriginalTransactionId, "originalTransactionId"),
             LatestTransactionId = transaction.TransactionId,
             ProductIds = [Require(transaction.ProductId, "productId")],
+            LineItems = [new LineItem { ProductId = transaction.ProductId!, OfferId = transaction.OfferIdentifier }],
             Status = ToSubscriptionStatus(status, transaction),
             StartedAt = ToDate(transaction.OriginalPurchaseDate),
             ExpiresAt = ToDate(transaction.ExpiresDate),

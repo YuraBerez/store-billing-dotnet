@@ -75,6 +75,8 @@ public sealed class AppStoreVerifier : IStoreVerifier
         var originalTransactionId = transaction.OriginalTransactionId
             ?? throw new SignatureVerificationException(VerificationFailure.MalformedData, "The transaction has no originalTransactionId.");
 
+        // Read before the call: a lower bound of the time Apple built the state (ADR-0006).
+        var observedAt = client.TimeProvider.GetUtcNow();
         var statuses = await client.GetAllSubscriptionStatusesAsync(environment, originalTransactionId, ct).ConfigureAwait(false);
         var item = statuses.Data
             .SelectMany(group => group.LastTransactions)
@@ -97,7 +99,7 @@ public sealed class AppStoreVerifier : IStoreVerifier
             CheckPair(renewal.OriginalTransactionId, renewal.Environment, originalTransactionId, latest.Environment);
         }
 
-        return AppStoreMapper.ToSubscriptionSnapshot(latest, renewal, item.Status);
+        return AppStoreMapper.ToSubscriptionSnapshot(latest, renewal, item.Status) with { ObservedAt = observedAt };
     }
 
     /// <summary>
@@ -116,6 +118,7 @@ public sealed class AppStoreVerifier : IStoreVerifier
     public async Task<PurchaseSnapshot> VerifyPurchaseAsync(PurchaseProof proof, CancellationToken ct = default)
     {
         CheckProof(proof);
+        var observedAt = client.TimeProvider.GetUtcNow();
         var (_, transaction) = await ResolveTransactionAsync(proof.Token, ct).ConfigureAwait(false);
         if (!string.Equals(transaction.Type, NonConsumable, StringComparison.Ordinal))
         {
@@ -129,7 +132,7 @@ public sealed class AppStoreVerifier : IStoreVerifier
                 VerificationFailure.ProductMismatch, "The product ID of the transaction does not match the proof.");
         }
 
-        return AppStoreMapper.ToPurchaseSnapshot(transaction);
+        return AppStoreMapper.ToPurchaseSnapshot(transaction) with { ObservedAt = observedAt };
     }
 
     /// <summary>Does nothing: the App Store has no acknowledgement.</summary>

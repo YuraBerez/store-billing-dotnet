@@ -73,6 +73,53 @@ public sealed class GooglePlayMapperTests
     }
 
     [Fact]
+    public void Full_sample_maps_every_line_item()
+    {
+        var raw = JsonSerializer.Deserialize(RawModelSamples.Subscription, StoreBilling.GooglePlay.Serialization.GooglePlayJsonContext.Default.SubscriptionPurchaseV2)!;
+
+        var snapshot = GooglePlayMapper.ToSubscriptionSnapshot(Token, raw);
+
+        Assert.Equal(
+            [
+                new LineItem
+                {
+                    ProductId = "premium_monthly",
+                    PlanId = "monthly",
+                    OfferId = "intro",
+                    ExpiresAt = new DateTimeOffset(2026, 4, 1, 10, 20, 30, TimeSpan.Zero).AddTicks(1234567),
+                },
+                new LineItem
+                {
+                    ProductId = "addon_prepaid",
+                    ExpiresAt = new DateTimeOffset(2026, 3, 15, 0, 0, 0, TimeSpan.Zero),
+                },
+            ],
+            snapshot.LineItems);
+    }
+
+    [Fact]
+    public void Line_items_without_a_product_id_are_skipped()
+    {
+        var subscription = Subscription(
+            "SUBSCRIPTION_STATE_ACTIVE",
+            new SubscriptionPurchaseLineItem { ExpiryTime = "2026-05-01T00:00:00Z" },
+            Item("premium_monthly", null) with { OfferDetails = new OfferDetails { BasePlanId = "monthly" } });
+
+        var snapshot = GooglePlayMapper.ToSubscriptionSnapshot(Token, subscription);
+
+        var item = Assert.Single(snapshot.LineItems);
+        Assert.Equal(new LineItem { ProductId = "premium_monthly", PlanId = "monthly" }, item);
+        Assert.Equal(["premium_monthly"], snapshot.ProductIds);
+    }
+
+    [Fact]
+    public void Mapper_does_not_set_the_observed_time()
+    {
+        Assert.Null(GooglePlayMapper.ToSubscriptionSnapshot(Token, Subscription()).ObservedAt);
+        Assert.Null(GooglePlayMapper.ToPurchaseSnapshot(Token, new ProductPurchaseV2()).ObservedAt);
+    }
+
+    [Fact]
     public void Bundle_uses_the_item_with_the_latest_expiry()
     {
         var subscription = Subscription(
@@ -96,6 +143,7 @@ public sealed class GooglePlayMapperTests
         var snapshot = GooglePlayMapper.ToSubscriptionSnapshot(Token, new SubscriptionPurchaseV2 { SubscriptionState = "SUBSCRIPTION_STATE_PENDING", LatestOrderId = "GPA.0000-0000-0000-00009" });
 
         Assert.Empty(snapshot.ProductIds);
+        Assert.Empty(snapshot.LineItems);
         Assert.Null(snapshot.ExpiresAt);
         Assert.Equal("GPA.0000-0000-0000-00009", snapshot.LatestTransactionId);
         Assert.Equal(OfferType.None, snapshot.OfferType);
@@ -300,7 +348,7 @@ public sealed class GooglePlayMapperTests
         Assert.Equal("GPA.0000-0000-0000-00002", snapshot.TransactionId);
         Assert.Equal(Token, snapshot.PurchaseToken);
         var item = Assert.Single(snapshot.LineItems);
-        Assert.Equal(new LineItem { ProductId = "lifetime_unlock", Quantity = 2, PurchaseOptionId = "buy", OfferId = "launch" }, item);
+        Assert.Equal(new LineItem { ProductId = "lifetime_unlock", Quantity = 2, PurchaseOptionId = "buy", PlanId = "buy", OfferId = "launch" }, item);
         Assert.Equal(PurchaseState.Purchased, snapshot.State);
         Assert.Equal(new DateTimeOffset(2026, 3, 1, 10, 20, 30, TimeSpan.Zero), snapshot.PurchasedAt);
         Assert.Equal(RawModelSamples.AccountId, snapshot.AccountToken);

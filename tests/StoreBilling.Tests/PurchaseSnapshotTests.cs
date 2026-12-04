@@ -28,4 +28,23 @@ public class PurchaseSnapshotTests
         Assert.Equal(1, snapshot.LineItems[0].Quantity);
         Assert.Equal(Ownership.Unknown, snapshot.Ownership);
     }
+
+    [Fact]
+    public void New_members_default_to_null()
+    {
+        var snapshot = Snapshot(PurchaseState.Purchased);
+
+        Assert.Null(snapshot.ObservedAt);
+        Assert.Null(snapshot.LineItems[0].PlanId);
+        Assert.Null(snapshot.LineItems[0].ExpiresAt);
+    }
+
+    [Fact]
+    public void Equality_includes_the_observed_time()
+    {
+        var now = new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var first = Snapshot(PurchaseState.Purchased) with { ObservedAt = now };
+
+        Assert.NotEqual(first, first with { ObservedAt = now.AddSeconds(1) });
+    }
 }

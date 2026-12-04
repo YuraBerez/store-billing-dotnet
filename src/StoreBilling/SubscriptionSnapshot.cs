@@ -68,6 +68,22 @@ public sealed record SubscriptionSnapshot
     /// <summary>Why the store revoked the subscription, if it did.</summary>
     public RevocationReason RevocationReason { get; init; }
 
+    /// <summary>
+    /// The items of the subscription. Empty when the store mapping does not fill it. App Store: one
+    /// item. Google Play: one item for each subscription line item, with the base plan and the
+    /// expiry time of the item. Record equality compares this list by reference, like
+    /// <see cref="ProductIds"/>.
+    /// </summary>
+    public IReadOnlyList<LineItem> LineItems { get; init; } = [];
+
+    /// <summary>
+    /// When the store state was observed: the clock time just before the store API call that
+    /// returned the state (a lower bound of the time the store built it), or the signed date of the
+    /// notification for a snapshot taken from a signed App Store notification. <see langword="null"/> for a snapshot that the host builds itself. Use it to
+    /// keep the newest of two snapshots of one subscription. It is part of record equality.
+    /// </summary>
+    public DateTimeOffset? ObservedAt { get; init; }
+
     /// <summary>Returns <see langword="true"/> when the store grants access at <paramref name="now"/>.</summary>
     /// <param name="now">The moment to check.</param>
     public bool GrantsAccess(DateTimeOffset now) => Status switch

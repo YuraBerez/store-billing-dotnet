@@ -67,6 +67,7 @@ public sealed class AppStoreNotificationParser : IAppStoreNotificationParser
 
         AppStoreLog.NotificationParsed(logger, payload.NotificationType, payload.Subtype, environment);
         var isSubscription = transaction is not null && AppStoreMapper.IsAutoRenewable(transaction);
+        var signedAt = DateTimeOffset.FromUnixTimeMilliseconds(payload.SignedDate);
         return new AppStoreNotification
         {
             Store = Store.AppStore,
@@ -74,15 +75,17 @@ public sealed class AppStoreNotificationParser : IAppStoreNotificationParser
             Kind = AppStoreMapper.ToNotificationKind(payload.NotificationType, payload.Subtype),
             RawType = payload.NotificationType,
             RawSubtype = payload.Subtype,
-            SentAt = DateTimeOffset.FromUnixTimeMilliseconds(payload.SignedDate),
+            SentAt = signedAt,
             Environment = environment,
             Payload = payload,
             Transaction = transaction,
             RenewalInfo = renewal,
             Subscription = isSubscription && transaction is not null
-                ? AppStoreMapper.ToSubscriptionSnapshot(transaction, renewal, payload.Data?.Status)
+                ? AppStoreMapper.ToSubscriptionSnapshot(transaction, renewal, payload.Data?.Status) with { ObservedAt = signedAt }
                 : null,
-            Purchase = !isSubscription && transaction is not null ? AppStoreMapper.ToPurchaseSnapshot(transaction) : null,
+            Purchase = !isSubscription && transaction is not null
+                ? AppStoreMapper.ToPurchaseSnapshot(transaction) with { ObservedAt = signedAt }
+                : null,
         };
     }
 

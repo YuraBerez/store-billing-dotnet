@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using StoreBilling.AppStore.Tests.Fakes;
 using StoreBilling.AppStore.Tests.TestPki;
 
@@ -39,6 +40,21 @@ public sealed class AppStoreVerifierTests : IDisposable
         Assert.True(snapshot.AutoRenews);
         Assert.All(handler.Requests, r => Assert.Equal(SandboxHost, r.Uri.Host));
         Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Subscription_is_observed_before_the_statuses_call()
+    {
+        AddTransactionInfo(ProductionHost, TestPayloads.TransactionId, Transaction("Production"));
+        AddStatuses(ProductionHost, TestPayloads.OriginalTransactionId, Transaction("Production"), Renewal("Production"), status: 1);
+        var clock = AdvanceOnEveryCall();
+        var (verifier, handler) = Create(clock: clock);
+
+        var snapshot = await verifier.VerifySubscriptionAsync(Proof(TestPayloads.TransactionId));
+
+        // Transaction info moves the clock to +1 s; the statuses call (the state) starts there.
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(ApiHarness.Now.AddSeconds(1), snapshot.ObservedAt);
     }
 
     [Fact]
@@ -210,11 +226,13 @@ public sealed class AppStoreVerifierTests : IDisposable
         refunded["revocationDate"] = TestPayloads.SignedDate.ToUnixTimeMilliseconds();
         refunded["revocationReason"] = 0;
         AddTransactionInfo(ProductionHost, TestPayloads.TransactionId, refunded);
-        var (verifier, handler) = Create();
+        var clock = AdvanceOnEveryCall();
+        var (verifier, handler) = Create(clock: clock);
 
         var snapshot = await verifier.VerifyPurchaseAsync(Proof(Sign(OneTime("Non-Consumable")), "lifetime_unlock"));
 
         Assert.Equal(PurchaseState.Refunded, snapshot.State);
+        Assert.Equal(ApiHarness.Now, snapshot.ObservedAt);
         Assert.Single(handler.Requests);
     }
 
@@ -312,7 +330,23 @@ public sealed class AppStoreVerifierTests : IDisposable
         routes[Key(host, "/inApps/v1/subscriptions/" + requestedId)] = () => FakeHttpMessageHandler.Response(HttpStatusCode.OK, body);
     }
 
-    private (AppStoreVerifier Verifier, FakeHttpMessageHandler Handler) Create(Action<AppStoreOptions>? configure = null)
+    /// <summary>Moves the returned clock forward by one second in every API call that has a route.</summary>
+    private FakeTimeProvider AdvanceOnEveryCall()
+    {
+        var clock = new FakeTimeProvider(ApiHarness.Now);
+        foreach (var (route, respond) in routes.ToList())
+        {
+            routes[route] = () =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                return respond();
+            };
+        }
+
+        return clock;
+    }
+
+    private (AppStoreVerifier Verifier, FakeHttpMessageHandler Handler) Create(Action<AppStoreOptions>? configure = null, TimeProvider? clock = null)
     {
         var handler = FakeHttpMessageHandler.Route(uri =>
             routes.TryGetValue(uri.Host + uri.AbsolutePath, out var respond)
@@ -325,7 +359,7 @@ public sealed class AppStoreVerifierTests : IDisposable
         });
         var signedDataVerifier = new SignedDataVerifier(
             Options.Create(options), TimeProvider.System, NullLogger<SignedDataVerifier>.Instance);
-        var client = ApiHarness.Client(handler, options);
+        var client = ApiHarness.Client(handler, options, clock);
         return (new AppStoreVerifier(signedDataVerifier, client, Options.Create(options), NullLogger<AppStoreVerifier>.Instance), handler);
     }
 }

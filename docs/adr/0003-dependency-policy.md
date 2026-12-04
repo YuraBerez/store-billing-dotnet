@@ -20,6 +20,12 @@ Every dependency of a library becomes a dependency of its users and can cause ve
   1.78.0): it brings `Google.Apis`, `Google.Apis.Core`, `Newtonsoft.Json` and `System.Management`
   transitively. NuGetAudit and the CI vulnerable-package check cover them. No other direct
   dependency is added.
+- `StoreBilling.Entitlements` (amended 2026-12-04, ADR-0006) may use `StoreBilling`,
+  `Microsoft.Extensions.Options` and `Microsoft.Extensions.Logging.Abstractions`. It does not
+  depend on a store package.
+- `StoreBilling.Entitlements.EntityFrameworkCore` (amended 2026-12-04, ADR-0006) adds only
+  `Microsoft.EntityFrameworkCore.Relational`: the lowest supported major for each target
+  framework (8.0.x for `net8.0`, 10.0.x for `net10.0`). The host brings the database provider.
 - A new dependency needs an ADR.
 
 ## Consequences

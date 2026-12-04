@@ -6,6 +6,28 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `LineItem.PlanId`: the Google Play base plan of a subscription item, or the purchase option of
+  a one-time item (the same value as `PurchaseOptionId`). `null` for the App Store.
+- `LineItem.ExpiresAt`: the end of the paid period of one item (Google Play `expiryTime` of a
+  subscription line item).
+- `SubscriptionSnapshot.LineItems`: the items of the subscription. App Store: one item with the
+  product and `offerIdentifier`. Google Play: one item for each `lineItems[]` entry. Empty for a
+  snapshot that the host builds without it.
+- `SubscriptionSnapshot.ObservedAt` and `PurchaseSnapshot.ObservedAt`: when the store state was
+  observed. The verifiers and the Google Play notification parser set the clock time just before
+  the API call that returns the state; the App Store notification parser sets the `signedDate` of the notification. `null`
+  for a snapshot that the host builds itself.
+- ADR-0006: entitlements as an optional stateful layer (amends ADR-0001 and ADR-0003).
+
+### Changed
+
+- Record equality of `SubscriptionSnapshot` and `PurchaseSnapshot` now includes `ObservedAt`, and
+  `SubscriptionSnapshot` equality includes `LineItems` (by reference, like `ProductIds`). Two
+  reads of the same store state are not equal any more. Compare the fields that you need, or
+  compare with `ObservedAt` set to `null`.
+
 ### Fixed
 
 - A timeout from a handler that the host adds to the HTTP clients (`TimeoutException` or Polly
