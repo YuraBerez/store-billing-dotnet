@@ -16,7 +16,10 @@ Every dependency of a library becomes a dependency of its users and can cause ve
   `Microsoft.Extensions.Logging.Abstractions` (DI, typed HTTP clients, options validation,
   logging).
 - `StoreBilling.AppStore` uses the .NET base library for JWS, X.509 and ES256; no JWT package.
-- `StoreBilling.GooglePlay` adds only `Google.Apis.Auth` (ADR-0005).
+- `StoreBilling.GooglePlay` adds only `Google.Apis.Auth` (ADR-0005). Note (2026-12-03, version
+  1.78.0): it brings `Google.Apis`, `Google.Apis.Core`, `Newtonsoft.Json` and `System.Management`
+  transitively. NuGetAudit and the CI vulnerable-package check cover them. No other direct
+  dependency is added.
 - A new dependency needs an ADR.
 
 ## Consequences
