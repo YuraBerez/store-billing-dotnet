@@ -102,6 +102,7 @@ public sealed class PushTokenVerifier
             // Fail closed; the sender retries later.
             var reason = e switch
             {
+                HttpRequestException { InnerException: TimeoutException } => "timeout",
                 HttpRequestException => "request failed",
                 OperationCanceledException => "timeout",
                 _ => "invalid key document",

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using StoreBilling.GooglePlay.Models;
 using StoreBilling.GooglePlay.Verification;
 
 namespace StoreBilling.GooglePlay.Serialization;
@@ -13,6 +14,9 @@ namespace StoreBilling.GooglePlay.Serialization;
 [JsonSerializable(typeof(SubscriptionPurchaseV2))]
 [JsonSerializable(typeof(ProductPurchaseV2))]
 [JsonSerializable(typeof(DeveloperNotification))]
+[JsonSerializable(typeof(VoidedPurchasesListResponse))]
+[JsonSerializable(typeof(GoogleErrorResponse))]
+[JsonSerializable(typeof(PubSubPushEnvelope))]
 [JsonSerializable(typeof(JwtHeader))]
 [JsonSerializable(typeof(PushTokenClaims))]
 internal sealed partial class GooglePlayJsonContext : JsonSerializerContext;

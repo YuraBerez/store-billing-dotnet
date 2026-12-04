@@ -150,9 +150,12 @@ When your endpoint was down, find what you missed.
   index and send attempts to the log or the dead-letter queue. The failure has no payload. See "Recovering missed
   notifications" in the README. Apple keeps the history for 180 days in Production and 30 days in
   Sandbox, so recover before that time ends.
-- **Google Play.** Voided purchases (refunds and chargebacks) can be listed from the Play
-  Developer API. This is coming in the `StoreBilling.GooglePlay` package. Until then, Pub/Sub
-  retention and reconciliation are your safety net.
+- **Google Play.** Google has no notification history. Pub/Sub keeps unacknowledged messages
+  until the retention time of the subscription ends, so a short outage loses nothing. For refunds
+  and chargebacks that you missed, list the voided purchases with
+  `PlayDeveloperApiClient.ListVoidedPurchasesAsync` (at most 30 days back) and remove access for
+  each order. See "Recovering missed notifications" in the README. Other state changes come back
+  through reconciliation.
 
 After the recovery, run the reconciliation job once for the outage window.
 
