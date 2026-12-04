@@ -156,6 +156,10 @@ When your endpoint was down, find what you missed.
   `PlayDeveloperApiClient.ListVoidedPurchasesAsync` (at most 30 days back) and remove access for
   each order. See "Recovering missed notifications" in the README. Other state changes come back
   through reconciliation.
+- **Stripe.** Stripe retries a webhook for up to three days in live mode and keeps events for 30
+  days. Call `IStripeNotificationParser.ListEventsAsync(since, types)` with the event types of your
+  endpoint and put each `NotificationId` in the inbox; the worker resolves them as usual. See
+  [Web purchases with Stripe](#web-purchases-with-stripe).
 
 After the recovery, run the reconciliation job once for the outage window.
 
@@ -291,6 +295,168 @@ With the PostgreSQL store (`StoreBilling.Entitlements.EntityFrameworkCore`):
 - Do not read or change the entitlements tables with your own queries. The entity types are
   internal; a row that your code saves can overwrite a newer state.
 - Run the migration that adds the tables before the first deploy that calls the stores.
+
+## Web purchases with Stripe
+
+`StoreBilling.Stripe` reads Stripe subscriptions and one-time payments. It only reads: your own
+code (the Stripe SDK or plain HTTP) creates the Checkout sessions, the customers and the refunds.
+
+### Checkout
+
+1. Create the Checkout session in your backend. Set `client_reference_id` to the account token of
+   the user, and set the same value in `subscription_data.metadata[account_token]`
+   (`mode=subscription`) or `payment_intent_data.metadata[account_token]` (`mode=payment`). The
+   metadata key is `StripeOptions.AccountTokenMetadataKey`.
+2. Put `{CHECKOUT_SESSION_ID}` in `success_url`. The web client sends that `cs_…` ID to your
+   backend.
+3. Your backend calls `VerifySubscriptionAsync` or `VerifyPurchaseAsync` with
+   `new PurchaseProof(Store.Stripe, "", sessionId)` and applies the snapshot. Do not grant access
+   from the redirect alone: anybody can open the success URL.
+
+The metadata wins over `client_reference_id`. A Payment Link URL can set `client_reference_id` but
+not metadata, and the URL is under the control of the client: a user can put the ID of another
+account in it. When the payer must be the account holder, use a Checkout session that your backend
+creates, not Payment Link URL parameters.
+
+The account token is usually not a UUID. Compare it as an ordinal string when it is not a UUID
+(`StoreBilling.Entitlements` does this for you).
+
+### Webhook endpoint
+
+```csharp
+using StoreBilling;
+using StoreBilling.Stripe;
+
+app.MapPost("/notifications/stripe", async (
+    HttpRequest http,
+    IStripeNotificationParser parser,
+    IInbox inbox, // your own durable store
+    CancellationToken ct) =>
+{
+    // The raw body bytes, before any JSON binding: one changed byte fails the signature.
+    using var body = new MemoryStream();
+    await http.Body.CopyToAsync(body, ct);
+
+    StripeNotification notification;
+    try
+    {
+        // No Stripe API call here: a Stripe 429 or timeout cannot turn into a webhook 5xx.
+        notification = parser.Parse(body.ToArray(), http.Headers["Stripe-Signature"]);
+    }
+    catch (SignatureVerificationException)
+    {
+        return Results.BadRequest(); // never store what failed verification
+    }
+
+    // Unique key on NotificationId (the event ID, evt_…). The inbox can keep only the ID.
+    await inbox.AddIfNewAsync(notification.NotificationId, ct);
+    return Results.Ok(); // after the commit
+});
+```
+
+Recommended event types for the endpoint: `customer.subscription.created`, `.updated`,
+`.deleted`, `.paused`, `.resumed`, `invoice.paid`, `invoice.payment_failed`,
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`, `charge.refunded`, `refund.failed`,
+`charge.dispute.created` and `charge.dispute.closed`. Add `payment_intent.succeeded`,
+`.payment_failed` and `.canceled` only when you take payments without Checkout: with Checkout they
+repeat the Checkout events. Other types give `NotificationKind.Unknown`; answer them with 2xx.
+
+### Worker
+
+```csharp
+// The event ID from the inbox. The call is authenticated with the key, so it needs no signature.
+StripeNotification notification = await parser.GetEventAsync(eventId, ct);
+if (notification.Subscription is { } subscription)
+{
+    await access.ApplyAsync(subscription, ct);
+}
+else if (notification.Purchase is { } purchase)
+{
+    await access.ApplyAsync(purchase, ct);
+}
+// A transient StoreApiException: retry later. The state is read fresh each time.
+```
+
+`GetEventAsync` reads the event, then the current state of the subscription or the payment. A
+refund or a dispute finds the owner of the payment: its Checkout session, else its invoice payment
+and the subscription of that invoice, else the payment alone. When the invoice lookup is not
+available (for example the key has no read access to invoices), the notification has no snapshot
+and log event 4002 is written.
+
+Recovery: see [Recovery after an outage](#recovery-after-an-outage). Reconciliation: use
+`StripeVerifier.ListSubscriptionsAsync` with `CreatedAfter` or `CustomerId`, and refresh one-time
+purchases with `VerifyPurchaseAsync(pi_…)`. A refund older than 30 days is found only that way.
+
+### Access rules for Stripe
+
+- `past_due` is `GracePeriod` until the next payment attempt while Stripe retries, else `OnHold`.
+  A subscription with `collection_method = send_invoice` has no automatic retry, so its `past_due`
+  state is always `OnHold`. The length of the grace period follows your retry settings in Stripe.
+- A refund or a lost dispute of one subscription invoice does not cancel the subscription: the
+  snapshot stays live. To end access at once, cancel the subscription in Stripe ("cancel
+  immediately"); `customer.subscription.deleted` then gives `Expired`. Only an ended subscription
+  becomes `Refunded` (full refund) or `Revoked` (lost dispute).
+- A one-time payment is `Refunded` after a full refund or a lost dispute. A partial refund and an
+  open dispute keep `Purchased`; `RefundReviewRequested` (a new dispute) lets you act earlier.
+- `pause_collection` does not change the Stripe status, so the snapshot stays `Active`.
+
+### Keys
+
+- Use a restricted key (`rk_live_…` or `rk_test_…`) with read access only. The library sends only
+  GET requests. Stripe's [permissions reference](https://docs.stripe.com/keys/permissions-reference)
+  names the permission of each endpoint that the library calls:
+
+  | Endpoint | Permission |
+  |---|---|
+  | `GET /v1/subscriptions`, `/v1/subscription_items` | `subscription_read` |
+  | `GET /v1/checkout/sessions` | `checkout_session_read` |
+  | `GET /v1/payment_intents/{id}` | Payment Intents: Read (not in the reference table; check in the Dashboard) |
+  | `GET /v1/disputes` | `dispute_read` |
+  | `GET /v1/invoice_payments` | `invoice_read` |
+  | `GET /v1/events` | `event_read` |
+
+  The Dashboard shows display names for these permissions (for example "Payment Intents" and
+  "Disputes"). Check the names in the Dashboard when you create the key. A missing permission
+  gives a non-transient `StoreApiException` with status 403.
+- Add two webhook secrets (`whsec_…`) to `WebhookSecrets` while you roll a secret: Stripe keeps the
+  old secret active for up to 7 days.
+- The library sends its own `Stripe-Version` (`StripeApiVersion.Default`), so a change of the
+  account default API version does not change what it reads. Webhook payloads use the account
+  version; the parser reads only IDs and stable keys from them.
+- Keep the server clock on NTP: the webhook timestamp window is 5 minutes by default.
+
+### Store rules on links to web payments
+
+The library enforces none of these rules. They change often and differ by country. Read the
+current text and check your plan with your own lawyer.
+
+- **Apple App Review Guidelines**
+  ([guidelines](https://developer.apple.com/app-store/review/guidelines/), read 2026-12-04):
+  - 3.1.1: to unlock features or functionality in the app, for example subscriptions or premium
+    content, the app must use in-app purchase.
+  - 3.1.1(a): apps in some regions can use a StoreKit External Purchase Link Entitlement to link to
+    another purchase method. In all other storefronts, except the United States storefront, apps
+    and their metadata may not have buttons, external links or other calls to action that send
+    customers to purchase methods other than in-app purchase. The United States storefront needs
+    no entitlement for such buttons and links.
+  - 3.1.3: apps in that section may not encourage users to use another purchase method in the app,
+    except on the United States storefront and as 3.1.1(a) and 3.1.3(a) allow.
+- **Google Play Payments policy**
+  ([policy](https://support.google.com/googleplay/android-developer/answer/9858738), read
+  2026-12-04):
+  - Section 2: in-app digital goods and subscriptions must use Google Play's billing system, unless
+    section 3, 8 or 9 applies.
+  - Section 4: apps may not lead users to a payment method other than Google Play's billing system.
+  - Sections 8 and 9: in eligible regions, apps enrolled in the alternative billing or the external
+    offers programs can offer another billing system or link out, under extra terms.
+  - United States: a separate page
+    ([US update](https://support.google.com/googleplay/android-developer/answer/15582165)) says that
+    from 29 October 2025 Google Play Billing is not required for apps in the US, and that enrolled
+    developers report transactions and pay service fees from 1 October 2026.
+- Access bought on the web can be used in the mobile apps through your shared access data (for
+  example `StoreBilling.Entitlements`). Whether the app may say so, or link to the web, depends on
+  the rules above.
 
 ## Resilience handlers
 

@@ -1,7 +1,7 @@
 # Architecture
 
-StoreBilling is a server-side .NET SDK for App Store and Google Play purchases. It answers three
-questions for a backend:
+StoreBilling is a server-side .NET SDK for App Store, Google Play and Stripe (web) purchases. It
+answers three questions for a backend:
 
 1. "Is this purchase real, and what is its state now?" (`ISubscriptionVerifier`)
 2. "What does this store notification mean?" (store-specific notification parsers)
@@ -17,11 +17,11 @@ selects (ADR-0006, section "Entitlements").
 
 | Goals (0.x) | Non-goals |
 |---|---|
-| Verify that data really comes from Apple or Google | Persist purchases or users in the core or the store packages |
+| Verify that data really comes from Apple, Google or Stripe | Persist purchases or users in the core or the store packages |
 | Read subscription state from the store APIs | Access rules in the core or the store packages |
 | Read one-time (non-consumable) purchases | Consumables, consumption info, refund requests (after 1.0) |
-| Map both stores to one store-neutral model | StoreKit 1 receipts (`verifyReceipt`, deprecated by Apple) |
-| Parse store server notifications | Client-side (device) purchase flows, web payments, other stores |
+| Map every store to one store-neutral model | StoreKit 1 receipts (`verifyReceipt`, deprecated by Apple) |
+| Parse store server notifications | Client-side (device) purchase flows; creating Stripe sessions, prices or refunds (the library only reads); other payment providers |
 | Acknowledge Google Play purchases | More than one app per registration (planned, see "Later") |
 | Grant or revoke access in the host app: optional, in `StoreBilling.Entitlements` | Consumables and quantities in entitlements, a ready-made reconciliation job |
 
@@ -44,7 +44,7 @@ selects (ADR-0006, section "Entitlements").
 │ (JWS, X.509, ES256: base library) │ │ Google.Apis.Auth (ADR-0005)       │
 └───────────────────────────────────┘ └───────────────────────────────────┘
 ┌───────────────────────────────────┐
-│ StoreBilling.Stripe (not released)│
+│ StoreBilling.Stripe               │
 │ deps: Microsoft.Extensions.Http,  │
 │ .Options, .Logging.Abstractions   │
 │ (own REST client, HMAC: ADR-0008) │
@@ -131,7 +131,7 @@ public interface IGooglePlayNotificationParser
 | `AccountToken` | `appAccountToken` | `externalAccountIdentifiers.obfuscatedExternalAccountId` | metadata `AccountTokenMetadataKey`, else the Checkout Session `client_reference_id` |
 | `Ownership` | `inAppOwnershipType` (purchased, family shared, assigned) | purchased | purchased |
 | `IsAcknowledged` | always `true` | `acknowledgementState` | always `true` |
-| `RevocationReason` | `revocationReason` | set only by the notification parser for a revoke or a refund: `Other` for a developer or system cancellation, else `Unknown` | `None` (set only by the notification resolution, which comes later) |
+| `RevocationReason` | `revocationReason` | set only by the notification parser for a revoke or a refund: `Other` for a developer or system cancellation, else `Unknown` | set only by `GetEventAsync` for an ended subscription: `Other` after a full refund, `Unknown` after a lost dispute; else `None` |
 | `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) | clock time before the subscription request |
 
 `SubscriptionStatus`: `Pending`, `Active`, `GracePeriod`, `OnHold` (billing retry, no access),
@@ -178,6 +178,26 @@ state and, only when it is `EXPIRED`, sets `Status = Revoked` for RTDN 12 and `S
 a voided full refund of a subscription. A voided notification is per order: a refund of one renewal
 without a revoke leaves the subscription live, so a live state is kept. `VerifySubscriptionAsync`
 returns `Expired` for a revoked or refunded subscription.
+
+- `StripeNotification`: event ID, object type and ID, payload API version, and the subscription
+  (`sub_…`) or PaymentIntent (`pi_…`) ID. `Parse` verifies the `Stripe-Signature` header and reads
+  only IDs and stable keys, with no API call, so the webhook endpoint answers 2xx after its inbox
+  write. The worker calls `GetEventAsync(eventId)`: it reads the event from the API, then the fresh
+  state through `StripeVerifier` into `Subscription` or `Purchase`. A refund or a dispute
+  (`charge.refunded`, `refund.failed`, `charge.dispute.*`) finds the owner of the PaymentIntent:
+  its Checkout Session, else its invoice payment (`GET /v1/invoice_payments`, because API version
+  `2025-03-31.basil` removed `invoice` from charges and PaymentIntents) and the subscription of that
+  invoice, else the payment alone. `ListEventsAsync` recovers events (30 days back), IDs only.
+
+Stripe refunds and disputes follow the Google rule. A one-time payment is `Refunded` after a full
+refund or a lost dispute. A refund or a lost dispute of one subscription invoice keeps a live
+subscription live; only an ended subscription (`canceled`, `incomplete_expired`) becomes
+`Refunded` (`RevocationReason.Other`, full refund) or `Revoked` (`RevocationReason.Unknown`, lost
+dispute). To end access at once, the merchant cancels the subscription in Stripe. When the invoice
+lookup is not available (a non-transient error, for example a key without invoice read access),
+the notification has no snapshot and log event 4002 is written. `NotificationKind.SubscriptionUpdated`
+is the Stripe kind for a subscription change without a more exact kind.
+
 New store values map to `Unknown` with the raw strings preserved, so hosts never break on new
 store events. Hosts must use a `default` branch in `switch` statements on library enums.
 
@@ -307,6 +327,13 @@ services.AddStoreBilling()
   Only a bare transaction ID uses "Production, then Sandbox on 404".
 - `Xcode` and `LocalTesting` data does not chain to Apple Root CA G3 and is rejected.
 
+## Environments (Stripe)
+
+- The key mode is the environment: `sk_live_`/`rk_live_` → Production, `sk_test_`/`rk_test_` →
+  Sandbox. There is no `AcceptedEnvironments` option, because a live key cannot read test objects.
+- A webhook event or an API object whose `livemode` differs from the key mode is rejected with
+  `EnvironmentNotAccepted`. Connect events (with `account`) are rejected.
+
 ## Cross-cutting decisions
 
 | Topic | Decision | ADR |
@@ -317,6 +344,7 @@ services.AddStoreBilling()
 | Entitlements | Optional stateful packages; the core and the store packages stay stateless | [0006](adr/0006-entitlements-optional-stateful-layer.md) |
 | Public API | `PublicApiAnalyzers`, SemVer, breaks in `CHANGELOG.md` | [0004](adr/0004-public-api-tracking.md) |
 | Google Play API access | Own REST client + `Google.Apis.Auth` instead of the generated client | [0005](adr/0005-google-play-rest-client.md) |
+| Stripe API access | Own read-only REST client and webhook HMAC instead of `Stripe.net`; `Stripe-Version` pinned per request | [0008](adr/0008-stripe-rest-client.md) |
 | Time | `TimeProvider` injected everywhere a clock is read, except the OIDC token time check inside `Google.Apis.Auth` (its clock is internal) | — |
 | JSON | `System.Text.Json` with source generators | — |
 | Logging | `ILogger` with event IDs; no tokens, payloads, keys or receipts in logs or exception messages | — |
@@ -335,6 +363,12 @@ services.AddStoreBilling()
   OCSP check. If the OCSP responder cannot be reached, verification fails with a transient
   `StoreApiException` (fail closed).
 - **Clock skew.** 60 seconds tolerance for OIDC tokens; Apple API JWTs are issued for 5 minutes.
+- **Stripe webhooks.** HMAC-SHA256 over `{t}.{raw body}` with each configured `whsec_…` secret,
+  any matching `v1`, constant-time compare; the timestamp window (5 minutes by default, at most 1
+  hour) is checked after the signature; bodies over 1 MiB are rejected. The worker reads the event
+  again from the API with the key, so it needs no signature. The key, the secrets, the signature
+  header, URIs, metadata and `client_reference_id` are never logged. On Stripe, the account token
+  from metadata wins over a different `client_reference_id` (a Payment Link URL can set it).
 - **Google push.** Accepted only with a valid OIDC token for `PushAudience` and
   `PushServiceAccountEmail`, and only for the configured package name.
 - **Ordering and replay.** Notifications can arrive late, twice or out of order. Hosts deduplicate
@@ -351,7 +385,9 @@ services.AddStoreBilling()
 
 - A test certificate authority in the test project signs synthetic JWS payloads; tests replace the
   root certificates through options.
-- A fake `HttpMessageHandler` returns recorded-shape responses for both store APIs.
+- A fake `HttpMessageHandler` returns recorded-shape responses for the store APIs.
+- Stripe tests sign synthetic webhooks with a random `whsec_…` secret per test and use synthetic
+  IDs in the real shapes (`sub_1…`, `pi_3…`, `cs_test_…`); no real keys or data.
 - `TimeProvider` fakes control expiry, grace periods and certificate validity.
 - Public test vectors from Apple's MIT-licensed server libraries may be used with attribution
   after a license check.

@@ -43,7 +43,16 @@ internal sealed class StripeWebhook
 
     public StripeWebhookVerifier Verifier() => new(Microsoft.Extensions.Options.Options.Create(Options), Clock, VerifierLog);
 
-    public StripeNotificationParser Parser() => new(Verifier(), ParserLog);
+    /// <summary>The parser. Without a handler, any API call fails the test: <c>Parse</c> must make none.</summary>
+    public StripeNotificationParser Parser(HttpMessageHandler? handler = null)
+    {
+        handler ??= FakeStripeHandler.Throws(new InvalidOperationException("Parse must not call the Stripe API."));
+        var client = StripeApi.Client(handler, Options, Clock);
+        var verifier = new StripeVerifier(client, Microsoft.Extensions.Options.Options.Create(Options), VerifierStateLog);
+        return new(Verifier(), client, verifier, ParserLog);
+    }
+
+    public ListLogger<StripeVerifier> VerifierStateLog { get; } = new();
 
     /// <summary>A key with a prefix and 24 filler characters; never a real key.</summary>
     public static string Key(string prefix) => prefix + new string('0', 24);

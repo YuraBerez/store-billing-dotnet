@@ -3,8 +3,6 @@
   <PropertyGroup>
     <Description>Stripe support: subscriptions and one-time payments (web), webhook signature verification.</Description>
     <PackageTags>stripe;subscriptions;billing;webhooks</PackageTags>
-    <!-- Not released until the API client and the notification parser ship (Stripe plan PR-C sets it to true). -->
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

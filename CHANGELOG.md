@@ -15,7 +15,7 @@ All notable changes are listed here. The format follows
   compiler warning (CS8509/CS8524) after the update; add a `default` branch.
 - `PurchaseProof.Token` docs: the Stripe token forms (`sub_…`, `pi_…`, `cs_…`).
 - ADR-0008: Stripe through an own REST client (amends ADR-0003).
-- New package `StoreBilling.Stripe` (not released yet; AOT-compatible; no dependency outside
+- New package `StoreBilling.Stripe` (AOT-compatible; no dependency outside
   `Microsoft.Extensions.*`), first part:
   - `StripeOptions` (key, webhook secrets, tolerance, API version, account token metadata key,
     API base URL) and `StripeApiVersion.Default` (`2026-11-18.endive`).
@@ -32,7 +32,7 @@ All notable changes are listed here. The format follows
     comes from `previous_attributes`: a plan change only when an item price or quantity changed
     (not on each renewal). `checkout.session.completed` with `payment_status=unpaid` gives
     `Unknown`; an event without an object ID gives `Unknown`.
-- `StoreBilling.Stripe`, second part (still not released):
+- `StoreBilling.Stripe`, second part:
   - `StripeApiClient`: a read-only REST client (GET only, no `Idempotency-Key`) with
     `Stripe-Version` pinned per request, a `Bearer` key (a restricted read-only key is
     recommended) and source-generated JSON. Subscriptions (`expand[]=latest_invoice`), Checkout
@@ -73,6 +73,35 @@ All notable changes are listed here. The format follows
     `IStripeNotificationParser`, and `StripeVerifier` as itself, as `IStoreVerifier` and keyed
     `Store.Stripe`. Log events 2001, 2002, 3001 and 3002; none holds a key, a URI, a body,
     metadata or a customer value.
+- `StoreBilling.Stripe`, third part; the package is now packed and a release publishes six
+  packages:
+  - `IStripeNotificationParser.GetEventAsync(eventId)` (the worker step): reads the event by ID
+    (`GET /v1/events/{id}`, authenticated with the key, no signature), then the fresh state through
+    `StripeVerifier` into the new `StripeNotification.Subscription` / `Purchase` fields (always
+    `null` after `Parse`). Subscription and invoice events read the subscription (the invoice
+    subscription from `parent.subscription_details`); Checkout and PaymentIntent events read the
+    subscription or the payment; unmapped types and objects without an ID read nothing.
+  - Refunds and disputes (`charge.refunded`, `refund.failed`, `charge.dispute.created`,
+    `charge.dispute.closed`): the owner of the PaymentIntent is its Checkout Session, else its
+    invoice payment (`GET /v1/invoice_payments?payment[type]=payment_intent&payment[payment_intent]=…`,
+    `expand[]=data.invoice`; since API version `2025-03-31.basil` a charge and a PaymentIntent have no
+    `invoice` field), else the payment alone. A one-time payment is `Refunded` after a full refund or
+    a lost dispute. A refund or a lost dispute of a subscription payment keeps a live subscription
+    live; only an ended subscription (`canceled`, `incomplete_expired`) becomes `Refunded`
+    (`RevocationReason.Other`, full refund) or `Revoked` (`RevocationReason.Unknown`, lost dispute).
+    A non-transient error of the invoice lookup (for example a key without invoice read access)
+    gives no snapshot and log event 4002; a transient error is thrown for a worker retry.
+  - `IStripeNotificationParser.ListEventsAsync(since, types)`: recovery after missed webhooks, 100
+    events per request with `starting_after` paging, up to 20 types (`*` wildcards allowed), IDs and
+    kinds only.
+  - `StripeApiClient.GetEventAsync`, `ListEventsAsync` and `FindInvoicePaymentAsync`; raw models
+    `StripeInvoicePayment`, `StripeInvoiceParent`, `StripeInvoiceSubscriptionDetails` and
+    `StripeInvoice.Parent`.
+  - Breaking for the unreleased package only: `StripeNotificationParser` takes the API client and
+    `StripeVerifier` too (`AddStripe` wires them).
+  - Host integration guide: "Web purchases with Stripe" (Checkout, webhook endpoint, worker,
+    recovery, access rules, restricted key permissions, store rules on links to web payments).
+    README and architecture: Stripe.
 
 - `LineItem.PlanId`: the Google Play base plan of a subscription item, or the purchase option of
   a one-time item (the same value as `PurchaseOptionId`). `null` for the App Store.

@@ -29,6 +29,7 @@ public sealed class StripeApiClient
 {
     private const string ShouldRetryHeader = "Stripe-Should-Retry";
     private const string RequestIdHeader = "Request-Id";
+    private const int MaxEventTypes = 20;
 
     private static readonly ProductInfoHeaderValue userAgent = new(
         "StoreBilling.Stripe",
@@ -231,6 +232,107 @@ public sealed class StripeApiClient
 
         return GetAsync("ListSubscriptions", path.ToString(), StripeJsonContext.Default.StripeListStripeSubscription, cancellationToken);
     }
+
+    /// <summary>
+    /// Finds the invoice payment of a PaymentIntent, with its invoice
+    /// (<c>GET /v1/invoice_payments?payment[type]=payment_intent&amp;payment[payment_intent]={id}</c>,
+    /// <c>expand[]=data.invoice</c>). The invoice of a subscription names the subscription in
+    /// <see cref="StripeInvoice.Parent"/>. A restricted key needs read access to invoices.
+    /// </summary>
+    /// <param name="paymentIntentId">The PaymentIntent ID (<c>pi_…</c>).</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The invoice payment, or <see langword="null"/> when the payment is not for an invoice.</returns>
+    /// <exception cref="ArgumentException">The ID is not a Stripe ID.</exception>
+    /// <exception cref="StoreApiException">The request failed.</exception>
+    /// <exception cref="StoreConfigurationException">The key is not set.</exception>
+    public async Task<StripeInvoicePayment?> FindInvoicePaymentAsync(string paymentIntentId, CancellationToken cancellationToken = default)
+    {
+        var page = await GetAsync(
+            "FindInvoicePayment",
+            "v1/invoice_payments?payment[type]=payment_intent&payment[payment_intent]=" + Id(paymentIntentId, nameof(paymentIntentId))
+                + "&limit=1&expand[]=data.invoice",
+            StripeJsonContext.Default.StripeListStripeInvoicePayment,
+            cancellationToken).ConfigureAwait(false);
+        return page.Data?.FirstOrDefault(p => p is not null);
+    }
+
+    /// <summary>
+    /// Gets an event (<c>GET /v1/events/{id}</c>). The request is authenticated with the key, so the event
+    /// needs no signature. Its payload keeps the API version of the event, not <see cref="StripeOptions.ApiVersion"/>.
+    /// </summary>
+    /// <param name="eventId">The event ID (<c>evt_…</c>).</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The event.</returns>
+    /// <exception cref="ArgumentException">The ID is not a Stripe ID.</exception>
+    /// <exception cref="StoreApiException">The request failed, or the body is not a valid event.</exception>
+    /// <exception cref="StoreConfigurationException">The key is not set.</exception>
+    public async Task<StripeEvent> GetEventAsync(string eventId, CancellationToken cancellationToken = default)
+    {
+        var envelope = await GetAsync(
+            "GetEvent",
+            "v1/events/" + Id(eventId, nameof(eventId)),
+            StripeJsonContext.Default.StripeEventEnvelope,
+            cancellationToken).ConfigureAwait(false);
+        return ToEvent(envelope, "GetEvent");
+    }
+
+    /// <summary>
+    /// Gets one page of events, newest first (<c>GET /v1/events?created[gte]=…</c>, 100 per page). Stripe
+    /// keeps events for 30 days. Pass the ID of the last event of a page as <paramref name="startingAfter"/>
+    /// while <see cref="StripeList{T}.HasMore"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="createdAfter">The earliest creation time (inclusive).</param>
+    /// <param name="types">Up to 20 event types (a <c>*</c> wildcard is allowed), or <see langword="null"/> for all types.</param>
+    /// <param name="startingAfter">The ID of the last event of the previous page, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>One page of events.</returns>
+    /// <exception cref="ArgumentException">More than 20 types, a type that is not valid, or an ID that is not a Stripe ID.</exception>
+    /// <exception cref="StoreApiException">The request failed, or an event in the body is not valid.</exception>
+    /// <exception cref="StoreConfigurationException">The key is not set.</exception>
+    public async Task<StripeList<StripeEvent>> ListEventsAsync(
+        DateTimeOffset createdAfter,
+        IReadOnlyCollection<string>? types = null,
+        string? startingAfter = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = new StringBuilder("v1/events?created[gte]=")
+            .Append(Math.Max(0, createdAfter.ToUnixTimeSeconds()).ToString(CultureInfo.InvariantCulture))
+            .Append("&limit=100");
+        if (types is { Count: > 0 })
+        {
+            if (types.Count > MaxEventTypes)
+            {
+                throw new ArgumentException("Stripe accepts at most 20 event types.", nameof(types));
+            }
+
+            foreach (var type in types)
+            {
+                if (!IsEventType(type))
+                {
+                    throw new ArgumentException("An event type is not valid.", nameof(types));
+                }
+
+                path.Append("&types[]=").Append(Uri.EscapeDataString(type));
+            }
+        }
+
+        path.Append(StartingAfter(startingAfter));
+        var page = await GetAsync("ListEvents", path.ToString(), StripeJsonContext.Default.StripeListStripeEventEnvelope, cancellationToken)
+            .ConfigureAwait(false);
+        return new StripeList<StripeEvent>
+        {
+            Data = page.Data?.Where(e => e is not null).Select(e => ToEvent(e, "ListEvents")).ToArray() ?? [],
+            HasMore = page.HasMore,
+        };
+    }
+
+    private static StripeEvent ToEvent(StripeEventEnvelope envelope, string operation) =>
+        StripeEventReader.Read(envelope, out _)
+            ?? throw new StoreApiException(Store.Stripe, $"Stripe API {operation} returned an event that is not valid.", isTransient: false);
+
+    /// <summary>An event type such as <c>customer.subscription.updated</c> or <c>invoice.*</c>.</summary>
+    private static bool IsEventType(string? type) =>
+        !string.IsNullOrEmpty(type) && type.Length <= 100 && type.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '.' or '*');
 
     private static string StartingAfter(string? startingAfter) =>
         startingAfter is null ? "" : "&starting_after=" + Id(startingAfter, nameof(startingAfter));
