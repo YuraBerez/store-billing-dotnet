@@ -56,6 +56,25 @@ All notable changes are listed here. The format follows
   accepted; API credentials all or none; P-256 key), typed HTTP client with a 30-second timeout and
   a hook for the host, keyed `IStoreVerifier` registration.
 - `StoreBilling.AppStore` references `Microsoft.Extensions.Http`.
+- `NotificationKind`: `SubscriptionOnHold`, `SubscriptionPaused`, `SubscriptionPauseScheduleChanged`,
+  `SubscriptionPendingPurchaseCanceled`, `PurchaseCanceled` and `RefundReviewRequested` (added at the
+  end; the existing values do not change).
+- `StoreBilling.GooglePlay`: `GooglePlayOptions` and raw models with source-generated
+  `System.Text.Json` metadata: `SubscriptionPurchaseV2` (with its line items, plans, offers, money
+  and state contexts), `ProductPurchaseV2` (with `ProductLineItem`, `ProductOfferDetails`,
+  `PurchaseStateContext`) and `DeveloperNotification` (with the subscription, one-time product,
+  voided purchase, pending refund review and test blocks). Store enums stay strings or numbers;
+  int64 values are read from strings or numbers. `ToString()` hides purchase tokens, refund tokens
+  and account identifiers.
+- `PushTokenVerifier`: verifies the Pub/Sub push OIDC token (RS256 only, Google signing keys,
+  issuer, audience, time with 60 seconds of tolerance, `email` and `email_verified`). Keys that
+  cannot be read give a transient `StoreApiException`. Key requests use the named client
+  `StoreBilling.GooglePlay.Auth` with a 30-second timeout and no retry.
+  The `iat`, `exp` and `nbf` claims must be in the range 0 to 9999-12-31, and `alg` is read with the
+  same parser as the library (a duplicate or case-variant `alg` key is rejected).
+- `StoreBilling.GooglePlay` references `Google.Apis.Auth` 1.78.0, `Microsoft.Extensions.Http`,
+  `Microsoft.Extensions.Options` and `Microsoft.Extensions.Logging.Abstractions`. The package is
+  not AOT-compatible (`Google.Apis.Auth` brings `Newtonsoft.Json`).
 
 ### Changed
 
