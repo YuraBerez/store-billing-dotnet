@@ -217,6 +217,32 @@ public sealed class PlayDeveloperApiClientTests
         Assert.True(e.IsTransient);
     }
 
+    [Theory]
+    [MemberData(nameof(HostTimeouts))]
+    public async Task Timeout_from_a_host_handler_is_transient(Exception thrown)
+    {
+        var handler = new FakeHttpMessageHandler((_, _) => throw thrown);
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(() => ApiHarness.Client(handler).GetSubscriptionAsync(ApiHarness.Token));
+
+        Assert.True(e.IsTransient);
+        Assert.Same(thrown, e.InnerException);
+    }
+
+    [Fact]
+    public async Task Other_exception_from_a_host_handler_is_not_wrapped()
+    {
+        var handler = new FakeHttpMessageHandler((_, _) => throw new InvalidOperationException("synthetic"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ApiHarness.Client(handler).GetSubscriptionAsync(ApiHarness.Token));
+    }
+
+    public static TheoryData<Exception> HostTimeouts => new()
+    {
+        new Polly.Timeout.TimeoutRejectedException(),
+        new TimeoutException("synthetic"),
+    };
+
     [Fact]
     public async Task Caller_cancellation_propagates()
     {

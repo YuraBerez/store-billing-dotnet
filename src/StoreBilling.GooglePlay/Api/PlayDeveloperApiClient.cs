@@ -281,6 +281,12 @@ public sealed class PlayDeveloperApiClient
             GooglePlayLog.ApiCallFailed(logger, endpoint, "timeout", elapsed);
             throw new StoreApiException(Store.GooglePlay, $"Google Play Developer API {endpoint} timed out.", isTransient: true, inner: e);
         }
+        catch (Exception e) when (HostTimeout.Is(e))
+        {
+            var elapsed = Elapsed(started);
+            GooglePlayLog.ApiCallFailed(logger, endpoint, "timeout", elapsed);
+            throw new StoreApiException(Store.GooglePlay, $"Google Play Developer API {endpoint} timed out.", isTransient: true, inner: e);
+        }
         catch (HttpRequestException e)
         {
             var elapsed = Elapsed(started);

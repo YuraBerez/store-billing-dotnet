@@ -60,6 +60,11 @@ internal sealed class GoogleAccessTokenProvider : IAccessTokenProvider
             GooglePlayLog.AccessTokenFailed(logger, "timeout");
             throw new StoreApiException(Store.GooglePlay, "The Google OAuth token request timed out.", isTransient: true, inner: e);
         }
+        catch (Exception e) when (HostTimeout.Is(e))
+        {
+            GooglePlayLog.AccessTokenFailed(logger, "timeout");
+            throw new StoreApiException(Store.GooglePlay, "The Google OAuth token request timed out.", isTransient: true, inner: e);
+        }
         catch (HttpRequestException e)
         {
             GooglePlayLog.AccessTokenFailed(logger, e.InnerException is TimeoutException ? "timeout" : "network error");

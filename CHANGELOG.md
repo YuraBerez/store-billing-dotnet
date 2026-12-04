@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A timeout from a handler that the host adds to the HTTP clients (`TimeoutException` or Polly
+  `TimeoutRejectedException`) now becomes `StoreApiException` with `IsTransient = true`, in the
+  App Store and Google Play API clients and the Google token request. Caller cancellation still
+  throws `OperationCanceledException`.
+
 ## [0.1.0] - 2026-12-04
 
 First release.

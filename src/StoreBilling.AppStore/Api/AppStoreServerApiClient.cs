@@ -346,6 +346,12 @@ public sealed class AppStoreServerApiClient : IDisposable
             AppStoreLog.ApiCallFailed(logger, endpoint, environment, "timeout", elapsed);
             throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} timed out.", isTransient: true, inner: e);
         }
+        catch (Exception e) when (HostTimeout.Is(e))
+        {
+            var elapsed = Elapsed(started);
+            AppStoreLog.ApiCallFailed(logger, endpoint, environment, "timeout", elapsed);
+            throw new StoreApiException(Store.AppStore, $"App Store Server API {endpoint} timed out.", isTransient: true, inner: e);
+        }
         catch (HttpRequestException e)
         {
             var elapsed = Elapsed(started);

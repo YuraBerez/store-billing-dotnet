@@ -83,6 +83,31 @@ public sealed class AddGooglePlayTests
     }
 
     [Fact]
+    public async Task Handler_added_to_the_auth_client_runs_for_the_token_request_and_its_timeout_is_transient()
+    {
+        var seen = new List<Uri>();
+        using var provider = Build(
+            Valid,
+            extra: services => services.AddHttpClient(GoogleHttpClientFactoryAdapter.ClientName)
+                .AddHttpMessageHandler(() => new RecordingTimeoutHandler(seen)));
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(() => provider.GetRequiredService<IAccessTokenProvider>().GetAccessTokenAsync(CancellationToken.None));
+
+        Assert.True(e.IsTransient);
+        Assert.Equal(TestServiceAccount.TokenUri, Assert.Single(seen));
+        Assert.Empty(auth.Requests);
+    }
+
+    private sealed class RecordingTimeoutHandler(List<Uri> seen) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            seen.Add(request.RequestUri!);
+            throw new Polly.Timeout.TimeoutRejectedException();
+        }
+    }
+
+    [Fact]
     public async Task Composite_dispatches_to_google_play_with_one_token_for_two_calls()
     {
         var api = FakeHttpMessageHandler.Json(HttpStatusCode.OK, """{"subscriptionState":"SUBSCRIPTION_STATE_ACTIVE","lineItems":[{"productId":"premium_monthly","expiryTime":"2026-04-01T00:00:00Z"}]}""");
