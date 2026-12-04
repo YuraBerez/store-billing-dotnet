@@ -1,0 +1,746 @@
+# Plan: Stripe provider (web subscriptions and one-time purchases)
+
+Status: PLAN, round 1. No production code until the plan is approved.
+Issue: #38. Related: #37 (entitlements; its plan, section 7, already fixes the Stripe keys:
+one-time key = `payment_intent` ID, product → `ProductId`, price → `PlanId`, and the token rule for
+tokens that are not UUIDs).
+Source of truth: [architecture](../architecture.md), [ADRs](../adr/README.md),
+[host integration guide](../guides/host-integration.md), [Google Play plan](google-play.md) (the
+style and the decisions that apply to every store), [entitlements plan](entitlements.md). When
+this plan must change the architecture text or an ADR, it says so in section 11.
+
+`src/StoreBilling.Entitlements` gets no change from this plan. The entitlements package depends
+only on the core, so a new `Store` value and a store package are enough (ADR-0006).
+
+## 1. Scope
+
+In scope:
+
+- New package `StoreBilling.Stripe`: raw models, `StripeWebhookVerifier`, `StripeApiClient`,
+  `StripeMapper`, `StripeVerifier`, `StripeNotificationParser`, DI (`AddStripe`), options
+  validation, logging.
+- Subscriptions (Stripe Billing, created through Checkout or the API) → `SubscriptionSnapshot`.
+- One-time payments through Checkout (`mode=payment`, also Payment Links) and through a bare
+  PaymentIntent → `PurchaseSnapshot`, keyed by the `payment_intent` ID.
+- Refunds and disputes → `Refunded` / `Revoked` (section 5.5).
+- Recovery: list events (30 days) and list subscriptions for reconciliation.
+- Additive core changes (section 3.1): `Store.Stripe`, `NotificationKind.SubscriptionUpdated`,
+  `VerificationFailure.TimestampOutOfTolerance`.
+- ADR-0008 (Stripe through an own REST client) and an ADR-0003 amendment.
+- Host guide section: web purchases, the webhook endpoint, and the store rules on links to web
+  payments.
+
+Out of scope (0.x): creating Checkout sessions, customers, prices or refunds (the host does this
+with its own Stripe integration; the library only reads), Stripe Connect (`Stripe-Account`,
+events with `account`), organization keys (`sk_org_…`), thin events and event destinations
+(Q3), subscription schedules (future phases), usage-based billing and meters, Stripe Tax and
+invoices as documents, partial refunds as a state (entitlements out of scope too), quantities in
+entitlements, `StoreBilling.AspNetCore` endpoints.
+
+## 2. Stripe protocol facts
+
+Checked on 2026-12-04 from the Stripe docs pages linked in each row. "Unverified" means general
+knowledge; the implementer confirms it in the PR that uses it (section 13.2).
+
+### 2.1 Webhook signatures
+
+Source: <https://docs.stripe.com/webhooks> ("Verify webhook signatures manually"),
+<https://docs.stripe.com/webhooks/signature>.
+
+| Fact | Value |
+|---|---|
+| Header | `Stripe-Signature: t=<unix seconds>,v1=<hex>[,v1=<hex>…][,v0=<hex>]` |
+| Use | only `t` and `v1`; ignore `v0` (sandbox only) and every other field, to prevent downgrade attacks |
+| Signed payload | `{t}.{raw request body}`: the timestamp, a `.`, then the body bytes without any change |
+| Algorithm | HMAC-SHA256, key = the endpoint signing secret (`whsec_…`), hex output |
+| Several `v1` values | one per active secret; during a rotation Stripe keeps the old secret active for up to 7 days. Accept when any `v1` matches |
+| Compare | constant-time compare |
+| Tolerance | Stripe's libraries use 5 minutes by default. `0` disables the recency check: do not allow it. Keep the server clock on NTP |
+| Retries | each retry has a new timestamp and a new signature |
+
+### 2.2 Delivery
+
+Source: <https://docs.stripe.com/webhooks>.
+
+- Live mode retries "for up to three days with an exponential back off"; sandbox retries three
+  times over a few hours. A manual resend works up to 15 days (Dashboard) or 30 days (CLI).
+- "Stripe doesn't guarantee the delivery of events in the order that they're generated." The
+  event `created` time has second resolution: do not use it to order or to deduplicate.
+- An endpoint can get the same event more than once. Deduplicate on the event ID.
+- Answer 2xx fast and do the work asynchronously.
+- The API version of an event payload is the account default version at the time of the event
+  (or the `api_version` of the webhook endpoint). Events do not change after creation.
+- Stripe now recommends thin events for new integrations; snapshot events stay supported (Q3).
+
+### 2.3 API versions, idempotency, rate limits
+
+Sources: <https://docs.stripe.com/api/versioning>, <https://docs.stripe.com/upgrades>,
+<https://docs.stripe.com/api/idempotent_requests>, <https://docs.stripe.com/rate-limits>.
+
+| Fact | Value |
+|---|---|
+| Current version | `2026-11-18.endive` |
+| Pin per request | header `Stripe-Version`; without it the account default applies |
+| Releases | monthly releases without breaking changes; major releases twice a year (for example `2025-03-31.basil`) |
+| Idempotency | header `Idempotency-Key` on POST only; GET and DELETE must not send it. The library sends only GET requests, so it needs no keys |
+| Rate limit | 100 requests/s live, 25/s sandbox; 25/s per endpoint; 50 concurrent requests live |
+| Over the limit | `429` with `Stripe-Rate-Limited-Reason`; no `Retry-After` is documented; use back-off with jitter. A `429` with `code=lock_timeout` is a lock timeout |
+
+### 2.4 Objects
+
+Sources: <https://docs.stripe.com/api/subscriptions/object>,
+<https://docs.stripe.com/changelog/basil/2025-03-31/deprecate-subscription-current-period-start-and-end>,
+<https://docs.stripe.com/api/checkout/sessions/object>,
+<https://docs.stripe.com/api/payment_intents/object>, <https://docs.stripe.com/api/refunds/object>,
+<https://docs.stripe.com/api/disputes/object>.
+
+| Object | Fields the library reads |
+|---|---|
+| Subscription `sub_…` | `status` (`incomplete`, `incomplete_expired`, `trialing`, `active`, `past_due`, `canceled`, `unpaid`, `paused`), `items.data[]` (`price.id`, `price.product`, `price.unit_amount`, `price.currency`, `quantity`, `current_period_end`), `cancel_at_period_end`, `cancel_at`, `canceled_at`, `ended_at`, `start_date`, `trial_end`, `latest_invoice`, `metadata`, `livemode`, `discounts` |
+| Period dates | since `2025-03-31.basil`, `current_period_start` and `current_period_end` are on each subscription item, not on the subscription |
+| `incomplete` | the first payment must succeed within 23 hours, else `incomplete_expired` (terminal) |
+| `unpaid` | set only when the Dashboard settings select it; Stripe says to revoke access |
+| `paused` | no invoices until resumed. Different from `pause_collection`, which leaves `status` unchanged |
+| Checkout Session `cs_…` | `mode` (`payment`, `subscription`, `setup`), `status` (`open`, `complete`, `expired`), `payment_status` (`paid`, `unpaid`, `no_payment_required`), `client_reference_id`, `payment_intent`, `subscription`, `metadata`, `line_items` (expandable), `livemode` |
+| PaymentIntent `pi_…` | `status` (`requires_payment_method`, `requires_confirmation`, `requires_action`, `processing`, `requires_capture`, `canceled`, `succeeded`), `latest_charge`, `amount`, `currency`, `metadata`, `livemode`, `created` |
+| Charge `ch_…` | `amount`, `amount_refunded`, `refunded`, `disputed`, `payment_intent`, `created` (unverified: field names, confirm in PR-B) |
+| Refund `re_…` | `status` (`pending`, `requires_action`, `succeeded`, `failed`, `canceled`) |
+| Dispute `dp_…` | `status` (`warning_needs_response`, `warning_under_review`, `warning_closed`, `needs_response`, `under_review`, `appeal_needs_response`, `appeal_under_review`, `won`, `lost`, `prevented`) |
+
+### 2.5 Events
+
+Sources: <https://docs.stripe.com/billing/subscriptions/webhooks>,
+<https://docs.stripe.com/api/events/types>, <https://docs.stripe.com/api/events/list>,
+<https://docs.stripe.com/api/subscriptions/list>.
+
+- Subscription: `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`,
+  `.trial_will_end` (3 days before the trial ends).
+- Invoice: `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`. On
+  `invoice.paid` Stripe says to read the subscription and check that it is `active`.
+- Checkout: `checkout.session.completed`, `.async_payment_succeeded`, `.async_payment_failed`,
+  `.expired`.
+- Refunds and disputes: `charge.refunded` (also partial refunds), `refund.created`,
+  `refund.updated`, `refund.failed`, `charge.dispute.created`, `.updated`, `.closed` (status
+  `won`, `lost` or `warning_closed`).
+- `GET /v1/events`: 30 days back; `type` (with `*`) or `types` (up to 20); `limit` 1–100;
+  `starting_after`.
+- `GET /v1/subscriptions`: `customer`, `status` (`all`, `ended`, or a status; without it,
+  canceled subscriptions are not listed), `limit` 1–100, `starting_after`.
+
+### 2.6 Keys
+
+Source: <https://docs.stripe.com/keys>, <https://docs.stripe.com/keys/restricted-api-keys>.
+
+`sk_live_` / `sk_test_` secret, `rk_live_` / `rk_test_` restricted (per-resource None, Read or
+Write), `pk_` publishable (never for a server), `sk_org_` organization. Webhook secrets start with
+`whsec_` and are not API keys.
+
+### 2.7 `Stripe.net`
+
+Sources: <https://github.com/stripe/stripe-dotnet>, <https://www.nuget.org/packages/Stripe.net>.
+
+- Latest stable 53.2.0 (2026-11-19); majors 53.0.0 (2026-10-01) and later. New features and fixes
+  ship only on the latest major.
+- Depends on `Newtonsoft.Json` (≥ 13.0.3) on every target; also `System.Text.Json` on
+  `netstandard2.0` and `net462`.
+- Strongly typed: each release uses the API version that was current at its release. The README
+  says nothing about trimming or AOT.
+- Retries up to two times by default (`MaxNetworkRetries`).
+
+## 3. Public API
+
+### 3.1 Core additions (`StoreBilling`, additive)
+
+```csharp
+public enum Store { AppStore, GooglePlay, Stripe }          // new: Stripe = 2 (appended)
+
+public enum NotificationKind { /* existing… */ SubscriptionUpdated }   // appended
+// "The subscription changed; read the fresh state." Stripe customer.subscription.updated when
+// previous_attributes give no more exact kind (section 4).
+
+public enum VerificationFailure { /* existing… */ TimestampOutOfTolerance }   // appended
+// The signed timestamp is outside the accepted window (Stripe webhook tolerance).
+```
+
+SemVer: all three are new enum members appended at the end. That is a minor change. A host that
+does not call `AddStripe` never sees the new values. A host `switch` without a `default` branch
+gets a compiler warning (CS8509/CS8524) after the update; the architecture already requires a
+`default` branch. The CHANGELOG says this. `PurchaseProof` XML docs get the Stripe token forms.
+`SubscriptionSnapshot.PrintMembers` does not hide a Stripe `sub_…` ID (it is not a secret).
+
+### 3.2 `StoreBilling.Stripe` (`src/StoreBilling.Stripe/`)
+
+| # | Layer | Types |
+|---|---|---|
+| 1 | Raw models (own records, source-generated `System.Text.Json`) | `StripeEvent` (envelope: `id`, `type`, `created`, `livemode`, `api_version`, `account`, `data.object` as a small `StripeEventObject` with ID fields only, `data.previous_attributes` keys), `StripeSubscription`, `StripeSubscriptionItem`, `StripePrice`, `StripeCheckoutSession`, `StripeLineItem`, `StripePaymentIntent`, `StripeCharge`, `StripeDispute`, `StripeList<T>`, `StripeErrorResponse` |
+| 2 | Verification | `StripeWebhookVerifier` |
+| 3 | API client | `StripeApiClient` (typed `HttpClient`, GET only) |
+| 4 | Mapping | `StripeMapper` (static, pure) |
+| 5 | Facade | `StripeVerifier : IStoreVerifier`; `IStripeNotificationParser` / `StripeNotificationParser`; `StripeNotification` |
+
+```csharp
+public sealed class StripeOptions
+{
+    public string SecretKey { get; set; } = "";              // rk_live_/rk_test_ (recommended) or sk_live_/sk_test_
+    public IList<string> WebhookSecrets { get; } = [];      // whsec_…; two during a rotation
+    public TimeSpan WebhookTolerance { get; set; } = TimeSpan.FromMinutes(5);
+    public string ApiVersion { get; set; } = StripeApiVersion.Default;   // "2026-11-18.endive"
+    public string AccountTokenMetadataKey { get; set; } = "account_token";
+    public bool ResolveState { get; set; } = true;
+    public Uri ApiBaseUrl { get; set; } = new("https://api.stripe.com/");
+}
+
+public static class StripeApiVersion { public const string Default = "2026-11-18.endive"; }
+
+public sealed class StripeWebhookVerifier
+{
+    // Checks the header and the signature; returns the parsed envelope. Throws
+    // SignatureVerificationException (MalformedData, InvalidSignature, TimestampOutOfTolerance,
+    // EnvironmentNotAccepted, AppIdentityMismatch).
+    public StripeEvent Verify(ReadOnlySpan<byte> body, string? signatureHeader);
+}
+
+public interface IStripeNotificationParser
+{
+    // A pushed webhook: raw body bytes + the Stripe-Signature header.
+    Task<StripeNotification> ParseAsync(ReadOnlyMemory<byte> body, string? signatureHeader,
+        CancellationToken ct = default);
+    // An event read again from the API by ID (worker after an inbox row, or recovery). No signature:
+    // the API call is authenticated with the secret key.
+    Task<StripeNotification> GetEventAsync(string eventId, CancellationToken ct = default);
+    // Recovery: events since a time (at most 30 days back), without state (ResolveState is ignored).
+    IAsyncEnumerable<StripeNotification> ListEventsAsync(DateTimeOffset since,
+        IReadOnlyCollection<string>? types = null, CancellationToken ct = default);
+}
+
+public sealed record StripeNotification : StoreNotification
+{
+    public required string ObjectType { get; init; }       // "subscription", "invoice", "charge", …
+    public required string ObjectId { get; init; }
+    public string? ApiVersion { get; init; }               // of the event payload
+    public string? SubscriptionId { get; init; }           // resolved sub_… when known
+    public string? PaymentIntentId { get; init; }          // resolved pi_… when known
+    public SubscriptionSnapshot? Subscription { get; init; }
+    public PurchaseSnapshot? Purchase { get; init; }
+}
+
+public sealed class StripeVerifier : IStoreVerifier
+{
+    // IStoreVerifier members, plus reconciliation:
+    public IAsyncEnumerable<SubscriptionSnapshot> ListSubscriptionsAsync(
+        StripeSubscriptionQuery query, CancellationToken ct = default);
+}
+
+public sealed record StripeSubscriptionQuery
+{
+    public string? CustomerId { get; init; }
+    public string Status { get; init; } = "all";
+    public DateTimeOffset? CreatedAfter { get; init; }
+}
+```
+
+`StripeNotification` maps the base members: `NotificationId` = event `id` (`evt_…`), `RawType` =
+event `type`, `RawSubtype` = `null`, `SentAt` = event `created`, `Environment` = `livemode`. The
+record keeps no payload: the payload shape depends on the account API version, and it can carry
+personal data (customer email, address). The host keeps the raw body if it needs it.
+
+`StripeApiClient` public methods (raw models, no mapping): `GetSubscriptionAsync`,
+`GetCheckoutSessionAsync`, `FindCheckoutSessionAsync(subscriptionId | paymentIntentId)`,
+`GetPaymentIntentAsync`, `ListDisputesAsync(paymentIntentId)`, `GetInvoicePaymentAsync`
+(section 5.5), `GetEventAsync`, `ListEventsAsync`, `ListSubscriptionsAsync`.
+
+### 3.3 `PurchaseProof` for Stripe
+
+| Call | `Token` | `ProductId` |
+|---|---|---|
+| `VerifySubscriptionAsync` | `sub_…`, or `cs_…` of a `mode=subscription` session | empty = no check; else must equal a `ProductId` (`prod_…`) or a `PlanId` (`price_…`) of a line item (Q2) |
+| `VerifyPurchaseAsync` | `pi_…`, or `cs_…` of a `mode=payment` session | same rule |
+| `AcknowledgeAsync` | any | no-op (Stripe has no acknowledgement), like the App Store |
+
+A token with another prefix, or a session of the wrong `mode`, throws
+`SignatureVerificationException(MalformedData)` before any other call (no API call for a wrong
+prefix). Token length limit: 255 characters, as for Google Play.
+
+## 4. NotificationKind mapping
+
+The kind is a hint for the host. The state is always the fresh snapshot (section 5.6).
+
+| Stripe event | Kind | Fresh state read |
+|---|---|---|
+| `customer.subscription.created` | `SubscriptionPurchased` | subscription |
+| `customer.subscription.updated` | from `data.previous_attributes` keys and the fresh state: `status` from `past_due`/`unpaid` to `active` → `SubscriptionRecovered`; to `past_due` → `SubscriptionRenewalFailed`; to `unpaid` → `SubscriptionOnHold`; `cancel_at_period_end` or `cancel_at` now set → `SubscriptionRenewalDisabled`, now cleared → `SubscriptionRenewalEnabled`; `items` → `SubscriptionPlanChanged`; else `SubscriptionUpdated` | subscription |
+| `customer.subscription.deleted` | `SubscriptionExpired` | subscription |
+| `customer.subscription.paused` | `SubscriptionPaused` | subscription |
+| `customer.subscription.resumed` | `SubscriptionRecovered` | subscription |
+| `customer.subscription.trial_will_end` | `SubscriptionUpdated` | subscription |
+| `invoice.paid` | `SubscriptionPurchased` when `billing_reason = subscription_create`, else `SubscriptionRenewed` | subscription of the invoice |
+| `invoice.payment_failed`, `invoice.payment_action_required` | `SubscriptionRenewalFailed` | subscription of the invoice |
+| `checkout.session.completed` | `mode=subscription` → `SubscriptionPurchased`; `mode=payment` → `PurchaseCompleted`; `mode=setup` → `Unknown` | subscription or purchase |
+| `checkout.session.async_payment_succeeded` | as `completed` | subscription or purchase |
+| `checkout.session.async_payment_failed` | `PurchaseCanceled` (payment) / `SubscriptionRenewalFailed` (subscription) | subscription or purchase |
+| `payment_intent.succeeded` | `PurchaseCompleted` | purchase |
+| `payment_intent.payment_failed`, `payment_intent.canceled` | `PurchaseCanceled` | purchase |
+| `charge.refunded` | `Refunded` | purchase or subscription (5.5) |
+| `refund.failed` | `RefundReversed` | purchase or subscription (5.5) |
+| `charge.dispute.created` | `RefundReviewRequested` | purchase or subscription (5.5) |
+| `charge.dispute.closed` | `lost` → `Refunded`; `won`, `warning_closed` → `RefundDeclined` | purchase or subscription (5.5) |
+| any other type | `Unknown`, raw type kept | none |
+
+Not handled on purpose: `checkout.session.expired` (nothing was paid), `refund.created` and
+`refund.updated` (the docs send them with `charge.refunded`), `charge.dispute.updated`,
+`invoice.created` / `finalized` / `upcoming`, `customer.updated`,
+`radar.early_fraud_warning.created`. They give `Unknown`.
+
+Fields read from the payload: only IDs and stable keys (`data.object.id`, `data.object.object`,
+`customer`, `subscription`, `payment_intent`, `billing_reason`, `mode`, dispute `status`, and the
+key names of `previous_attributes`). An invoice gives its subscription from
+`parent.subscription_details.subscription` (basil and later) or `subscription` (earlier versions);
+both paths are read, because the payload version is the account version, not the library pin.
+
+Recommended webhook event list (host guide): the subscription events without `trial_will_end`,
+`invoice.paid`, `invoice.payment_failed`, the four Checkout events except `expired`,
+`charge.refunded`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`. Add the
+`payment_intent.*` events only for bare PaymentIntents (no Checkout); with Checkout they repeat
+the Checkout events.
+
+## 5. Behavior
+
+### 5.1 `StripeWebhookVerifier`
+
+1. A null or empty header, or a body larger than 1 MiB → `MalformedData`. (Stripe events are
+   small; the cap stops a large-body attack before the HMAC.)
+2. Parse the header: split on `,`, each part on the first `=`. Take one `t` (integer seconds; two
+   `t` values → `MalformedData`) and every `v1` (64 hex characters, else ignored). Ignore `v0` and
+   unknown keys. No `t` or no valid `v1` → `MalformedData`.
+3. For each secret in `WebhookSecrets`: HMAC-SHA256 over the UTF-8 bytes of `t`, then `.`, then
+   the body bytes (no copy of the body as a string). Compare with every `v1` through
+   `CryptographicOperations.FixedTimeEquals` on the decoded bytes. No match → `InvalidSignature`.
+4. Tolerance after the signature check (an attacker cannot learn the window from an unsigned
+   request): `|now − t| > WebhookTolerance` → `TimestampOutOfTolerance`. `now` from
+   `TimeProvider`. Future timestamps use the same window.
+5. Deserialize the envelope (source-generated). Invalid JSON, or no `id`, `type`, `created`,
+   `livemode`, `data.object.id` → `MalformedData`.
+6. `livemode` must match the key mode (`_live_` → `true`, `_test_` → `false`) → else
+   `EnvironmentNotAccepted`. An `account` field (a Connect event) → `AppIdentityMismatch`.
+7. Every rejection logs event 1001 with the failure only.
+
+Replay protection: the signed timestamp limits a replay to the tolerance window; the host
+deduplicates on `NotificationId` (the event ID). The library stores nothing (ADR-0001).
+
+### 5.2 `StripeApiClient`
+
+- `Authorization: Bearer <SecretKey>`, `Stripe-Version: <ApiVersion>`, `Accept:
+  application/json`, a `User-Agent` with the library name and version. No `Idempotency-Key` (GET
+  only).
+- Requests (all GET, IDs URL-encoded and checked against `^[a-z]+_[A-Za-z0-9]+$` first):
+
+  | Purpose | Request |
+  |---|---|
+  | Subscription | `/v1/subscriptions/{id}?expand[]=latest_invoice` |
+  | Checkout session | `/v1/checkout/sessions/{id}?expand[]=line_items` |
+  | Session of a subscription or a payment | `/v1/checkout/sessions?subscription={id}` or `?payment_intent={id}`, `limit=1`, `expand[]=data.line_items` (unverified: the list filters, PR-B) |
+  | Payment | `/v1/payment_intents/{id}?expand[]=latest_charge` |
+  | Disputes of a payment | `/v1/disputes?payment_intent={id}` |
+  | Invoice of a payment | `/v1/invoice_payments?payment[type]=payment_intent&payment[payment_intent]={id}` (unverified, PR-C; section 5.5) |
+  | Event | `/v1/events/{id}` |
+  | Events | `/v1/events?created[gte]=…&types[]=…&limit=100&starting_after=…` |
+  | Subscriptions | `/v1/subscriptions?status=all&limit=100&expand[]=data.latest_invoice&customer=…&created[gte]=…&starting_after=…` |
+
+- Errors, as in `PlayDeveloperApiClient`: 408, 429 and 5xx → transient `StoreApiException`;
+  other 4xx → non-transient, `ErrorCode` = Stripe `error.code` (for example `resource_missing`),
+  `StatusCode` set. A `Stripe-Should-Retry` header, when present, overrides the transient flag
+  (unverified header, PR-B). 401 and 403 are non-transient; the log says "check the key and its
+  permissions". Timeout and Polly timeout → transient (the shared rule from #40).
+- The client does not retry. GET requests are safe to repeat, so a host resilience handler is safe.
+- Each call logs event 2001 (operation name, status, duration, `Request-Id` header) or 2002.
+  Never the URI (it holds IDs and the customer filter), the key or a body.
+
+### 5.3 Subscription mapping (`StripeMapper.ToSubscription`)
+
+| Snapshot field | Source |
+|---|---|
+| `Store`, `Environment` | `Stripe`; `livemode` → `Production` / `Sandbox` |
+| `SubscriptionId` | `id` (`sub_…`) |
+| `LatestTransactionId` | `latest_invoice.id` (`in_…`) |
+| `LinkedPurchaseToken` | `null` (a price change keeps the same subscription) |
+| `ProductIds` | distinct `items.data[].price.product` |
+| `LineItems` | one per item: `ProductId` = `price.product`, `PlanId` = `price.id`, `Quantity` = `quantity` (default 1), `ExpiresAt` = item `current_period_end`, `OfferId` = `null` |
+| `Status` | table below |
+| `StartedAt` | `start_date` |
+| `ExpiresAt` | `ended_at` when set; else the latest item `current_period_end`; for `trialing` the later of that and `trial_end` |
+| `GracePeriodEndsAt` | `past_due` only: `latest_invoice.next_payment_attempt` (unverified field, PR-B) |
+| `AutoRenews` | `false` when `cancel_at_period_end`, `cancel_at` set, or the status is terminal; else `true` |
+| `RenewalProductId` | `null` (schedules are out of scope) |
+| `OfferType` | `trialing` → `Introductory`; a discount on the subscription → `Promotional`; else `None` |
+| `Price`, `Currency` | only with exactly one item with a `unit_amount`: `unit_amount × quantity` in major units (zero-decimal currencies from Stripe's list, unverified, PR-B); else `null` |
+| `AccountToken` | section 5.7 |
+| `Ownership` | `Purchased` |
+| `IsAcknowledged` | `true` |
+| `RevocationReason` | `None`; set only by the parser (5.5) |
+| `ObservedAt` | set by the verifier or the parser, not the mapper (5.6) |
+
+Status:
+
+| Stripe `status` | `SubscriptionStatus` | Reason |
+|---|---|---|
+| `incomplete` | `Pending` | first payment not done yet |
+| `incomplete_expired` | `Expired` | terminal, never paid |
+| `trialing` | `Active` | the trial grants access until its end |
+| `active` | `Active` | `cancel_at_period_end` → `AutoRenews = false` ("canceled but still active") |
+| `past_due` | `GracePeriod` when `next_payment_attempt` is set (Stripe still retries), else `OnHold` | `GrantsAccess` treats a `null` grace end as "no end", so a grace period always needs a date (Q1) |
+| `unpaid` | `OnHold` | Stripe says to revoke access; the subscription can still recover |
+| `paused` | `Paused` | no access, no invoices |
+| `canceled` | `Expired` | terminal |
+| other | `Unknown` | raw status kept on the raw model |
+
+`pause_collection` does not change `status`, so the snapshot stays `Active`; the guide says so.
+
+### 5.4 One-time purchase mapping (`StripeMapper.ToPurchase`)
+
+| Snapshot field | Source |
+|---|---|
+| `TransactionId` | PaymentIntent `id` (`pi_…`). Only when a `mode=payment` session has no PaymentIntent (a 100 % discount, `no_payment_required`): the session `id` (`cs_…`) |
+| `PurchaseToken` | `null`, so the entitlements `StoreKey` is the `pi_…` ID (entitlements plan 5.1, 7). Refund and dispute events carry the `payment_intent`, so later events find the same key |
+| `LineItems` | the Checkout session `line_items` (`price.product` → `ProductId`, `price.id` → `PlanId`, `quantity`). A bare PaymentIntent: one item from `metadata.product_id` and `metadata.price_id` when set, else empty (the catalog then maps nothing) |
+| `State` | table below |
+| `PurchasedAt` | `latest_charge.created` when `succeeded`; else `null` |
+| `AccountToken` | section 5.7 |
+| `Environment`, `Ownership`, `IsAcknowledged` | `livemode`; `Purchased`; `true` |
+
+| PaymentIntent and charge | `PurchaseState` |
+|---|---|
+| `requires_*`, `processing` | `Pending` |
+| `canceled` | `Canceled` |
+| `succeeded`, charge not fully refunded, no lost dispute | `Purchased` (a partial refund stays `Purchased`) |
+| `succeeded`, `amount_refunded >= amount` | `Refunded` |
+| `succeeded`, a dispute with `status = lost` | `Refunded` |
+| other | `Unknown` |
+
+An open dispute (`needs_response`, `under_review`, …) keeps `Purchased` (Q4). The verifier reads
+the disputes only when `latest_charge.disputed` is `true`, so a normal payment costs one call.
+
+### 5.5 Refunds and disputes
+
+- One-time: the parser takes `payment_intent` from the charge or dispute payload and reads the
+  purchase fresh (5.4). The state says `Refunded` when the refund is full or the dispute is lost.
+- Subscription: a refund or a dispute does not change the Stripe subscription status. The parser
+  finds the subscription of the payment (Checkout session of the payment, else the invoice payment
+  lookup, then the invoice's subscription) and reads it fresh. Then, as for Google Play, it
+  changes `Status` only when the fresh subscription has ended (`canceled` or
+  `incomplete_expired` → `Expired`):
+  - full refund of the payment → `Refunded`, `RevocationReason = Other`;
+  - lost dispute → `Revoked`, `RevocationReason = Unknown`.
+
+  A live subscription stays live: a refund of one renewal is not a cancel. To end access at
+  once, the merchant cancels the subscription in Stripe ("cancel immediately"); the
+  `customer.subscription.deleted` event then gives `Expired`. The guide says this.
+- A payment that belongs to neither (no session, no invoice): the notification has
+  `PaymentIntentId` and a purchase snapshot with empty line items.
+- Since `basil`, `Charge.invoice` and `PaymentIntent.invoice` may be gone; the invoice payment
+  lookup replaces them (unverified, PR-C). If the lookup is not available, the notification gets
+  no subscription snapshot and logs event 4002, like a Google voided purchase without state.
+
+### 5.6 `ObservedAt` and freshness
+
+- The verifier and the parser read `TimeProvider.GetUtcNow()` just before the API call that
+  returns the state, and set `ObservedAt` to that value (the PR-A rule of the entitlements plan:
+  a lower bound of the time the store built the state). For a state built from more than one call
+  (a session, then a subscription), the time before the first call of the state object is used:
+  the time before the subscription or the PaymentIntent read.
+- The parser never builds a snapshot from the event payload: the order is not guaranteed and the
+  payload version is not the library pin. With `ResolveState = true` (default) it reads the fresh
+  state; with `false` the notification has only the IDs and the host calls the verifier.
+
+### 5.7 Account binding
+
+The host puts its own user ID (or an account token) in the session when it creates it:
+`client_reference_id`, and `subscription_data.metadata[account_token]` or
+`payment_intent_data.metadata[account_token]` (key = `AccountTokenMetadataKey`).
+
+1. Subscription: `metadata[key]` of the subscription. PaymentIntent: `metadata[key]` of the
+   PaymentIntent.
+2. Else `client_reference_id` of the Checkout session: the session the proof named, or one lookup
+   by `subscription` / `payment_intent` (only when step 1 found nothing; logs event 3002 at
+   Debug).
+3. Both found and different → `AccountToken = null` and Warning event 3001 (no values). A `null`
+   token gives no grant (`AccountTokenMissing` in the entitlements package). A forged
+   `client_reference_id` cannot steal a purchase whose metadata names another user.
+4. Else `null`.
+
+The value is usually not a UUID; the entitlements compare uses ordinal equality for two non-UUID
+tokens (entitlements plan 5.1 step 3). The host guide sample compares as strings for Stripe.
+
+### 5.8 Verifier flows
+
+`VerifySubscriptionAsync`:
+
+1. Check the prefix (3.3).
+2. `cs_…`: read the session. `mode != subscription` → `MalformedData`. No `subscription` yet
+   (`status = open`) → non-transient `StoreApiException` with `ErrorCode = "session_incomplete"`.
+3. `observedAt = now`; read the subscription (expanded `latest_invoice`).
+4. `livemode` against the key mode → `EnvironmentNotAccepted`.
+5. Product check (3.3, Q2) → `ProductMismatch`.
+6. Account token (5.7), map (5.3), set `ObservedAt`.
+
+`VerifyPurchaseAsync`: the same for `pi_…` / `cs_…` with `mode = payment`, then disputes when
+`latest_charge.disputed` (5.4). The session (for line items and `client_reference_id`) is read
+for a `pi_…` token only when the PaymentIntent has no product metadata or no account token.
+
+`ListSubscriptionsAsync` pages 100 at a time and yields snapshots; `ObservedAt` = the time before
+each page request. Missing account tokens trigger the session lookup per item, so the guide tells
+hosts to set the metadata.
+
+### 5.9 Options validation (`ValidateOnStart`)
+
+| Option | Rule |
+|---|---|
+| `SecretKey` | required; prefix `sk_live_`, `sk_test_`, `rk_live_` or `rk_test_`. `pk_…` → "a publishable key cannot read purchases"; `sk_org_…` → not supported. The message never contains the key |
+| `WebhookSecrets` | at least one; each starts with `whsec_`; no blank entries |
+| `WebhookTolerance` | > 0 and ≤ 1 hour |
+| `ApiVersion` | matches `^\d{4}-\d{2}-\d{2}(\.[a-z]+)?$` |
+| `AccountTokenMetadataKey` | 1–40 characters (Stripe metadata key limit, unverified, PR-B) |
+| `ApiBaseUrl` | absolute HTTPS URI |
+
+The mode (live or test) comes from the key; there is no `AcceptedEnvironments` option, because a
+live key cannot read test objects. Restricted keys are recommended (read-only): Subscriptions,
+Checkout Sessions, PaymentIntents, Charges, Disputes, Invoices, Events: Read. The exact resource
+names in the Dashboard are confirmed in PR-B.
+
+### 5.10 DI and lifetimes
+
+```csharp
+services.AddStoreBilling()
+    .AddStripe(o =>
+    {
+        o.SecretKey = configuration["Stripe:RestrictedKey"];
+        o.WebhookSecrets.Add(configuration["Stripe:WebhookSecret"]);
+    });
+```
+
+- Like `AddGooglePlay`: options + validator, typed `StripeApiClient` with a 30-second timeout,
+  `RedactLoggedHeaders(_ => true)`, `RemoveAllLoggers()` (the URI holds IDs), optional
+  `Action<IHttpClientBuilder>`. `StripeWebhookVerifier` singleton; parser and verifier transient;
+  `IStoreVerifier` enumerable and keyed `Store.Stripe`.
+- Calling `AddStripe` twice keeps one registration (`TryAdd…`), as the other stores do.
+
+### 5.11 Logging
+
+| ID | Level | Event |
+|---|---|---|
+| 1001 | Information | Stripe webhook rejected: `{Failure}` |
+| 2001 | Information | Stripe API `{Operation}` returned `{StatusCode}` in `{DurationMs}` ms (request `{RequestId}`) |
+| 2002 | Warning | Stripe API `{Operation}` failed: `{Reason}` after `{DurationMs}` ms |
+| 3001 | Warning | Stripe account token in metadata differs from `client_reference_id`; no token is returned |
+| 3002 | Debug | Stripe account token read from the Checkout session |
+| 4001 | Information | Stripe notification parsed: `{RawType}` (`{Kind}`) |
+| 4002 | Warning | Stripe notification state could not be resolved (`{Reason}`); no snapshot |
+
+Never logged: the secret key, webhook secrets, the `Stripe-Signature` header, bodies, metadata,
+`client_reference_id`, customer IDs, emails, URIs. Exception messages follow the same rule.
+
+## 6. Decision: own REST client (ADR-0008)
+
+Options:
+
+1. `Stripe.net` 53.x as a dependency.
+2. An own small REST client with source-generated `System.Text.Json` models (the ADR-0005
+   precedent), and webhook HMAC with the base library.
+
+| Criterion | `Stripe.net` | Own client |
+|---|---|---|
+| AOT and trimming | depends on `Newtonsoft.Json` (reflection); no AOT statement; the package could not be marked AOT-compatible | source-generated; the package stays `IsAotCompatible` like the core and the App Store package |
+| Dependency size and conflicts | a large package plus `Newtonsoft.Json`. Many hosts already use `Stripe.net` to create sessions. A new major ships about every half year and fixes are only on the latest major, so a library pin forces the host's major (diamond conflict) | none beyond `Microsoft.Extensions.*` (ADR-0003) |
+| API versioning | each release pins the API version current at release; the host and the library must agree | the library sends its own `Stripe-Version` per request, independent of the host's `Stripe.net` and the account default |
+| Public API | Stripe types would leak or need wrapping | own types only |
+| HTTP stack | own `HttpClient` handling, own retries (2 by default) | `IHttpClientFactory`, host resilience handlers, no hidden retries |
+| Work | none for models | about 10 records and 9 GET calls; webhook HMAC is ~40 lines with `HMACSHA256` and `FixedTimeEquals` |
+| Risk | — | we follow Stripe changes for the fields we read (section 12) |
+
+Recommendation: option 2. The surface is small and read-only, and it keeps the package free of a
+fast-moving dependency that many hosts already pin themselves. ADR-0008 records it; ADR-0003 gets
+"`StoreBilling.Stripe` adds no store dependency". (ADR-0007 is reserved for the entitlements EF
+Core package; the number is checked against the index before the commit.)
+
+## 7. Recovery and reconciliation
+
+- **Missed webhooks.** Stripe retries for 3 days (live). After a longer outage, call
+  `ListEventsAsync(since, types)` with the recommended types; put each `NotificationId` in the
+  inbox; the unique key removes the ones the host already has. Events are kept 30 days.
+- **Worker.** The inbox can keep only the event ID: the worker calls `GetEventAsync(eventId)` and
+  gets the notification with a fresh snapshot. It needs no stored payload and no signature again,
+  because the API call is authenticated.
+- **Reconciliation job.** `ListSubscriptionsAsync` with `CreatedAfter` or per `CustomerId`, plus a
+  refresh of grants near or past `ExpiresAt` through `VerifySubscriptionAsync(sub_…)`. A one-time
+  purchase is refreshed with `VerifyPurchaseAsync(pi_…)`; lost refunds older than 30 days are
+  found only that way.
+
+## 8. Tests (`tests/StoreBilling.Stripe.Tests`)
+
+Tests first, from the tables in sections 4 and 5.
+
+- **Signatures without network.** Tests make a random `whsec_…` secret per test, build the body,
+  compute `t` and `v1` with `HMACSHA256`, and pass the header. Cases: valid; body changed by one
+  byte; wrong secret; second `v1` matches (rotation); second secret in `WebhookSecrets` matches;
+  only `v0`; missing `t`; two `t`; non-hex `v1`; extra spaces and unknown keys; timestamp at
+  exactly the tolerance (pass) and 1 s over (fail), in the past and in the future
+  (`FakeTimeProvider`); tolerance checked after the signature (a bad signature with an old
+  timestamp gives `InvalidSignature`); `livemode` mismatch; `account` field; body over 1 MiB;
+  invalid JSON with a valid signature.
+- **Fake HTTP.** A fake `HttpMessageHandler` returns JSON written by hand from the API reference
+  shapes (synthetic IDs like `sub_Test1`, no real data). Assertions on every request: `Bearer`
+  key, `Stripe-Version` = the option, no `Idempotency-Key`, the expand parameters, URL-encoded IDs.
+- **Mapping.** One test per row of the status tables (5.3, 5.4); multi-item subscription with
+  per-item `ExpiresAt`; `past_due` with and without `next_payment_attempt`; trial; cancel at
+  period end; partial vs full refund; lost dispute; zero-decimal currency; unknown status →
+  `Unknown`; pre-basil invoice field and basil `parent.subscription_details`.
+- **Account binding.** metadata only; session only; both equal; both different (→ `null`, event
+  3001); neither; the session lookup is skipped when metadata exists (request count).
+- **Ordering.** `ObservedAt` is the clock time before the state call (the fake handler advances the
+  `FakeTimeProvider` during the call, and the test asserts the earlier value).
+- **Parser.** One test per row of section 4; `ResolveState = false` makes no call; unknown type
+  makes no call; `GetEventAsync`; `ListEventsAsync` paging; refund on a live subscription keeps
+  it live; refund on a canceled subscription → `Refunded`.
+- **Errors.** 404 `resource_missing`, 401, 429, 500, timeout, `Stripe-Should-Retry`, caller
+  cancellation.
+- **Options.** Each validator rule; no key in any message.
+- **Logging.** A capturing logger asserts that no key, secret, header value, body or metadata
+  value appears in any log text or exception message.
+- **Entitlements fit (no code change there).** One test in the Stripe test project applies a
+  Stripe snapshot through the in-memory entitlements store: `StoreKey` = `pi_…` for a purchase,
+  price → `PlanId` matching. It runs after entitlements PR-C is merged; until then it is skipped
+  by not being added.
+- **Optional, not in CI.** A manual sandbox check with the Stripe CLI (`stripe trigger`) and a
+  test-mode restricted key confirms the unverified points of section 13.2. Its results go in the
+  PR text, without keys or IDs.
+
+Coverage at or above the current baseline; `dotnet format` and warnings as errors as usual.
+
+## 9. AOT, public API, packaging
+
+- `IsAotCompatible` stays on (from `Directory.Build.props`); no `Newtonsoft.Json`; JSON through a
+  `StripeJsonContext`. A trimming warning fails the build.
+- `PublicAPI.Shipped.txt` empty and `PublicAPI.Unshipped.txt` with the new package API; core
+  `PublicAPI.Unshipped.txt` gets the three enum members.
+- Package `StoreBilling.Stripe`, same metadata as the other packages, tags `stripe`,
+  `subscriptions`, `billing`, `webhooks`. Released in the next minor version after it merges.
+
+## 10. Host guide additions (PR-C)
+
+New section "Web purchases with Stripe":
+
+- Create the Checkout session in your own code (`Stripe.net` or HTTP) with `client_reference_id`
+  and `subscription_data.metadata[account_token]` / `payment_intent_data.metadata[account_token]`.
+  Put `{CHECKOUT_SESSION_ID}` in `success_url`; the web client sends that `cs_…` ID to your
+  backend, which calls `VerifySubscriptionAsync` or `VerifyPurchaseAsync`. Do not grant from the
+  redirect alone.
+- Webhook endpoint sample (minimal API): read the raw body bytes before any JSON binding, pass
+  `Request.Headers["Stripe-Signature"]`, store `NotificationId` in the inbox, answer 2xx after the
+  commit. The recommended event list (section 4).
+- Worker: `GetEventAsync(eventId)`; recovery with `ListEventsAsync`; reconciliation.
+- Access rules for Stripe: `past_due` (grace while Stripe retries), a refund does not cancel the
+  subscription (cancel it to end access), `pause_collection` keeps `Active`, compare
+  `AccountToken` as a string when it is not a UUID.
+- Keys: a restricted read-only key; two webhook secrets during a rotation; the library pins its
+  `Stripe-Version`, so the account default version does not change what it reads.
+- **Store rules on links to web payments** (the library enforces none of this; the host checks the
+  current rules with its own counsel):
+  - Apple App Review Guidelines 3.1.1: in-app purchase is required to unlock features,
+    subscriptions or premium content in the app. 3.1.1(a) and 3.1.3: outside the United States
+    storefront, an app may not have buttons, external links or other calls to action that send
+    users to other purchase methods, except with a link entitlement where Apple offers one; the
+    United States storefront allows such links.
+    (<https://developer.apple.com/app-store/review/guidelines/>)
+  - Google Play Payments policy: in-app digital goods and subscriptions must use Google Play
+    billing (section 2); apps may not lead users to other payment methods through webviews, buttons
+    or links (section 4), except in eligible countries for apps enrolled in the alternative billing
+    or external offers programs (sections 8 and 9).
+    (<https://support.google.com/googleplay/android-developer/answer/9858738>)
+  - Access bought on the web can be honored in the mobile apps through the shared entitlements;
+    whether the app may say so, or link to the web, depends on the rules above (Q5).
+
+## 11. Docs and ADR changes (in the PRs named)
+
+| Document | Change | PR |
+|---|---|---|
+| ADR-0008 (new) | Stripe through an own REST client (section 6) | A |
+| ADR-0003 | `StoreBilling.Stripe` may use only the `Microsoft.Extensions.*` packages | A |
+| `docs/adr/README.md` | index row | A |
+| `docs/architecture.md` | intro and goals (web payments in scope for Stripe), package diagram, layer table column, Stripe columns in the snapshot tables, `NotificationKind` note, environments (key mode), security (webhook HMAC, tolerance) | B, C |
+| `AGENTS.md`, `README.md` | layout line; project sentence "App Store, Google Play and Stripe"; README sample | C |
+| `docs/guides/host-integration.md` | section 10 | C |
+| `CHANGELOG.md` | each PR | A, B, C |
+
+## 12. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Stripe changes a field we read in a new major API version | The library pins `Stripe-Version`; a pin change is a minor release after a check of the changelog; models are tolerant (unknown fields ignored, missing ones → `null` → `Unknown`) |
+| Webhook payloads use the account version, not the pin | The parser reads only IDs and stable keys, and reads both invoice subscription paths |
+| `past_due` with long Stripe retry schedules keeps access for weeks | It follows the merchant's own retry settings; Q1 offers `OnHold` instead |
+| A refund of a renewal does not end access | Documented; the merchant cancels the subscription to end access (5.5) |
+| `basil` moved invoice links; the invoice payment lookup is unverified | Confirmed in PR-C against the API reference; without it the notification has no subscription snapshot and logs 4002 |
+| Thin events are Stripe's recommendation for new integrations | Q3; the signature scheme and the IDs-only parser fit a later additive `ParseThinAsync` |
+| A key or a secret leaks into logs | Header redaction, no default HTTP loggers, a logging test (section 8) |
+| A forged `client_reference_id` | metadata wins only when it agrees; a conflict gives no token (5.7) |
+| Clock skew on the host | 5-minute default tolerance; the guide asks for NTP |
+| Rate limits during reconciliation | Pages of 100; the host adds back-off; 429 is transient |
+
+## 13. Open questions and unverified points
+
+### 13.1 Questions for the maintainer (recommendation first)
+
+- **Q1. `past_due`.** Recommended: `GracePeriod` until `latest_invoice.next_payment_attempt`,
+  `OnHold` when no retry is scheduled. Option: always `OnHold` (no access while a payment fails).
+- **Q2. `PurchaseProof.ProductId` for Stripe.** Recommended: empty means "no check"; a non-empty
+  value must match a product or a price of a line item. Option: always required, like the other
+  stores (web clients often do not know the `prod_…` ID).
+- **Q3. Thin events.** Recommended: snapshot events (classic webhook endpoints) in the first
+  release; thin events as a later additive method after a check that the v1 billing events exist
+  as thin events. Option: support both now.
+- **Q4. Open disputes on one-time purchases.** Recommended: keep `Purchased` until the dispute is
+  `lost`; the notification kind `RefundReviewRequested` lets a host act earlier. Option: treat an
+  open dispute as `Refunded` at once.
+- **Q5. Host guide on store rules.** Recommended: facts with links only, as in section 10, and a
+  sentence that the host checks with counsel. Option: no store-rule text in a public SDK guide.
+- **Q6. Bare PaymentIntent line items.** Recommended: fixed metadata keys `product_id` and
+  `price_id`. Option: options for the key names, or no line items without Checkout.
+
+### 13.2 Unverified points to confirm in the PRs
+
+- PR-B: the Checkout session list filters `subscription` and `payment_intent` and
+  `expand[]=data.line_items`; `Invoice.next_payment_attempt`; Charge `amount_refunded`,
+  `refunded`, `disputed`; the `Stripe-Should-Retry` header; Stripe's zero-decimal currency list;
+  the metadata key length limit; the restricted key resource names.
+- PR-C: the invoice payment lookup (`/v1/invoice_payments`) and the invoice
+  `parent.subscription_details.subscription` path; whether `Charge.invoice` is gone in the pinned
+  version; `billing_reason` values on `invoice.paid`.
+- Apple 3.1.1(a) and 3.1.3 wording: the text above comes from a summary of the guidelines page,
+  not a full quote; PR-C reads the page again before the guide text is merged.
+
+## 14. PR split
+
+Each PR is reviewed before the next one starts; all go into `main`.
+
+### PR-A: core additions, webhook verification, ADR-0008
+
+- Core: `Store.Stripe`, `NotificationKind.SubscriptionUpdated`,
+  `VerificationFailure.TimestampOutOfTolerance`, `PurchaseProof` docs.
+- New package skeleton, `StripeOptions` (+ validator), `StripeEvent` envelope model,
+  `StripeJsonContext`, `StripeWebhookVerifier`, log event 1001.
+- Tests: section 8 "Signatures", options.
+- ADR-0008, ADR-0003 amendment, index, CHANGELOG.
+
+### PR-B: API client, mapper, verifier, DI
+
+- `StripeApiClient`, raw models, `StripeMapper`, `StripeVerifier` (subscription, purchase, account
+  binding, `ListSubscriptionsAsync`), `AddStripe`, log events 2001–3002.
+- Tests: fake HTTP, mapping, binding, ordering, errors, logging.
+- Architecture: diagram, layer table, snapshot tables. CHANGELOG.
+
+### PR-C: notification parser, refunds and disputes, recovery, docs
+
+- `StripeNotificationParser` (`ParseAsync`, `GetEventAsync`, `ListEventsAsync`),
+  `StripeNotification`, kind mapping (section 4), refund and dispute overlay (5.5), log events
+  4001–4002.
+- Tests: parser and the entitlements fit test (after entitlements PR-C is merged).
+- Host guide section 10, README, AGENTS.md, architecture rest, CHANGELOG.
