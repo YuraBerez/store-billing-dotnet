@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Stripe support: subscriptions and one-time payments (web), webhook signature verification.</Description>
+    <PackageTags>stripe;subscriptions;billing;webhooks</PackageTags>
+    <!-- Not released until the API client and the notification parser ship (Stripe plan PR-C sets it to true). -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StoreBilling\StoreBilling.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ADR-0003 and ADR-0008: Microsoft.Extensions.* only, no Stripe SDK. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StoreBilling.Stripe.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -11,6 +11,7 @@ public class NotificationKindTests
     [InlineData(NotificationKind.SubscriptionPendingPurchaseCanceled, 29)]
     [InlineData(NotificationKind.PurchaseCanceled, 30)]
     [InlineData(NotificationKind.RefundReviewRequested, 31)]
+    [InlineData(NotificationKind.SubscriptionUpdated, 32)]
     public void Numeric_values_are_stable(NotificationKind kind, int value)
     {
         Assert.Equal(value, (int)kind);
@@ -21,6 +22,6 @@ public class NotificationKindTests
     {
         var values = Enum.GetValues<NotificationKind>().Select(k => (int)k).ToArray();
 
-        Assert.Equal(Enumerable.Range(0, 32), values);
+        Assert.Equal(Enumerable.Range(0, 33), values);
     }
 }

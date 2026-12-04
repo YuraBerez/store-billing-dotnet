@@ -272,15 +272,15 @@ state is always the fresh snapshot that `GetEventAsync` reads (section 5.6).
 | Stripe event | Kind | State read by `GetEventAsync` |
 |---|---|---|
 | `customer.subscription.created` | `SubscriptionPurchased` | subscription |
-| `customer.subscription.updated` | from the old values in `data.previous_attributes` and the new values of the same keys in `data.object`: `status` from `past_due`/`unpaid` to `active` → `SubscriptionRecovered`; to `past_due` → `SubscriptionRenewalFailed`; to `unpaid` → `SubscriptionOnHold`; `cancel_at_period_end` or `cancel_at` now set → `SubscriptionRenewalDisabled`, now cleared → `SubscriptionRenewalEnabled`; `items` → `SubscriptionPlanChanged`; else `SubscriptionUpdated` | subscription |
+| `customer.subscription.updated` | from the old values in `data.previous_attributes` and the new values of the same keys in `data.object`: `status` from `past_due`/`unpaid` to `active` → `SubscriptionRecovered`; to `past_due` → `SubscriptionRenewalFailed`; to `unpaid` → `SubscriptionOnHold`; `cancel_at_period_end` or `cancel_at` now set → `SubscriptionRenewalDisabled`, now cleared → `SubscriptionRenewalEnabled`; a price (or plan) ID or a quantity in `previous_attributes.items.data[]` differs from the current items → `SubscriptionPlanChanged` (since `basil` the item periods change on each renewal, so `items` alone is not a plan change); else `SubscriptionUpdated` | subscription |
 | `customer.subscription.deleted` | `SubscriptionExpired` | subscription |
 | `customer.subscription.paused` | `SubscriptionPaused` | subscription |
 | `customer.subscription.resumed` | `SubscriptionRecovered` | subscription |
 | `customer.subscription.trial_will_end` | `SubscriptionUpdated` | subscription |
 | `invoice.paid` | `SubscriptionPurchased` when `billing_reason = subscription_create`, else `SubscriptionRenewed` | subscription of the invoice |
 | `invoice.payment_failed`, `invoice.payment_action_required` | `SubscriptionRenewalFailed` | subscription of the invoice |
-| `checkout.session.completed` | `mode=subscription` → `SubscriptionPurchased`; `mode=payment` → `PurchaseCompleted`; `mode=setup` → `Unknown` | subscription or purchase |
-| `checkout.session.async_payment_succeeded` | as `completed` | subscription or purchase |
+| `checkout.session.completed` | `payment_status` `paid` or `no_payment_required`: `mode=subscription` → `SubscriptionPurchased`, `mode=payment` → `PurchaseCompleted`, `mode=setup` → `Unknown`. `payment_status=unpaid` (a delayed payment method) → `Unknown`: the money is not there yet | subscription or purchase |
+| `checkout.session.async_payment_succeeded` | `mode=subscription` → `SubscriptionPurchased`; `mode=payment` → `PurchaseCompleted`; else `Unknown` | subscription or purchase |
 | `checkout.session.async_payment_failed` | `PurchaseCanceled` (payment) / `SubscriptionRenewalFailed` (subscription) | subscription or purchase |
 | `payment_intent.succeeded` | `PurchaseCompleted` | purchase |
 | `payment_intent.payment_failed`, `payment_intent.canceled` | `PurchaseCanceled` | purchase |
@@ -289,6 +289,7 @@ state is always the fresh snapshot that `GetEventAsync` reads (section 5.6).
 | `charge.dispute.created` | `RefundReviewRequested` | purchase or subscription (5.5) |
 | `charge.dispute.closed` | `lost` → `Refunded`; `won`, `warning_closed` → `RefundDeclined` | purchase or subscription (5.5) |
 | any other type | `Unknown`, raw type kept | none |
+| any type whose `data.object` has no valid `id` (for example `invoice.upcoming`) | `Unknown`; the signed event is accepted (2xx), `ObjectId` is `null` | none |
 
 Not handled on purpose: `checkout.session.expired` (nothing was paid), `refund.created` and
 `refund.updated` (the docs send them with `charge.refunded`), `charge.dispute.updated`,
@@ -296,8 +297,10 @@ Not handled on purpose: `checkout.session.expired` (nothing was paid), `refund.c
 `radar.early_fraud_warning.created`. They give `Unknown`.
 
 Fields read from the payload: only IDs and stable keys (`data.object.id`, `data.object.object`,
-`customer`, `subscription`, `payment_intent`, `billing_reason`, `mode`, dispute `status`, and the
-key names of `previous_attributes`). An invoice gives its subscription from
+`customer`, `subscription`, `payment_intent`, `billing_reason`, `mode`, `payment_status`, dispute
+`status`, the key names of `previous_attributes`, and the price IDs and quantities of
+`items.data[]`). After the signature and the envelope checks, the object shape never rejects an
+event: a missing or badly shaped ID reads as `null`. An invoice gives its subscription from
 `parent.subscription_details.subscription` (basil and later) or `subscription` (earlier versions);
 both paths are read, because the payload version is the account version, not the library pin.
 

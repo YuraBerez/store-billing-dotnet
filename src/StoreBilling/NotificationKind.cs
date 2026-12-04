@@ -99,4 +99,10 @@ public enum NotificationKind
 
     /// <summary>The store asks the developer to review a refund request, for example a chargeback.</summary>
     RefundReviewRequested,
+
+    /// <summary>
+    /// The subscription changed and no more exact kind applies. Read the current state. Stripe sends it
+    /// for <c>customer.subscription.updated</c> when the changed fields give no other kind.
+    /// </summary>
+    SubscriptionUpdated,
 }

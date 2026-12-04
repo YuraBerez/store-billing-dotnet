@@ -1,6 +1,7 @@
 namespace StoreBilling;
 
 /// <summary>The reason a verification failed.</summary>
+/// <remarks>New reasons can be added in minor versions; use a <c>default</c> branch when you switch on this enum.</remarks>
 public enum VerificationFailure
 {
     /// <summary>Another reason.</summary>
@@ -26,4 +27,7 @@ public enum VerificationFailure
 
     /// <summary>The product in the proof does not match the verified purchase.</summary>
     ProductMismatch,
+
+    /// <summary>The signed timestamp is outside the accepted time window (Stripe webhook tolerance).</summary>
+    TimestampOutOfTolerance,
 }
