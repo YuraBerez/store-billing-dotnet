@@ -3,6 +3,8 @@
   <PropertyGroup>
     <Description>Optional entitlements layer: a catalog of products, entitlements and features, store and manual grants, and access computed at read time. State lives only in a store that the host selects.</Description>
     <PackageTags>$(PackageTags);entitlements</PackageTags>
+    <!-- Not packed until the EF Core store ships (plan PR-D): a release tag before then must not publish it. -->
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

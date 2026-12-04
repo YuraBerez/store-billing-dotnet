@@ -128,6 +128,22 @@ public class ReadPathTests
     }
 
     [Fact]
+    public async Task Grace_period_without_a_known_end_grants_with_no_end()
+    {
+        var harness = new ServiceHarness();
+        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription() with
+        {
+            SubscriptionStatus = SubscriptionStatus.GracePeriod,
+            ExpiresAt = TestData.T0,
+            GracePeriodEndsAt = null,
+        });
+
+        var entitlement = Assert.Single((await harness.Service.GetAccessAsync(TestData.Alice)).Entitlements);
+
+        Assert.Null(entitlement.EndsAt);
+    }
+
+    [Fact]
     public async Task Purchase_grants_with_no_end_until_it_is_refunded()
     {
         var harness = new ServiceHarness();

@@ -38,7 +38,8 @@ All notable changes are listed here. The format follows
     30 s; `Invalidate()` after a save).
   - `AddEntitlements(...)` on the `AddStoreBilling()` builder, with an in-code catalog
     (`AddFeature`, `AddEntitlement`, `MapProduct`, `AddCatalog`) and `UseInMemoryStore()`.
-  - The snapshot rules (`ApplyAsync`, `RefreshAsync`) follow in a later change.
+  - The snapshot rules (`ApplyAsync`, `RefreshAsync`) follow in a later change. The package is not
+    packed (`IsPackable=false`) until its EF Core store ships.
 
 ### Changed
 

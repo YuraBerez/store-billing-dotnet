@@ -12,12 +12,13 @@ public sealed class InMemoryEntitlementCatalogStore : IEntitlementCatalogStore
 
     /// <summary>Creates the store.</summary>
     /// <param name="catalog">The first catalog; <see langword="null"/> is <see cref="EntitlementCatalog.Empty"/>.</param>
-    public InMemoryEntitlementCatalogStore(EntitlementCatalog? catalog = null)
-        : this(catalog, null)
-    {
-    }
-
-    internal InMemoryEntitlementCatalogStore(EntitlementCatalog? catalog, EntitlementCatalogCache? cache)
+    /// <param name="cache">
+    /// The cache that the entitlement service reads. After a save, the store calls
+    /// <see cref="EntitlementCatalogCache.Invalidate"/>, so this process sees the new catalog at once.
+    /// <see cref="EntitlementsBuilder.UseInMemoryStore"/> passes the registered cache. Without a cache,
+    /// the service sees a save after <see cref="EntitlementOptions.CatalogCacheDuration"/>.
+    /// </param>
+    public InMemoryEntitlementCatalogStore(EntitlementCatalog? catalog = null, EntitlementCatalogCache? cache = null)
     {
         current = catalog ?? EntitlementCatalog.Empty;
         this.cache = cache;

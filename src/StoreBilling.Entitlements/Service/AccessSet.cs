@@ -6,7 +6,13 @@ namespace StoreBilling.Entitlements;
 /// <param name="Key">The entitlement key.</param>
 public sealed record ActiveEntitlement(string Key)
 {
-    /// <summary>The latest end of all sources; <see langword="null"/> when a source has no end.</summary>
+    /// <summary>
+    /// The latest end of all sources. <see langword="null"/> when a source has no known end: a
+    /// one-time purchase, a subscription without <see cref="StoreGrant.ExpiresAt"/>, a grace period
+    /// without <see cref="StoreGrant.GracePeriodEndsAt"/>, or a manual grant without
+    /// <see cref="ManualGrant.EndsAt"/>. A store-sourced end can move when the store renews or
+    /// extends the period; it is not a promise.
+    /// </summary>
     public DateTimeOffset? EndsAt { get; init; }
 
     /// <summary>The store grants that give the entitlement.</summary>

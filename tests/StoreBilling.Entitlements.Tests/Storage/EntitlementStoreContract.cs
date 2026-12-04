@@ -194,6 +194,136 @@ public abstract class EntitlementStoreContract
     }
 
     [Fact]
+    public async Task ListActiveGrants_store_filter_agrees_with_the_access_rule_for_every_row()
+    {
+        // One data set, three checks (plan section 8): the store filter, StoreGrant.GrantsAccess and
+        // the core rule (SubscriptionSnapshot/PurchaseSnapshot.GrantsAccess) must give the same rows.
+        var store = await CreateStoreAsync();
+        DateTimeOffset?[] ends = [null, Now.AddSeconds(-1), Now, Now.AddSeconds(1), Now.AddDays(3)];
+        var expected = new HashSet<string>(StringComparer.Ordinal);
+        var superseded = new List<string>();
+        var n = 0;
+        foreach (var status in Enum.GetValues<SubscriptionStatus>())
+        {
+            foreach (var expiresAt in ends)
+            {
+                foreach (var graceEndsAt in ends)
+                {
+                    foreach (var isSuperseded in new[] { false, true })
+                    {
+                        var key = $"s-{n++:D4}";
+                        var grant = TestData.Subscription(key) with { SubscriptionStatus = status, ExpiresAt = expiresAt, GracePeriodEndsAt = graceEndsAt };
+                        var snapshot = new SubscriptionSnapshot
+                        {
+                            Store = Store.AppStore,
+                            Environment = StoreEnvironment.Production,
+                            SubscriptionId = key,
+                            ProductIds = ["premium_monthly"],
+                            Status = status,
+                            ExpiresAt = expiresAt,
+                            GracePeriodEndsAt = graceEndsAt,
+                        };
+                        await AddAsync(store, grant, isSuperseded, snapshot.GrantsAccess(Now), expected, superseded);
+                    }
+                }
+            }
+        }
+
+        foreach (var state in Enum.GetValues<PurchaseState>())
+        {
+            foreach (var isSuperseded in new[] { false, true })
+            {
+                var key = $"p-{n++:D4}";
+                var snapshot = new PurchaseSnapshot { Store = Store.GooglePlay, Environment = StoreEnvironment.Production, LineItems = [], State = state };
+                await AddAsync(store, TestData.Purchase(key) with { PurchaseState = state }, isSuperseded, snapshot.GrantsAccess(), expected, superseded);
+            }
+        }
+
+        foreach (var key in superseded)
+        {
+            await store.MarkSupersededAsync(Store.AppStore, key, "s-new");
+            await store.MarkSupersededAsync(Store.GooglePlay, key, "p-new");
+        }
+
+        // The same rows for another subject must never be returned.
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
+
+        var grants = await store.ListActiveGrantsAsync(TestData.Alice, Now);
+
+        Assert.Equal(expected.Order(StringComparer.Ordinal), grants.StoreGrants.Select(g => g.StoreKey).Order(StringComparer.Ordinal));
+        Assert.All(grants.StoreGrants, g => Assert.True(g.GrantsAccess(Now)));
+        Assert.InRange(expected.Count, 1, n - superseded.Count - 1);
+    }
+
+    [Fact]
+    public async Task ListActiveGrants_manual_filter_agrees_with_IsActive_for_every_row()
+    {
+        var store = await CreateStoreAsync();
+        DateTimeOffset[] starts = [Now.AddDays(-1), Now.AddSeconds(-1), Now, Now.AddSeconds(1)];
+        DateTimeOffset?[] ends = [null, Now.AddSeconds(-1), Now, Now.AddSeconds(1), Now.AddDays(1)];
+        var expected = new List<Guid>();
+        foreach (var startsAt in starts)
+        {
+            foreach (var endsAt in ends)
+            {
+                foreach (var revoked in new[] { false, true })
+                {
+                    var grant = TestData.Manual() with { StartsAt = startsAt, EndsAt = endsAt };
+                    await store.AddManualGrantAsync(grant);
+                    await store.AddManualGrantAsync(grant with { Id = Guid.NewGuid(), Subject = TestData.Bob });
+                    if (revoked)
+                    {
+                        Assert.True(await store.RevokeManualGrantAsync(grant.Id, TestData.T0, "admin-0001", null));
+                        grant = grant with { RevokedAt = TestData.T0 };
+                    }
+
+                    if (grant.IsActive(Now))
+                    {
+                        expected.Add(grant.Id);
+                    }
+                }
+            }
+        }
+
+        var grants = await store.ListActiveGrantsAsync(TestData.Alice, Now);
+
+        Assert.Equal(expected.Order(), grants.ManualGrants.Select(g => g.Id).Order());
+        Assert.Contains(grants.ManualGrants, g => g.EndsAt is null);
+        Assert.Contains(grants.ManualGrants, g => g.EndsAt is not null);
+    }
+
+    [Fact]
+    public async Task Parallel_revokes_succeed_once_and_keep_the_winner()
+    {
+        var store = await CreateStoreAsync();
+        var grant = TestData.Manual();
+        await store.AddManualGrantAsync(grant);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(i =>
+            Task.Run(async () => (Actor: $"admin-{i:D4}", Revoked: await store.RevokeManualGrantAsync(grant.Id, TestData.T0.AddSeconds(i), $"admin-{i:D4}", $"reason {i}")))));
+
+        var winner = Assert.Single(results, r => r.Revoked);
+        var stored = Assert.Single(await store.ListManualGrantsAsync(TestData.Alice, 0, 10));
+        Assert.Equal(winner.Actor, stored.RevokedBy);
+        Assert.Equal($"reason {int.Parse(winner.Actor[6..], System.Globalization.CultureInfo.InvariantCulture)}", stored.RevokeReason);
+    }
+
+    [Fact]
+    public async Task Parallel_supersedes_keep_one_value()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        var newKeys = Enumerable.Range(0, 20).Select(i => $"1000000000001{i:D3}").ToList();
+
+        await Task.WhenAll(newKeys.Select(k => Task.Run(() => store.MarkSupersededAsync(Store.AppStore, "1000000000000001", k))));
+        var first = (await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"))!.SupersededBy;
+        await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000009999");
+
+        Assert.Contains(first, newKeys);
+        Assert.Equal(first, (await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"))!.SupersededBy);
+    }
+
+    [Fact]
     public async Task ListActiveGrants_loads_only_manual_grants_in_their_window()
     {
         var store = await CreateStoreAsync();
@@ -338,6 +468,21 @@ public abstract class EntitlementStoreContract
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.ListActiveGrantsAsync(null!, Now));
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.DeleteSubjectAsync(null!));
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.FindStoreGrantAsync(Store.AppStore, null!));
+    }
+
+    private static async Task AddAsync(IEntitlementStore store, StoreGrant grant, bool isSuperseded, bool coreRule, HashSet<string> expected, List<string> superseded)
+    {
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(grant));
+        if (isSuperseded)
+        {
+            superseded.Add(grant.StoreKey);
+        }
+        else if (coreRule)
+        {
+            expected.Add(grant.StoreKey);
+        }
+
+        Assert.Equal(coreRule && !isSuperseded, (grant with { SupersededBy = isSuperseded ? "new" : null }).GrantsAccess(Now));
     }
 
     private static void AssertSameGrant(StoreGrant expected, StoreGrant? actual)

@@ -177,7 +177,7 @@ StoreBilling.Entitlements.IEntitlementStore.RevokeManualGrantAsync(System.Guid i
 StoreBilling.Entitlements.IEntitlementStore.UpsertStoreGrantAsync(StoreBilling.Entitlements.StoreGrant! grant, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.StoreGrantWriteResult>!
 StoreBilling.Entitlements.InMemoryEntitlementCatalogStore
 StoreBilling.Entitlements.InMemoryEntitlementCatalogStore.GetCatalogAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<StoreBilling.Entitlements.EntitlementCatalog!>
-StoreBilling.Entitlements.InMemoryEntitlementCatalogStore.InMemoryEntitlementCatalogStore(StoreBilling.Entitlements.EntitlementCatalog? catalog = null) -> void
+StoreBilling.Entitlements.InMemoryEntitlementCatalogStore.InMemoryEntitlementCatalogStore(StoreBilling.Entitlements.EntitlementCatalog? catalog = null, StoreBilling.Entitlements.EntitlementCatalogCache? cache = null) -> void
 StoreBilling.Entitlements.InMemoryEntitlementCatalogStore.SaveCatalogAsync(StoreBilling.Entitlements.EntitlementCatalog! catalog, string! expectedVersion, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 StoreBilling.Entitlements.InMemoryEntitlementStore
 StoreBilling.Entitlements.InMemoryEntitlementStore.AddManualGrantAsync(StoreBilling.Entitlements.ManualGrant! grant, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
