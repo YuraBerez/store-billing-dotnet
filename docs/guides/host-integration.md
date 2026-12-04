@@ -219,6 +219,11 @@ The rules of `ApplyAsync` and `RefreshAsync`:
   as UUIDs (the letter case does not matter); two other values compare ordinal; one UUID and one
   other value never match; a missing token on either side is `AccountTokenMissing`. Set
   `RequireAccountToken = false` only when your app sends no token.
+- The default `AcceptedEnvironments` is Production and Sandbox, because App Review buys in Sandbox
+  against your production server. The cost: on a production server, every TestFlight tester and
+  every sandbox tester account gets real access without paying, bound to their production account.
+  If that is not acceptable, set `AcceptedEnvironments = StoreEnvironments.Production` (App Review
+  purchases then give no access on that server), or check `Grant.Environment` in your app.
 - Access comes from the line items of the snapshot (or from `ProductIds` when the snapshot has no
   line items), never from the product ID in the request.
 - One purchase binds to one subject. A second subject gets `BoundToOtherSubject`; your app decides
@@ -226,7 +231,8 @@ The rules of `ApplyAsync` and `RefreshAsync`:
 - A snapshot that removes access (refunded, revoked, expired, on hold, paused, canceled) for a
   stored grant is always stored under the stored owner, also when the token is missing or
   different. `ApplyResult.BindingIssue` and the Warning event 6003 tell you that a check failed. A
-  token check never keeps access alive.
+  token check never keeps access alive. When the caller is not the stored owner, the result has no
+  grant (`Grant` is `null`): the owner's data is never returned to another subject.
 - The newest snapshot wins. A snapshot with an older or equal `ObservedAt` is `Stale`: nothing
   changes, and the result is still a success. Set `ObservedAt` when you build a snapshot yourself;
   without it, the apply time is used.
@@ -238,8 +244,9 @@ The rules of `ApplyAsync` and `RefreshAsync`:
 // Purchase endpoint.
 var snapshot = await verifier.VerifySubscriptionAsync(proof, ct);
 var result = await entitlements.ApplyAsync(snapshot, EntitlementSubject.User(user.Id), user.AccountToken, ct);
-if (!result.Succeeded)
+if (!result.Succeeded || result.BindingIssue is not null)
 {
+    // The purchase gives this user nothing. See the table below.
     return Results.Problem(result.Outcome.ToString(), statusCode: StatusCodes.Status409Conflict);
 }
 
@@ -255,6 +262,17 @@ if (refreshed.Outcome == ApplyOutcome.NotBound)
     // No stored grant yet: find the user from snapshot.AccountToken and call ApplyAsync.
 }
 ```
+
+Map the result of the purchase endpoint to a response:
+
+| Result | Meaning for the caller | Response |
+|---|---|---|
+| `Applied` or `Stale`, no `BindingIssue` | The caller's grant is stored (or a newer state is) | 200 with the access from `GetAccessAsync` |
+| `Applied` with a `BindingIssue` | A removal was stored for the owner; the caller gets nothing | 409 (or 403 for `BoundToOtherSubject`) |
+| `BoundToOtherSubject` | The purchase belongs to another user | 409; do not show the other user's data |
+| `AccountTokenMissing`, `AccountTokenMismatch` | The purchase is not bound to this user | 403 |
+| `EnvironmentNotAccepted` | Sandbox purchase on a Production-only server | 403 |
+| `MissingStoreKey` | The snapshot has no key | 400 |
 
 Acknowledge a Google Play purchase only after `Succeeded` (`Applied` or `Stale`). Both mean that the
 store holds this state or a newer one. Treat the grants table as sensitive: it holds purchase tokens.

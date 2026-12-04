@@ -152,13 +152,22 @@ internal sealed partial class EntitlementService
             AccountToken = issue is null ? incoming.AccountToken : stored.AccountToken,
         };
         var result = await WriteAsync(removal, now, ct).ConfigureAwait(false);
+        var otherSubject = issue == ApplyOutcome.BoundToOtherSubject;
+        if (otherSubject && result.Outcome != ApplyOutcome.Applied)
+        {
+            // Nothing was stored for this caller: report the binding, never the owner's grant.
+            return Reject(incoming, ApplyOutcome.BoundToOtherSubject);
+        }
+
         if (issue is null || result.Outcome != ApplyOutcome.Applied)
         {
             return result;
         }
 
         EntitlementsLog.RemovalStoredWithBindingIssue(logger, incoming.Store, incoming.Environment, issue.Value);
-        return result with { BindingIssue = issue };
+
+        // The grant of another subject (its subject and account token) is not returned to this caller.
+        return result with { Grant = otherSubject ? null : result.Grant, BindingIssue = issue };
     }
 
     private ApplyOutcome? CheckToken(StoreGrant incoming, Binding binding) =>

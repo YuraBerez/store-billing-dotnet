@@ -11,8 +11,13 @@ public sealed class EntitlementOptions
     public TimeSpan CatalogCacheDuration { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The environments from which a snapshot can grant access. Default: Production and Sandbox.
-    /// A snapshot that removes access from a stored grant is stored from any environment.
+    /// The environments from which a snapshot can grant access. Default: Production and Sandbox,
+    /// because App Review buys in Sandbox against the production server. The cost: on a production
+    /// server, every TestFlight tester and every sandbox tester account gets real access without
+    /// paying, bound to their production account. If that is not acceptable, set it to
+    /// <see cref="StoreEnvironments.Production"/> (App Review purchases then give no access on that
+    /// server), or check <see cref="StoreGrant.Environment"/> in the host. A snapshot that removes
+    /// access from a stored grant is stored from any environment.
     /// </summary>
     public StoreEnvironments AcceptedEnvironments { get; set; } = StoreEnvironments.Production | StoreEnvironments.Sandbox;
 

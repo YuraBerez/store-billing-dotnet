@@ -35,7 +35,9 @@ public enum ApplyOutcome
 /// <summary>The result of <c>ApplyAsync</c> or <c>RefreshAsync</c>.</summary>
 /// <param name="Outcome">What happened.</param>
 /// <param name="Grant">
-/// The stored grant after the call when <see cref="Succeeded"/>; otherwise <see langword="null"/>.
+/// The stored grant after the call when <see cref="Succeeded"/>; otherwise <see langword="null"/>. Also
+/// <see langword="null"/> when <see cref="BindingIssue"/> is <see cref="ApplyOutcome.BoundToOtherSubject"/>:
+/// the grant of another subject is never returned.
 /// </param>
 public sealed record ApplyResult(ApplyOutcome Outcome, StoreGrant? Grant)
 {
@@ -49,7 +51,9 @@ public sealed record ApplyResult(ApplyOutcome Outcome, StoreGrant? Grant)
     /// Set when a snapshot that removes access was stored although a binding check failed:
     /// <see cref="ApplyOutcome.AccountTokenMissing"/>, <see cref="ApplyOutcome.AccountTokenMismatch"/>
     /// or <see cref="ApplyOutcome.BoundToOtherSubject"/>. A binding check only stops a grant; it never
-    /// keeps access alive.
+    /// keeps access alive. Treat a result with a binding issue as a refusal for the caller: the
+    /// purchase gives the caller nothing. When a removal from another subject is stale (nothing is
+    /// stored), the outcome is <see cref="ApplyOutcome.BoundToOtherSubject"/>.
     /// </summary>
     public ApplyOutcome? BindingIssue { get; init; }
 

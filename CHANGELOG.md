@@ -45,7 +45,8 @@ All notable changes are listed here. The format follows
     `AccountTokenMissing`, `AccountTokenMismatch`, `BoundToOtherSubject`, `EnvironmentNotAccepted`,
     `MissingStoreKey`). One account token rule for all stores (two UUIDs compare as UUIDs, two other
     values ordinal, one of each never matches). A snapshot that removes access from a stored grant
-    always lands under the stored owner (`ApplyResult.BindingIssue`). The newest `ObservedAt` wins.
+    always lands under the stored owner (`ApplyResult.BindingIssue`); a
+    caller that is not the owner never gets the owner's grant. The newest `ObservedAt` wins.
     A Google Play replacement supersedes the linked purchase only when it gives access, and later
     applies retry it (`ApplyResult.SupersededLinked`). Log events 6001–6004.
   - `EntitlementOptions.AcceptedEnvironments` (default Production and Sandbox) and

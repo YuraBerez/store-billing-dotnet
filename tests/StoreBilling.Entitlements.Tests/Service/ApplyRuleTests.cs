@@ -283,15 +283,44 @@ public class ApplyRuleTests
 
         Assert.Equal(ApplyOutcome.Applied, result.Outcome);
         Assert.Equal(issue, result.BindingIssue);
-        Assert.Equal(TestData.Alice, result.Grant!.Subject);
-        Assert.Equal(status, result.Grant.SubscriptionStatus);
-        Assert.Equal(TestData.AliceToken, result.Grant.AccountToken); // a token that failed the check is not kept
+        if (issue == ApplyOutcome.BoundToOtherSubject)
+        {
+            Assert.Null(result.Grant); // the owner's grant is never returned to another subject
+        }
+        else
+        {
+            Assert.Equal(TestData.Alice, result.Grant!.Subject);
+        }
+
+        var stored = (await harness.Store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"))!;
+        Assert.Equal(TestData.Alice, stored.Subject);
+        Assert.Equal(status, stored.SubscriptionStatus);
+        Assert.Equal(TestData.AliceToken, stored.AccountToken); // a token that failed the check is not kept
         Assert.False(await harness.Service.HasFeatureAsync(TestData.Alice, "offline_maps"));
         Assert.False(await harness.Service.HasFeatureAsync(TestData.Bob, "offline_maps"));
         var log = Assert.Single(harness.Logs.Entries, e => e.EventId.Id == 6003);
         Assert.Equal(LogLevel.Warning, log.Level);
         Assert.Contains(issue.ToString(), log.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(harness.Logs.Entries, e => e.EventId.Id == 6001);
+    }
+
+    [Fact]
+    public async Task A_stale_removal_from_another_subject_is_BoundToOtherSubject_without_a_grant()
+    {
+        var harness = new ServiceHarness();
+        await harness.Service.ApplyAsync(TestData.AppStoreSnapshot(observedAt: TestData.T0.AddHours(2)), TestData.Alice, TestData.AliceToken, CancellationToken.None);
+
+        var result = await harness.Service.ApplyAsync(
+            TestData.AppStoreSnapshot(SubscriptionStatus.Expired, accountToken: TestData.BobToken, observedAt: TestData.T0.AddHours(1)),
+            TestData.Bob,
+            TestData.BobToken,
+            CancellationToken.None);
+
+        Assert.Equal(ApplyOutcome.BoundToOtherSubject, result.Outcome);
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Grant);
+        Assert.Contains(harness.Logs.Entries, e => e.EventId.Id == 6001);
+        Assert.True(await harness.Service.HasFeatureAsync(TestData.Alice, "offline_maps"));
     }
 
     [Theory]
