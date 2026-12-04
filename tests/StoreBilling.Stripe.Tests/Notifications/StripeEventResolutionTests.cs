@@ -180,10 +180,45 @@ public sealed class StripeEventResolutionTests
     {
         var notification = Get(
             ("/v1/events/", Event(type, PaymentIntent())),
+            ("/v1/checkout/sessions", EmptyList()),
+            ("/v1/invoice_payments", EmptyList()),
             ("/v1/payment_intents/", PaidPaymentIntent()));
 
         Assert.Equal(kind, notification.Kind);
         Assert.Equal(PurchaseState.Purchased, notification.Purchase!.State);
+        Assert.Null(notification.Subscription);
+    }
+
+    [Fact]
+    public async Task Renewal_payment_of_a_subscription_gives_the_subscription_and_no_purchase()
+    {
+        var handler = FakeStripeHandler.Routes(
+            ("/v1/events/", Event("payment_intent.succeeded", PaymentIntent())),
+            ("/v1/checkout/sessions", EmptyList()),
+            ("/v1/invoice_payments", InvoicePayments()),
+            ("/v1/subscriptions/", Subscription(metadata: Metadata(MetadataToken))));
+
+        var notification = await GetAsync(handler);
+
+        Assert.Equal(NotificationKind.PurchaseCompleted, notification.Kind);
+        Assert.Null(notification.Purchase);
+        Assert.Equal(SubscriptionId, notification.SubscriptionId);
+        Assert.Equal(SubscriptionStatus.Active, notification.Subscription!.Status);
+        Assert.DoesNotContain(handler.Requests, r => r.Uri.AbsolutePath.StartsWith("/v1/payment_intents", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Payment_of_a_checkout_payment_session_is_a_purchase_without_the_invoice_lookup()
+    {
+        var handler = FakeStripeHandler.Routes(
+            ("/v1/events/", Event("payment_intent.succeeded", PaymentIntent())),
+            ("/v1/checkout/sessions", SessionList(Session("payment", subscription: "null", paymentIntent: $"\"{PaymentIntentId}\""))),
+            ("/v1/payment_intents/", PaidPaymentIntent()));
+
+        var notification = await GetAsync(handler);
+
+        Assert.Equal(PurchaseState.Purchased, notification.Purchase!.State);
+        Assert.DoesNotContain(handler.Requests, r => r.Uri.AbsolutePath.StartsWith("/v1/invoice_payments", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -352,7 +387,7 @@ public sealed class StripeEventResolutionTests
     [Theory]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
-    public async Task Invoice_lookup_that_is_not_available_gives_no_snapshot_and_logs_4002(HttpStatusCode status)
+    public async Task Invoice_lookup_that_is_not_available_keeps_the_purchase_and_logs_4002(HttpStatusCode status)
     {
         var handler = new FakeStripeHandler((request, _) =>
         {
@@ -360,13 +395,15 @@ public sealed class StripeEventResolutionTests
             return Task.FromResult(
                 path.StartsWith("/v1/events/", StringComparison.Ordinal) ? FakeStripeHandler.Json(HttpStatusCode.OK, Event("charge.refunded", ChargeObject()))
                 : path.StartsWith("/v1/checkout/sessions", StringComparison.Ordinal) ? FakeStripeHandler.Json(HttpStatusCode.OK, EmptyList())
+                : path.StartsWith("/v1/payment_intents/", StringComparison.Ordinal) ? FakeStripeHandler.Json(HttpStatusCode.OK, PaidPaymentIntent(fullyRefunded: true))
                 : FakeStripeHandler.Error(status, status == HttpStatusCode.Forbidden ? null : "resource_missing", "invalid_request_error"));
         });
 
         var notification = await GetAsync(handler);
 
+        // A refund of a one-time payment still ends access; only the subscription is not guessed.
         Assert.Null(notification.Subscription);
-        Assert.Null(notification.Purchase);
+        Assert.Equal(PurchaseState.Refunded, notification.Purchase!.State);
         Assert.Equal(PaymentIntentId, notification.PaymentIntentId);
         var entry = Assert.Single(hook.ParserLog.Entries, e => e.EventId.Id == 4002);
         Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, entry.Level);
@@ -495,7 +532,7 @@ public sealed class StripeEventResolutionTests
         });
 
         var notifications = new List<StripeNotification>();
-        await foreach (var notification in hook.Parser(handler).ListEventsAsync(since, ["invoice.paid", "charge.*"]))
+        await foreach (var notification in hook.Parser(handler).ListEventsAsync(since, ["invoice.paid", "charge.refunded"]))
         {
             notifications.Add(notification);
         }
@@ -508,8 +545,8 @@ public sealed class StripeEventResolutionTests
         var gte = since.ToUnixTimeSeconds();
         Assert.Equal(
             [
-                $"/v1/events?created[gte]={gte}&limit=100&types[]=invoice.paid&types[]=charge.*",
-                $"/v1/events?created[gte]={gte}&limit=100&types[]=invoice.paid&types[]=charge.*&starting_after=evt_1QaBcD2eFgH3iJ4b",
+                $"/v1/events?created[gte]={gte}&limit=100&types[]=invoice.paid&types[]=charge.refunded",
+                $"/v1/events?created[gte]={gte}&limit=100&types[]=invoice.paid&types[]=charge.refunded&starting_after=evt_1QaBcD2eFgH3iJ4b",
             ],
             handler.Requests.Select(r => r.Target));
     }
@@ -548,6 +585,13 @@ public sealed class StripeEventResolutionTests
         await Assert.ThrowsAsync<ArgumentException>(async () =>
         {
             await foreach (var _ in parser.ListEventsAsync(StripeWebhook.Now, [""]))
+            {
+            }
+        });
+        // The types filter takes exact names only; Stripe allows * only in the single type filter.
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+        {
+            await foreach (var _ in parser.ListEventsAsync(StripeWebhook.Now, ["invoice.*"]))
             {
             }
         });

@@ -353,7 +353,9 @@ Stripe retries a webhook for up to three days (live mode) and keeps events for 3
 longer outage, list the events and put each ID in the inbox; the worker resolves them as usual.
 
 ```csharp
-await foreach (StripeNotification notification in parser.ListEventsAsync(DateTimeOffset.UtcNow.AddDays(-7), ["customer.subscription.*", "invoice.paid", "charge.refunded"]))
+// Exact type names: Stripe takes no * wildcard in this filter (up to 20 types).
+string[] types = ["customer.subscription.updated", "customer.subscription.deleted", "invoice.paid", "charge.refunded"];
+await foreach (StripeNotification notification in parser.ListEventsAsync(DateTimeOffset.UtcNow.AddDays(-7), types))
 {
     await inbox.AddIfNewAsync(notification.NotificationId);
 }

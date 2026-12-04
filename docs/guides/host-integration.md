@@ -157,8 +157,9 @@ When your endpoint was down, find what you missed.
   each order. See "Recovering missed notifications" in the README. Other state changes come back
   through reconciliation.
 - **Stripe.** Stripe retries a webhook for up to three days in live mode and keeps events for 30
-  days. Call `IStripeNotificationParser.ListEventsAsync(since, types)` with the event types of your
-  endpoint and put each `NotificationId` in the inbox; the worker resolves them as usual. See
+  days. Call `IStripeNotificationParser.ListEventsAsync(since, types)` with the exact event types of
+  your endpoint (up to 20; Stripe takes no `*` wildcard in this filter) and put each
+  `NotificationId` in the inbox; the worker resolves them as usual. See
   [Web purchases with Stripe](#web-purchases-with-stripe).
 
 After the recovery, run the reconciliation job once for the outage window.
@@ -380,9 +381,11 @@ else if (notification.Purchase is { } purchase)
 
 `GetEventAsync` reads the event, then the current state of the subscription or the payment. A
 refund or a dispute finds the owner of the payment: its Checkout session, else its invoice payment
-and the subscription of that invoice, else the payment alone. When the invoice lookup is not
-available (for example the key has no read access to invoices), the notification has no snapshot
-and log event 4002 is written.
+and the subscription of that invoice, else the payment alone. A `payment_intent.*` event of a
+subscription invoice (a renewal) gives the subscription, not a purchase. When the invoice lookup is
+not available (for example the key has no read access to invoices), log event 4002 is written: the
+notification still has the payment state (`Purchase`), so a refund of a one-time payment still
+ends access, but it has no subscription snapshot.
 
 Recovery: see [Recovery after an outage](#recovery-after-an-outage). Reconciliation: use
 `StripeVerifier.ListSubscriptionsAsync` with `CreatedAfter` or `CustomerId`, and refresh one-time
@@ -442,6 +445,11 @@ current text and check your plan with your own lawyer.
     no entitlement for such buttons and links.
   - 3.1.3: apps in that section may not encourage users to use another purchase method in the app,
     except on the United States storefront and as 3.1.1(a) and 3.1.3(a) allow.
+  - 3.1.3(b) Multiplatform Services: an app that operates on more than one platform may let users
+    use content, subscriptions or features that they bought on other platforms or on your web site,
+    provided those items are also available as in-app purchases in the app. This rule has no
+    United States exception: to honor web-bought access in an iOS app, sell the same access as an
+    in-app purchase too.
 - **Google Play Payments policy**
   ([policy](https://support.google.com/googleplay/android-developer/answer/9858738), read
   2026-12-04):
@@ -451,9 +459,12 @@ current text and check your plan with your own lawyer.
   - Sections 8 and 9: in eligible regions, apps enrolled in the alternative billing or the external
     offers programs can offer another billing system or link out, under extra terms.
   - United States: a separate page
-    ([US update](https://support.google.com/googleplay/android-developer/answer/15582165)) says that
-    from 29 October 2025 Google Play Billing is not required for apps in the US, and that enrolled
-    developers report transactions and pay service fees from 1 October 2026.
+    ([US update](https://support.google.com/googleplay/android-developer/answer/15582165), read
+    2026-12-04) says that as of 29 October 2025 Google does not require Google Play Billing for apps
+    in the US. Developers enrolled in the US alternative billing program report transactions and pay
+    service fees from 1 October 2026; by the 21 October 2026 update, developers enrolled in external
+    content links have until 1 February 2027 to report downloads and pay the fees. The page changes
+    often: read it again before you rely on a date.
 - Access bought on the web can be used in the mobile apps through your shared access data (for
   example `StoreBilling.Entitlements`). Whether the app may say so, or link to the web, depends on
   the rules above.

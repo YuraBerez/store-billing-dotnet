@@ -26,10 +26,11 @@ public interface IStripeNotificationParser
     /// and the subscription of that invoice, else the PaymentIntent alone (a one-time payment).
     /// </para>
     /// <para>
+    /// A <c>payment_intent.*</c> event of a subscription invoice gives the subscription, not a purchase.
     /// Types without a state (for example <c>checkout.session.expired</c> or a type the library does not map)
     /// give no snapshot. When the invoice lookup is not available (a non-transient error, for example a
-    /// restricted key without read access to invoices), the notification has no snapshot and log event 4002
-    /// is written. The state is always read fresh, so a repeated call gives the current state.
+    /// restricted key without read access to invoices), log event 4002 is written and the notification
+    /// has the payment state (<see cref="StripeNotification.Purchase"/>) but no subscription snapshot. The state is always read fresh, so a repeated call gives the current state.
     /// </para>
     /// </remarks>
     /// <param name="eventId">The event ID (<see cref="StoreNotification.NotificationId"/>, <c>evt_…</c>).</param>
@@ -47,10 +48,10 @@ public interface IStripeNotificationParser
     /// in the inbox and let the worker call <see cref="GetEventAsync"/>.
     /// </summary>
     /// <param name="since">The earliest creation time (inclusive).</param>
-    /// <param name="types">Up to 20 event types (<c>*</c> wildcards are allowed), or <see langword="null"/> for all types.</param>
+    /// <param name="types">Up to 20 exact event types, or <see langword="null"/> for all types. Stripe takes no <c>*</c> wildcard in this filter: list each type.</param>
     /// <param name="ct">The cancellation token.</param>
     /// <returns>The notifications.</returns>
-    /// <exception cref="ArgumentException">More than 20 types, or a type that is not valid.</exception>
+    /// <exception cref="ArgumentException">More than 20 types, or a type that is not valid (also one with <c>*</c>).</exception>
     /// <exception cref="StoreApiException">An API call failed.</exception>
     IAsyncEnumerable<StripeNotification> ListEventsAsync(DateTimeOffset since, IReadOnlyCollection<string>? types = null, CancellationToken ct = default);
 }

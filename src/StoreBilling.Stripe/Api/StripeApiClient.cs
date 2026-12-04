@@ -282,11 +282,11 @@ public sealed class StripeApiClient
     /// while <see cref="StripeList{T}.HasMore"/> is <see langword="true"/>.
     /// </summary>
     /// <param name="createdAfter">The earliest creation time (inclusive).</param>
-    /// <param name="types">Up to 20 event types (a <c>*</c> wildcard is allowed), or <see langword="null"/> for all types.</param>
+    /// <param name="types">Up to 20 exact event types, or <see langword="null"/> for all types. Stripe takes no <c>*</c> wildcard in this filter.</param>
     /// <param name="startingAfter">The ID of the last event of the previous page, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>One page of events.</returns>
-    /// <exception cref="ArgumentException">More than 20 types, a type that is not valid, or an ID that is not a Stripe ID.</exception>
+    /// <exception cref="ArgumentException">More than 20 types, a type that is not valid (also one with <c>*</c>), or an ID that is not a Stripe ID.</exception>
     /// <exception cref="StoreApiException">The request failed, or an event in the body is not valid.</exception>
     /// <exception cref="StoreConfigurationException">The key is not set.</exception>
     public async Task<StripeList<StripeEvent>> ListEventsAsync(
@@ -330,9 +330,9 @@ public sealed class StripeApiClient
         StripeEventReader.Read(envelope, out _)
             ?? throw new StoreApiException(Store.Stripe, $"Stripe API {operation} returned an event that is not valid.", isTransient: false);
 
-    /// <summary>An event type such as <c>customer.subscription.updated</c> or <c>invoice.*</c>.</summary>
+    /// <summary>An exact event type such as <c>customer.subscription.updated</c>. The <c>types</c> filter takes no wildcard.</summary>
     private static bool IsEventType(string? type) =>
-        !string.IsNullOrEmpty(type) && type.Length <= 100 && type.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '.' or '*');
+        !string.IsNullOrEmpty(type) && type.Length <= 100 && type.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '.');
 
     private static string StartingAfter(string? startingAfter) =>
         startingAfter is null ? "" : "&starting_after=" + Id(startingAfter, nameof(startingAfter));

@@ -131,7 +131,10 @@ public sealed class StripeNotificationParser : IStripeNotificationParser
                 };
 
             case "payment_intent.succeeded" or "payment_intent.payment_failed" or "payment_intent.canceled":
-                return notification with { Purchase = await PurchaseAsync(data.Id, ct).ConfigureAwait(false) };
+                // A renewal payment of a subscription is not a one-time purchase: read the subscription.
+                return await SubscriptionOfPaymentAsync(data.Id, ct).ConfigureAwait(false) is { } renewedId
+                    ? notification with { SubscriptionId = renewedId, Subscription = await SubscriptionAsync(renewedId, ct).ConfigureAwait(false) }
+                    : notification with { Purchase = await PurchaseAsync(data.Id, ct).ConfigureAwait(false) };
 
             case "charge.refunded" or "refund.failed" or "charge.dispute.created" or "charge.dispute.closed":
                 return notification.PaymentIntentId is { } paymentIntentId
@@ -149,27 +152,7 @@ public sealed class StripeNotificationParser : IStripeNotificationParser
     /// </summary>
     private async Task<StripeNotification> PaymentAsync(string type, StripeNotification notification, string paymentIntentId, CancellationToken ct)
     {
-        var session = await client.FindCheckoutSessionAsync(paymentIntentId, ct).ConfigureAwait(false);
-        var subscriptionId = session?.Mode == "subscription" ? session.Subscription : null;
-        if (session is null)
-        {
-            StripeInvoicePayment? invoicePayment;
-            try
-            {
-                invoicePayment = await client.FindInvoicePaymentAsync(paymentIntentId, ct).ConfigureAwait(false);
-            }
-            catch (StoreApiException e) when (!e.IsTransient)
-            {
-                // Without the invoice the payment can belong to a subscription; no guessed snapshot.
-                StripeLog.StateUnavailable(logger, "invoice payment lookup failed" + (e.StatusCode is { } status
-                    ? " with HTTP " + status.ToString(CultureInfo.InvariantCulture)
-                    : ""));
-                return notification;
-            }
-
-            subscriptionId = invoicePayment?.Invoice?.Parent?.SubscriptionDetails?.Subscription;
-        }
-
+        var subscriptionId = await SubscriptionOfPaymentAsync(paymentIntentId, ct).ConfigureAwait(false);
         if (subscriptionId is null)
         {
             return notification with { Purchase = await PurchaseAsync(paymentIntentId, ct).ConfigureAwait(false) };
@@ -209,6 +192,34 @@ public sealed class StripeNotificationParser : IStripeNotificationParser
                     : subscription;
             default:
                 return subscription;
+        }
+    }
+
+    /// <summary>
+    /// The subscription that a payment belongs to: from its Checkout Session, else from its invoice
+    /// payment. <see langword="null"/> for a one-time payment, and also when the invoice lookup is not
+    /// available (a non-transient error; log event 4002): the payment state is then still read, so a
+    /// refund of a one-time payment still ends access, but no subscription snapshot is guessed.
+    /// </summary>
+    private async Task<string?> SubscriptionOfPaymentAsync(string paymentIntentId, CancellationToken ct)
+    {
+        var session = await client.FindCheckoutSessionAsync(paymentIntentId, ct).ConfigureAwait(false);
+        if (session is not null)
+        {
+            return session.Mode == "subscription" ? session.Subscription : null;
+        }
+
+        try
+        {
+            var invoicePayment = await client.FindInvoicePaymentAsync(paymentIntentId, ct).ConfigureAwait(false);
+            return invoicePayment?.Invoice?.Parent?.SubscriptionDetails?.Subscription;
+        }
+        catch (StoreApiException e) when (!e.IsTransient)
+        {
+            StripeLog.StateUnavailable(logger, "invoice payment lookup failed" + (e.StatusCode is { } status
+                ? " with HTTP " + status.ToString(CultureInfo.InvariantCulture)
+                : ""));
+            return null;
         }
     }
 

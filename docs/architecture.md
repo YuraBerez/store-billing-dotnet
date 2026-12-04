@@ -193,9 +193,11 @@ Stripe refunds and disputes follow the Google rule. A one-time payment is `Refun
 refund or a lost dispute. A refund or a lost dispute of one subscription invoice keeps a live
 subscription live; only an ended subscription (`canceled`, `incomplete_expired`) becomes
 `Refunded` (`RevocationReason.Other`, full refund) or `Revoked` (`RevocationReason.Unknown`, lost
-dispute). To end access at once, the merchant cancels the subscription in Stripe. When the invoice
-lookup is not available (a non-transient error, for example a key without invoice read access),
-the notification has no snapshot and log event 4002 is written. `NotificationKind.SubscriptionUpdated`
+dispute). To end access at once, the merchant cancels the subscription in Stripe. A
+`payment_intent.*` event of a subscription invoice gives the subscription, not a purchase. When the
+invoice lookup is not available (a non-transient error, for example a key without invoice read
+access), log event 4002 is written and the notification has the payment state but no subscription
+snapshot. `NotificationKind.SubscriptionUpdated`
 is the Stripe kind for a subscription change without a more exact kind.
 
 New store values map to `Unknown` with the raw strings preserved, so hosts never break on new

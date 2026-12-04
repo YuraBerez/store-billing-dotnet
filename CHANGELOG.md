@@ -89,10 +89,13 @@ All notable changes are listed here. The format follows
     a lost dispute. A refund or a lost dispute of a subscription payment keeps a live subscription
     live; only an ended subscription (`canceled`, `incomplete_expired`) becomes `Refunded`
     (`RevocationReason.Other`, full refund) or `Revoked` (`RevocationReason.Unknown`, lost dispute).
-    A non-transient error of the invoice lookup (for example a key without invoice read access)
-    gives no snapshot and log event 4002; a transient error is thrown for a worker retry.
+    A `payment_intent.*` event of a subscription invoice (a renewal) gives the subscription, not a
+    purchase. A non-transient error of the invoice lookup (for example a key without invoice read
+    access) gives log event 4002 and no subscription snapshot; the payment state is still read, so a
+    refund of a one-time payment still ends access. A transient error is thrown for a worker retry.
   - `IStripeNotificationParser.ListEventsAsync(since, types)`: recovery after missed webhooks, 100
-    events per request with `starting_after` paging, up to 20 types (`*` wildcards allowed), IDs and
+    events per request with `starting_after` paging, up to 20 exact types (a `*` wildcard is rejected:
+    Stripe allows it only in the single `type` filter), IDs and
     kinds only.
   - `StripeApiClient.GetEventAsync`, `ListEventsAsync` and `FindInvoicePaymentAsync`; raw models
     `StripeInvoicePayment`, `StripeInvoiceParent`, `StripeInvoiceSubscriptionDetails` and
