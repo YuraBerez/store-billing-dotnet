@@ -158,8 +158,9 @@ app.MapPost("/notifications/google-play", async (HttpRequest http, IGooglePlayNo
   `AcknowledgeSubscriptionAsync` or `AcknowledgePurchaseAsync` (one request fewer). A pending
   purchase throws `InvalidOperationException`.
 - A revoked or refunded subscription has the Google state `EXPIRED`. Only the notification parser
-  reports `Revoked` (RTDN 12) and `Refunded` (voided full refund); `VerifySubscriptionAsync` returns
-  `Expired`.
+  reports `Revoked` (RTDN 12) and `Refunded` (voided full refund), and only when the fresh state is
+  `EXPIRED`: a refund of one renewal order without a revoke keeps a live subscription live.
+  `VerifySubscriptionAsync` returns `Expired`.
 - The library does not retry. `StoreApiException.IsTransient` tells which failures a retry can
   fix. A transient error in the parser means: answer with a non-2xx status, so Pub/Sub sends the
   message again. The default timeout is 30 seconds; use the `configureHttpClient` argument of

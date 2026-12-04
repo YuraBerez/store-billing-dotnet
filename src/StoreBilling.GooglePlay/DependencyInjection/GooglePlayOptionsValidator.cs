@@ -46,9 +46,14 @@ internal sealed class GooglePlayOptionsValidator : IValidateOptions<GooglePlayOp
             failures.Add("GooglePlayOptions.PushServiceAccountEmail must be an email address.");
         }
 
-        if (!IsHttps(options.ApiBaseUrl) || (options.PushCertificatesUrl is not null && !IsHttps(options.PushCertificatesUrl)))
+        if (!IsHttps(options.ApiBaseUrl))
         {
             failures.Add("GooglePlayOptions.ApiBaseUrl must be an absolute https URL.");
+        }
+
+        if (options.PushCertificatesUrl is not null && !IsHttps(options.PushCertificatesUrl))
+        {
+            failures.Add("GooglePlayOptions.PushCertificatesUrl must be an absolute https URL.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

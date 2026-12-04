@@ -70,8 +70,9 @@ internal sealed class GoogleHttpClientFactoryAdapter : Google.Apis.Http.IHttpCli
     }
 
     /// <summary>
-    /// Passes requests to a handler that it does not own, and never disposes that handler. A request
-    /// that takes longer than the time limit fails with an <see cref="HttpRequestException"/>.
+    /// Passes requests to a handler that it does not own, and never disposes that handler. The time
+    /// limit covers the whole response, body included: the body is buffered inside the limit. A
+    /// request that takes longer fails with an <see cref="HttpRequestException"/>.
     /// </summary>
     private sealed class NonDisposingHandler : System.Net.Http.HttpMessageHandler
     {
@@ -88,13 +89,35 @@ internal sealed class GoogleHttpClientFactoryAdapter : Google.Apis.Http.IHttpCli
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(timeout);
+            System.Net.Http.HttpResponseMessage? response = null;
             try
             {
-                return await invoker.SendAsync(request, limit.Token).ConfigureAwait(false);
+                response = await invoker.SendAsync(request, limit.Token).ConfigureAwait(false);
+
+                // The handler returns when the headers arrive. Buffer the body here, so the limit covers
+                // it too. LoadIntoBufferAsync has no token on net8.0; there, disposing the response stops the read.
+#if NET9_0_OR_GREATER
+                await response.Content.LoadIntoBufferAsync(limit.Token).ConfigureAwait(false);
+#else
+                using (limit.Token.Register(static r => ((System.Net.Http.HttpResponseMessage)r!).Dispose(), response))
+                {
+                    await response.Content.LoadIntoBufferAsync().ConfigureAwait(false);
+                }
+#endif
+
+                limit.Token.ThrowIfCancellationRequested();
+                return response;
             }
-            catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested && limit.IsCancellationRequested)
+            catch (Exception e) when (limit.IsCancellationRequested)
             {
+                response?.Dispose();
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new System.Net.Http.HttpRequestException("The request to Google timed out.", new TimeoutException("The request to Google timed out.", e));
+            }
+            catch
+            {
+                response?.Dispose();
+                throw;
             }
         }
 

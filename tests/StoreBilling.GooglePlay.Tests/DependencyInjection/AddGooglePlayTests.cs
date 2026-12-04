@@ -114,7 +114,7 @@ public sealed class AddGooglePlayTests
     }
 
     [Fact]
-    public async Task Http_logging_at_trace_never_writes_the_tokens()
+    public async Task Logging_at_trace_never_writes_the_purchase_token_or_the_access_token()
     {
         var logs = new CapturingLoggerProvider();
         var api = FakeHttpMessageHandler.Json(HttpStatusCode.OK, "{}");
@@ -125,7 +125,9 @@ public sealed class AddGooglePlayTests
 
         await provider.GetRequiredService<PlayDeveloperApiClient>().GetSubscriptionAsync(ApiHarness.Token);
 
-        Assert.Contains(logs.Messages, m => m.Contains("Authorization", StringComparison.Ordinal));
+        Assert.Contains(logs.Messages, m => m.Contains("GetSubscription returned 200", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Messages, m => m.Contains(ApiHarness.Token, StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Messages, m => m.Contains("tokens/", StringComparison.Ordinal));
         Assert.DoesNotContain(logs.Messages, m => m.Contains(AccessToken, StringComparison.Ordinal));
         Assert.DoesNotContain(logs.Messages, m => m.Contains("PRIVATE KEY", StringComparison.Ordinal));
         Assert.DoesNotContain(logs.Messages, m => m.Contains("assertion=", StringComparison.Ordinal));
@@ -167,9 +169,9 @@ public sealed class AddGooglePlayTests
         { "set together", o => o.PushAudience = "" },
         { "set together", o => o.PushServiceAccountEmail = "" },
         { "email address", o => o.PushServiceAccountEmail = "not-an-email" },
-        { "https", o => o.ApiBaseUrl = new Uri("http://androidpublisher.googleapis.com/") },
-        { "https", o => o.ApiBaseUrl = new Uri("relative", UriKind.Relative) },
-        { "https", o => o.PushCertificatesUrl = new Uri("http://certs.test/keys") },
+        { "ApiBaseUrl must be an absolute https URL", o => o.ApiBaseUrl = new Uri("http://androidpublisher.googleapis.com/") },
+        { "ApiBaseUrl must be an absolute https URL", o => o.ApiBaseUrl = new Uri("relative", UriKind.Relative) },
+        { "PushCertificatesUrl must be an absolute https URL", o => o.PushCertificatesUrl = new Uri("http://certs.test/keys") },
     };
 
     [Theory]
@@ -187,6 +189,20 @@ public sealed class AddGooglePlayTests
         Assert.Contains(expected, e.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("PRIVATE KEY", e.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("not json", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_the_certificates_url_is_named_when_only_it_is_wrong()
+    {
+        using var provider = Build(o =>
+        {
+            Valid(o);
+            o.PushCertificatesUrl = new Uri("http://certs.test/keys");
+        });
+
+        var e = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+
+        Assert.DoesNotContain("ApiBaseUrl", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

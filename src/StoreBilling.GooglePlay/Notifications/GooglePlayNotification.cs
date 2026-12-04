@@ -27,8 +27,10 @@ public sealed record GooglePlayNotification : StoreNotification
 
     /// <summary>
     /// The current state of the subscription, when <see cref="GooglePlayOptions.ResolveState"/> is
-    /// <see langword="true"/> and the notification is about a subscription. A revoke notification sets
-    /// <see cref="SubscriptionStatus.Revoked"/>, and a voided full refund sets <see cref="SubscriptionStatus.Refunded"/>.
+    /// <see langword="true"/> and the notification is about a subscription. When Google reports the
+    /// subscription as expired, a revoke notification sets <see cref="SubscriptionStatus.Revoked"/> and a
+    /// voided full refund sets <see cref="SubscriptionStatus.Refunded"/>. A refund of one order of a
+    /// subscription that is still live keeps the live status.
     /// </summary>
     public SubscriptionSnapshot? Subscription { get; init; }
 

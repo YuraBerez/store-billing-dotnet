@@ -232,6 +232,21 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
         Assert.Equal(reason, notification.Subscription.RevocationReason);
     }
 
+    [Theory]
+    [InlineData("SUBSCRIPTION_STATE_ACTIVE", SubscriptionStatus.Active)]
+    [InlineData("SUBSCRIPTION_STATE_CANCELED", SubscriptionStatus.Active)]
+    [InlineData("SUBSCRIPTION_STATE_IN_GRACE_PERIOD", SubscriptionStatus.GracePeriod)]
+    public async Task Voided_full_refund_of_one_order_keeps_a_live_subscription(string state, SubscriptionStatus expected)
+    {
+        api = FakeHttpMessageHandler.Json(HttpStatusCode.OK, SubscriptionJson(state));
+
+        var notification = await Pull(Parser(), Notification(VoidedBlock(1, 1)));
+
+        Assert.Equal(NotificationKind.Refunded, notification.Kind);
+        Assert.Equal(expected, notification.Subscription!.Status);
+        Assert.Equal(RevocationReason.None, notification.Subscription.RevocationReason);
+    }
+
     [Fact]
     public async Task Voided_partial_refund_of_a_subscription_keeps_the_state()
     {

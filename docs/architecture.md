@@ -145,9 +145,11 @@ review), plus `Test` and `Unknown`. Google-only kinds: `SubscriptionOnHold`, `Su
 `SubscriptionPauseScheduleChanged`, `SubscriptionPendingPurchaseCanceled`, `PurchaseCanceled` and
 `RefundReviewRequested`.
 
-Google keeps the state `EXPIRED` after a revoke or a refund. The parser therefore sets
-`Status = Revoked` for RTDN 12 and `Status = Refunded` for a voided full refund of a subscription;
-`VerifySubscriptionAsync` returns `Expired` for both.
+Google keeps the state `EXPIRED` after a revoke or a refund. The parser therefore reads the fresh
+state and, only when it is `EXPIRED`, sets `Status = Revoked` for RTDN 12 and `Status = Refunded` for
+a voided full refund of a subscription. A voided notification is per order: a refund of one renewal
+without a revoke leaves the subscription live, so a live state is kept. `VerifySubscriptionAsync`
+returns `Expired` for a revoked or refunded subscription.
 New store values map to `Unknown` with the raw strings preserved, so hosts never break on new
 store events. Hosts must use a `default` branch in `switch` statements on library enums.
 

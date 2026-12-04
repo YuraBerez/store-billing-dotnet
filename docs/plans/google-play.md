@@ -413,7 +413,10 @@ Notification override (Q4): Google keeps `EXPIRED` after a revoke (2.1). The ove
 produces for a revoked or refunded subscription:
 
 - RTDN 12 (REVOKED) and the resolved status is `Expired` → `Status = Revoked`.
-- Voided subscription purchase with `refundType = 1` → `Status = Refunded`.
+- Voided subscription purchase with `refundType = 1` and the resolved status is `Expired` →
+  `Status = Refunded`. (PR-B) A voided notification is per order: a developer can refund one
+  renewal order without a revoke, and the subscription then stays `ACTIVE` or `CANCELED`. A live
+  status is kept, so the host does not remove paid access.
 - In both cases `RevocationReason` = `Other` when `canceledStateContext` has
   `developerInitiatedCancellation` or `systemInitiatedCancellation`, else `Unknown`.
 
@@ -490,7 +493,9 @@ client):
    `PublishTime` is a separate field), `ProductId = sku` for one-time.
 4. `ResolveState = true` and the block has a purchase token: subscription → `GetSubscriptionAsync`;
    one-time → `GetProductPurchaseAsync`; voided → by `productType`. Then map, apply the override
-   (5.4), and set `Environment` from the snapshot. Test and pending refund review: no call.
+   (5.4), and set `Environment` from the snapshot. Test and pending refund review: no call. Both
+   overrides (`Revoked`, `Refunded`) apply only when the fresh state is `Expired`; a refund of one
+   order of a live subscription keeps the live status.
 5. Errors in step 4: transient → propagate, so the host returns non-2xx and Pub/Sub redelivers.
    Non-transient for a voided notification (the token can be too old, 410) → log, return the
    notification without a snapshot. Non-transient for other kinds → propagate.
@@ -786,8 +791,12 @@ Release:
   three times after a cancellation that the caller did not ask for (a 30-second timeout would take
   90 seconds). Network errors and error statuses get one try. The adapter (5.5) therefore applies
   the time limit in its handler and throws `HttpRequestException` with an inner
-  `TimeoutException`; `ConfigurableHttpClient.Timeout` is infinite. Tests: one token request after a
-  timeout, one key request after a timeout, caller cancellation still propagates.
+  `TimeoutException`; `ConfigurableHttpClient.Timeout` is infinite. The handler buffers the body
+  inside the limit, so a body that stalls also times out. Tests: one token request after a timeout,
+  one key request after a timeout, a stalled body, caller cancellation still propagates.
+- **PR-B (found):** the default `IHttpClientFactory` loggers write the request URI at Information,
+  and the purchase token is a path segment. `AddGooglePlay` removes them (`RemoveAllLoggers`) from
+  the API client and the auth client; the clients write their own events without the token.
 - **PR-B (found):** a token endpoint 5xx gives `TokenResponseException` with the status, so the
   provider maps 408, 429 and 5xx (and no status) to transient, other statuses to non-transient
   (5.2 said "non-transient" for every `TokenResponseException`). A corrupt key in the JSON throws

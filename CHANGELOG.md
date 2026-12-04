@@ -95,8 +95,11 @@ All notable changes are listed here. The format follows
 - `IGooglePlayNotificationParser` and `GooglePlayNotificationParser`: `ParsePushAsync` verifies the
   Pub/Sub push token before it reads the body; `ParseMessageAsync` parses pull messages. Checks the
   package name and the single notification block, and returns `GooglePlayNotification` with the
-  current state from the API (`ResolveState`). RTDN 12 sets `Revoked` and a voided full refund of a
-  subscription sets `Refunded`, with a `RevocationReason`.
+  current state from the API (`ResolveState`). When that state is `EXPIRED`, RTDN 12 sets `Revoked`
+  and a voided full refund of a subscription sets `Refunded`, with a `RevocationReason`; a refund of
+  one order of a live subscription keeps the live status. The HTTP clients have no default
+  `IHttpClientFactory` loggers, because they write the request URI and the purchase token is part of
+  it.
 - `AddGooglePlay()`: options validated on start (package name; service account key that
   `Google.Apis.Auth` can read, required while `ResolveState` is true; push audience and email
   together; https URLs), one shared access token cache, typed HTTP client with a 30-second timeout
@@ -111,5 +114,5 @@ All notable changes are listed here. The format follows
 - ADR-0003 allows `Microsoft.Extensions.DependencyInjection.Abstractions` in the core; ADR-0001
   says the App Store adapter keeps no API token cache.
 - Requests through the named client `StoreBilling.GooglePlay.Auth` apply the time limit in the
-  handler and fail with `HttpRequestException` (inner `TimeoutException`), so the OAuth token
-  refresh of `Google.Apis.Auth` does not try a timed-out request three times.
+  handler, body included, and fail with `HttpRequestException` (inner `TimeoutException`), so the
+  OAuth token refresh of `Google.Apis.Auth` does not try a timed-out request three times.

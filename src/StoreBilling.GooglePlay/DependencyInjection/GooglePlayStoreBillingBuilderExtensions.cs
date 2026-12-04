@@ -24,8 +24,10 @@ public static class GooglePlayStoreBillingBuilderExtensions
     /// <param name="configure">Sets the options.</param>
     /// <param name="configureHttpClient">
     /// Changes the HTTP client of the API client, for example to add a resilience handler. The
-    /// default timeout is 30 seconds. The library does not retry. The HTTP client logs no header
-    /// value, so the access token never reaches the logs. Requests for Google signing keys and OAuth
+    /// default timeout is 30 seconds. The library does not retry. The default HTTP client loggers are
+    /// removed, because they write the request URI and the purchase token is part of it; the client
+    /// writes its own events without the token. If you add a logger here, it must not log the URI.
+    /// Requests for Google signing keys and OAuth
     /// tokens use the named client <c>StoreBilling.GooglePlay.Auth</c> (30-second timeout, a single try).
     /// </param>
     /// <returns>The same builder, so you can add another store.</returns>
@@ -41,9 +43,12 @@ public static class GooglePlayStoreBillingBuilderExtensions
         services.AddOptions<GooglePlayOptions>().Configure(configure).ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<GooglePlayOptions>, GooglePlayOptionsValidator>());
 
+        // The default HTTP client loggers write the request URI, and a purchase token is a path segment.
+        // The clients write their own log events without it.
         services.AddHttpClient(GoogleHttpClientFactoryAdapter.ClientName)
             .ConfigureHttpClient(httpClient => httpClient.Timeout = GoogleHttpClientFactoryAdapter.DefaultTimeout)
-            .RedactLoggedHeaders(_ => true);
+            .RedactLoggedHeaders(_ => true)
+            .RemoveAllLoggers();
         services.TryAddSingleton<IAccessTokenProvider>(provider => new GoogleAccessTokenProvider(
             provider.GetRequiredService<IOptions<GooglePlayOptions>>(),
             new GoogleHttpClientFactoryAdapter(provider.GetRequiredService<IHttpMessageHandlerFactory>()),
@@ -58,7 +63,8 @@ public static class GooglePlayStoreBillingBuilderExtensions
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ILogger<PlayDeveloperApiClient>>()))
             .ConfigureHttpClient(httpClient => httpClient.Timeout = DefaultTimeout)
-            .RedactLoggedHeaders(_ => true);
+            .RedactLoggedHeaders(_ => true)
+            .RemoveAllLoggers();
         configureHttpClient?.Invoke(httpClientBuilder);
 
         services.TryAddTransient<IGooglePlayNotificationParser, GooglePlayNotificationParser>();

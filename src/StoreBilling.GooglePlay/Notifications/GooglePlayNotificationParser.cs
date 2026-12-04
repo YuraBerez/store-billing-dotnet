@@ -206,8 +206,12 @@ public sealed class GooglePlayNotificationParser : IGooglePlayNotificationParser
                 switch (voided.ProductType)
                 {
                     case SubscriptionProduct:
+                        // A voided order can be one renewal that was refunded while the subscription
+                        // stays live; only a subscription that Google ended is marked refunded.
                         var snapshot = await GetSubscriptionAsync(token, ct).ConfigureAwait(false);
-                        return (voided.RefundType == FullRefund ? Revoke(snapshot, SubscriptionStatus.Refunded) : snapshot.Snapshot, null);
+                        return (voided.RefundType == FullRefund && snapshot.Snapshot.Status == SubscriptionStatus.Expired
+                            ? Revoke(snapshot, SubscriptionStatus.Refunded)
+                            : snapshot.Snapshot, null);
                     case OneTimeProduct:
                         return (null, await GetPurchaseAsync(token, ct).ConfigureAwait(false));
                 }

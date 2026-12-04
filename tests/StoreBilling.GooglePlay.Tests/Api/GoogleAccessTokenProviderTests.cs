@@ -127,6 +127,20 @@ public sealed class GoogleAccessTokenProviderTests
         Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(20));
     }
 
+    [Fact]
+    public async Task Token_body_that_stalls_after_the_headers_is_transient_after_one_request()
+    {
+        var auth = new FakeHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new StalledReadStream()),
+        }));
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(() => Provider(auth, TimeSpan.FromMilliseconds(300)).GetAccessTokenAsync(CancellationToken.None));
+
+        Assert.True(e.IsTransient);
+        Assert.Single(auth.Requests);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -147,5 +161,26 @@ public sealed class GoogleAccessTokenProviderTests
         var e = Assert.Throws<StoreConfigurationException>(() => GoogleAccessTokenProvider.ReadServiceAccount(json));
 
         Assert.Equal("GooglePlayOptions.ServiceAccountJson is not a service account key.", e.Message);
+    }
+
+    /// <summary>A body that sends nothing until it is disposed.</summary>
+    private sealed class StalledReadStream : MemoryStream
+    {
+        private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await closed.Task.WaitAsync(cancellationToken);
+            throw new ObjectDisposedException(nameof(StalledReadStream));
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        protected override void Dispose(bool disposing)
+        {
+            closed.TrySetResult();
+            base.Dispose(disposing);
+        }
     }
 }
