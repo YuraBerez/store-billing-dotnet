@@ -7,14 +7,15 @@ namespace StoreBilling.GooglePlay.Tests.Http;
 public sealed class GoogleHttpClientFactoryAdapterTests
 {
     [Fact]
-    public void Client_has_a_30_second_timeout_and_a_single_try()
+    public void Client_has_a_single_try_and_the_time_limit_in_the_handler()
     {
         var factory = new StubHandlerFactory(new CountingHandler(HttpStatusCode.OK));
         var adapter = new GoogleHttpClientFactoryAdapter(factory);
 
         using var client = adapter.CreateHttpClient(new CreateHttpClientArgs());
 
-        Assert.Equal(TimeSpan.FromSeconds(30), client.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(30), GoogleHttpClientFactoryAdapter.DefaultTimeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, client.Timeout);
         Assert.Equal(1, client.MessageHandler.NumTries);
         Assert.Equal(GoogleHttpClientFactoryAdapter.ClientName, factory.RequestedName);
     }
@@ -46,6 +47,57 @@ public sealed class GoogleHttpClientFactoryAdapterTests
 
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://auth.test/token")));
         Assert.Equal(1, handler.Count);
+    }
+
+    [Fact]
+    public async Task Request_that_runs_out_of_time_is_a_request_error_after_one_try()
+    {
+        var handler = new SlowHandler();
+        var adapter = new GoogleHttpClientFactoryAdapter(new StubHandlerFactory(handler), TimeSpan.FromMilliseconds(200));
+
+        using var client = adapter.CreateHttpClient(new CreateHttpClientArgs());
+        var e = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://auth.test/token")));
+
+        Assert.IsType<TimeoutException>(e.InnerException);
+        Assert.Equal(1, handler.Count);
+    }
+
+    [Fact]
+    public async Task Body_that_stalls_after_the_headers_runs_out_of_time()
+    {
+        var handler = new StalledBodyHandler();
+        var adapter = new GoogleHttpClientFactoryAdapter(new StubHandlerFactory(handler), TimeSpan.FromMilliseconds(200));
+        var started = DateTimeOffset.UtcNow;
+
+        using var client = adapter.CreateHttpClient(new CreateHttpClientArgs());
+        var e = await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://auth.test/token")));
+
+        Assert.IsType<TimeoutException>(e.InnerException);
+        Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(20));
+        Assert.True(handler.Stream.Disposed);
+    }
+
+    [Fact]
+    public async Task Body_is_buffered_inside_the_limit()
+    {
+        var adapter = new GoogleHttpClientFactoryAdapter(new StubHandlerFactory(new CountingHandler(HttpStatusCode.OK)), TimeSpan.FromSeconds(30));
+
+        using var client = adapter.CreateHttpClient(new CreateHttpClientArgs());
+        using var response = await client.GetAsync(new Uri("https://auth.test/keys"), HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_is_not_a_timeout()
+    {
+        var adapter = new GoogleHttpClientFactoryAdapter(new StubHandlerFactory(new SlowHandler()), TimeSpan.FromSeconds(30));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        using var client = adapter.CreateHttpClient(new CreateHttpClientArgs());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync(new Uri("https://auth.test/token"), cts.Token));
     }
 
     [Fact]
@@ -100,6 +152,72 @@ public sealed class GoogleHttpClientFactoryAdapterTests
         protected override void Dispose(bool disposing)
         {
             Disposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        public int Count { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Count++;
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("Not reached.");
+        }
+    }
+
+    private sealed class StalledBodyHandler : HttpMessageHandler
+    {
+        public StalledStream Stream { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(Stream) });
+    }
+
+    /// <summary>A body that sends nothing until it is disposed.</summary>
+    private sealed class StalledStream : Stream
+    {
+        private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool Disposed { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await closed.Task.WaitAsync(cancellationToken);
+            throw new ObjectDisposedException(nameof(StalledStream));
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            closed.TrySetResult();
             base.Dispose(disposing);
         }
     }

@@ -19,12 +19,13 @@ Targets .NET 8 and .NET 10.
 |---|---|
 | `StoreBilling` | Store-neutral subscription model and abstractions |
 | `StoreBilling.AppStore` | Signed data (JWS) verification, App Store Server API, Server Notifications v2 |
-| `StoreBilling.GooglePlay` | `purchases.subscriptionsv2`, Real-time Developer Notifications |
+| `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
 
-## Planned scope
+## Scope
 
 - Verify signed transactions, renewal info and notifications from the App Store.
-- Read and acknowledge Google Play subscriptions; parse Real-time Developer Notifications.
+- Read and acknowledge Google Play subscriptions and one-time purchases; verify and parse
+  Real-time Developer Notifications.
 - Map both stores to one `SubscriptionSnapshot` with a `SubscriptionStatus`.
 - Dependency-injection extensions for ASP.NET Core hosts.
 
@@ -98,7 +99,101 @@ app.MapPost("/notifications/app-store", async (IAppStoreNotificationParser parse
   retry; add a resilience handler with the `configureHttpClient` argument of `AddAppStore`. The
   default timeout is 30 seconds.
 
+## Google Play quick start
+
+```csharp
+using StoreBilling;
+using StoreBilling.GooglePlay;
+
+builder.Services.AddStoreBilling()
+    .AddGooglePlay(o =>
+    {
+        o.PackageName = "com.example.app";
+        // The JSON key of a service account that has access to the app in Play Console.
+        o.ServiceAccountJson = builder.Configuration["GooglePlay:ServiceAccount"]!;
+        // Pub/Sub push: the audience and the service account of the push subscription.
+        o.PushAudience = "https://example.com/notifications/google-play";
+        o.PushServiceAccountEmail = "pubsub-push@example.iam.gserviceaccount.com";
+    });
+
+// Verify a purchase token from the app, grant access, then acknowledge.
+app.MapPost("/purchases/google-play", async (ISubscriptionVerifier verifier, PurchaseRequest request) =>
+{
+    var proof = new PurchaseProof(Store.GooglePlay, request.ProductId, request.Token);
+    var snapshot = await verifier.VerifySubscriptionAsync(proof);
+    if (!snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()))
+    {
+        return Results.Forbid();
+    }
+
+    // Grant access from snapshot.ProductIds and compare snapshot.AccountToken with the current user.
+    // Then acknowledge: Google refunds a purchase that is not acknowledged within three days.
+    await verifier.AcknowledgeAsync(proof);
+    return Results.Ok();
+});
+
+// Real-time Developer Notifications through a Pub/Sub push subscription.
+app.MapPost("/notifications/google-play", async (HttpRequest http, IGooglePlayNotificationParser parser) =>
+{
+    using var body = new MemoryStream();
+    await http.Body.CopyToAsync(body);
+    GooglePlayNotification notification = await parser.ParsePushAsync(body.ToArray(), http.Headers.Authorization);
+    // Deduplicate on notification.NotificationId; use notification.Kind and notification.Subscription
+    // or notification.Purchase (the current state from the API).
+    return Results.Ok();
+});
+```
+
+- Options are validated on start. `ServiceAccountJson` is required while `ResolveState` is
+  `true` (default). Set `PushAudience` and `PushServiceAccountEmail` together, or neither when you
+  use a pull subscription (`ParseMessageAsync`).
+- The push token (OIDC, RS256) is verified before the body is read: Google signing keys, issuer,
+  audience, time, email and `email_verified`.
+- `VerifySubscriptionAsync` does not check the product ID of the proof. `VerifyPurchaseAsync` reads
+  a one-time purchase and requires the product ID of the proof.
+- A test purchase is `StoreEnvironment.Sandbox`. Set `AcceptedEnvironments` to reject it.
+- `AcknowledgeAsync` reads the purchase first, so a second call does nothing. The proof does not
+  say if the token is a subscription or a one-time purchase, so it reads it as a subscription
+  first. When you know the kind, resolve `GooglePlayVerifier` and call
+  `AcknowledgeSubscriptionAsync` or `AcknowledgePurchaseAsync` (one request fewer). A pending
+  purchase throws `InvalidOperationException`.
+- A revoked or refunded subscription has the Google state `EXPIRED`. Only the notification parser
+  reports `Revoked` (RTDN 12) and `Refunded` (voided full refund), and only when the fresh state is
+  `EXPIRED`: a refund of one renewal order without a revoke keeps a live subscription live.
+  `VerifySubscriptionAsync` returns `Expired`.
+- The library does not retry. `StoreApiException.IsTransient` tells which failures a retry can
+  fix. A transient error in the parser means: answer with a non-2xx status, so Pub/Sub sends the
+  message again. The default timeout is 30 seconds; use the `configureHttpClient` argument of
+  `AddGooglePlay` to change it or to add a resilience handler.
+- Not AOT-compatible: `Google.Apis.Auth` brings `Newtonsoft.Json`. A host that publishes with AOT
+  gets trim warnings from Google's packages.
+
+## Both stores
+
+```csharp
+builder.Services.AddStoreBilling()
+    .AddAppStore(o => { /* as above */ })
+    .AddGooglePlay(o => { /* as above */ });
+
+// One endpoint for both stores: the composite sends each proof to the verifier of its store.
+app.MapPost("/purchases", async (ISubscriptionVerifier verifier, PurchaseRequest request) =>
+{
+    var proof = new PurchaseProof(request.Store, request.ProductId, request.Token);
+    var snapshot = await verifier.VerifySubscriptionAsync(proof);
+    if (!snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()))
+    {
+        return Results.Forbid();
+    }
+
+    // Store the entitlement first, then acknowledge. AcknowledgeAsync does nothing for the App Store.
+    await verifier.AcknowledgeAsync(proof);
+    return Results.Ok(new { snapshot.Status, snapshot.ExpiresAt, snapshot.ProductIds });
+});
+```
+
 ## Recovering missed notifications
+
+### App Store
 
 Apple keeps a history of the notifications it tried to send: 180 days in Production, 30 days in
 Sandbox. After an outage, read the history and process what you missed. Each notification goes
@@ -145,6 +240,46 @@ await foreach (AppStoreNotificationHistoryResult result in history.GetAllAsync(S
   `StoreApiException`, so a gap is never silent.
 - To read the raw records, call `AppStoreServerApiClient.GetNotificationHistoryAsync`. The signed
   payloads are then not verified.
+
+### Google Play
+
+Google keeps no notification history. Pub/Sub sends a message again until the retention time of
+the subscription ends, so a short outage loses nothing. To find refunds and chargebacks that you
+missed, list the voided purchases (at most 30 days back). This needs the service account key.
+
+```csharp
+using StoreBilling.GooglePlay;
+
+// PlayDeveloperApiClient comes from AddGooglePlay.
+var request = new VoidedPurchasesRequest
+{
+    StartTime = DateTimeOffset.UtcNow.AddDays(-2),
+    IncludeSubscriptions = true, // default: one-time purchases only
+};
+
+do
+{
+    VoidedPurchasesListResponse page = await client.ListVoidedPurchasesAsync(request);
+    foreach (VoidedPurchase voided in page.VoidedPurchases ?? [])
+    {
+        // Remove access for voided.OrderId / voided.PurchaseToken. Deduplicate on OrderId:
+        // subscription renewals share one purchase token.
+    }
+
+    request = request with { PageToken = page.TokenPagination?.NextPageToken };
+}
+while (request.PageToken is not null);
+```
+
+- Each item has the purchase token, the order ID, the purchase and voided times (milliseconds
+  since the Unix epoch), `VoidedSource` (0 user, 1 developer, 2 Google), `VoidedReason` (for
+  example 7 chargeback) and, for a quantity-based partial refund, `VoidedQuantity`
+  (`IncludeQuantityBasedPartialRefund`).
+- Google does not say if a voided purchase is a subscription or a one-time purchase. Look up the
+  token in your own records, or call `GetSubscriptionAsync` and `GetProductPurchaseAsync`.
+- The time filter is the time Google saw the purchase as voided. Google ignores the times when a
+  page token is set.
+- Errors map as for the other endpoints: `StoreApiException` with `IsTransient`.
 
 ## Guides
 
