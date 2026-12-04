@@ -1,6 +1,6 @@
 # Plan: Google Play package and release 0.1.0
 
-Status: APPROVED (7a50948). PR-A implemented; the results of its checks are in section 12.2
+Status: APPROVED (7a50948). PR-A and PR-B implemented; the results of their checks are in section 12.2
 Issues: #3 (Google Play), #4 (the parts that are not done yet: Google Play DI, README sample for
 both stores, release 0.1.0)
 Source of truth: [architecture](../architecture.md), [ADRs](../adr/README.md),
@@ -22,10 +22,10 @@ In scope:
 - README: end-to-end sample for both stores.
 - Release 0.1.0 (section 9).
 
-Out of scope: `StoreBilling.AspNetCore`, `voidedpurchases.list`, `subscriptionsv2.revoke` /
+Out of scope: `StoreBilling.AspNetCore`, `subscriptionsv2.revoke` /
 `cancel` / `defer`, `products.consume`, the refund review API, consumables, Pub/Sub "unwrapped"
 push, application default credentials and workload identity (Q3), more than one package name per
-registration.
+registration. (`voidedpurchases.list` moved into PR-B with issue #15.)
 
 ## 2. Google protocol facts
 
@@ -777,7 +777,30 @@ Release:
   adapter; its tests come with PR-B (7.4).
 - **PR-A (found):** the `aud` array behavior of `Google.Apis.Auth` (5.1 step 4); the library checks
   `aud` itself.
-- **PR-B:** redelivery on non-transient errors for old voided tokens. The parser (5.6 step 5)
-  returns a notification without a snapshot for a non-transient error on a voided notification.
-  Confirm how Pub/Sub and Google behave for a token that is too old (410), and that a 2xx answer
-  from the host does not lose a refund that the host must handle.
+- **PR-B (confirmed):** `CredentialFactory.FromJson<ServiceAccountCredential>` uses `token_uri` from
+  the JSON, so the tests drive the real token flow against a fake endpoint without an internal hook.
+  The token comes from `ToGoogleCredential().CreateScoped(scope).CreateWithHttpClientFactory(adapter)`
+  through `ITokenAccess.GetAccessTokenForRequestAsync`; the assertion has the `androidpublisher`
+  scope, and a second call uses the cached token.
+- **PR-B (found):** the token refresh of `Google.Apis.Auth` (`TokenRefreshManager`) tries a request
+  three times after a cancellation that the caller did not ask for (a 30-second timeout would take
+  90 seconds). Network errors and error statuses get one try. The adapter (5.5) therefore applies
+  the time limit in its handler and throws `HttpRequestException` with an inner
+  `TimeoutException`; `ConfigurableHttpClient.Timeout` is infinite. Tests: one token request after a
+  timeout, one key request after a timeout, caller cancellation still propagates.
+- **PR-B (found):** a token endpoint 5xx gives `TokenResponseException` with the status, so the
+  provider maps 408, 429 and 5xx (and no status) to transient, other statuses to non-transient
+  (5.2 said "non-transient" for every `TokenResponseException`). A corrupt key in the JSON throws
+  `NotSupportedException`; it is a configuration error too.
+- **PR-B (found):** `voidedpurchases.list` (discovery revision `20261203`): `GET .../purchases/voidedpurchases`
+  with `startTime`, `endTime` (ms, at most 30 days back, ignored with a page token), `type` (0
+  one-time only, 1 with subscriptions), `includeQuantityBasedPartialRefund`, `maxResults`, `token`.
+  `VoidedPurchase` has `purchaseToken`, `orderId`, `purchaseTimeMillis`, `voidedTimeMillis`,
+  `voidedSource`, `voidedReason`, `voidedQuantity` and the resource `kind`. It has no product type,
+  so the result cannot say "subscription or one-time" (issue #15 asked for it).
+- **PR-B (not verifiable offline):** redelivery on non-transient errors for old voided tokens. The
+  parser (5.6 step 5) returns a notification without a snapshot for a non-transient error on a
+  voided notification, and logs event 4002. A 2xx answer does not lose the refund: the
+  notification keeps the purchase token, the order ID, the product type and the refund type in
+  `Payload`, so the host can remove access without a snapshot. The real Google answer for a token
+  that is too old (410 or 404) needs a test against the live API.

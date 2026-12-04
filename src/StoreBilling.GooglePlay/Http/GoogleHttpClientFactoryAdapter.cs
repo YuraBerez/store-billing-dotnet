@@ -15,6 +15,12 @@ namespace StoreBilling.GooglePlay.Http;
 /// It implements the Google interface instead of deriving from
 /// <see cref="Google.Apis.Http.HttpClientFactory"/>, because <c>CreateHttpClient</c> there is not
 /// virtual.
+/// <para>
+/// The time limit is applied in the handler, not with <see cref="HttpClient.Timeout"/>, and a request
+/// that runs out of time fails with an <see cref="HttpRequestException"/> (inner
+/// <see cref="TimeoutException"/>). The OAuth token refresh of <c>Google.Apis.Auth</c> tries again up to
+/// three times after a cancellation that the caller did not ask for, but not after a request error.
+/// </para>
 /// </remarks>
 internal sealed class GoogleHttpClientFactoryAdapter : Google.Apis.Http.IHttpClientFactory
 {
@@ -44,14 +50,14 @@ internal sealed class GoogleHttpClientFactoryAdapter : Google.Apis.Http.IHttpCli
         ArgumentNullException.ThrowIfNull(args);
 
         // The factory owns the handler; Google disposes its client after each key download.
-        var inner = new NonDisposingHandler(handlerFactory.CreateHandler(ClientName));
+        var inner = new NonDisposingHandler(handlerFactory.CreateHandler(ClientName), timeout);
         var messageHandler = new ConfigurableMessageHandler(inner)
         {
             ApplicationName = args.ApplicationName,
             GoogleApiClientHeader = args.GoogleApiClientHeader,
             UniverseDomain = args.UniverseDomain,
         };
-        var client = new ConfigurableHttpClient(messageHandler) { Timeout = timeout };
+        var client = new ConfigurableHttpClient(messageHandler) { Timeout = Timeout.InfiniteTimeSpan };
         foreach (var initializer in args.Initializers)
         {
             initializer.Initialize(client);
@@ -63,18 +69,34 @@ internal sealed class GoogleHttpClientFactoryAdapter : Google.Apis.Http.IHttpCli
         return client;
     }
 
-    /// <summary>Passes requests to a handler that it does not own, and never disposes that handler.</summary>
+    /// <summary>
+    /// Passes requests to a handler that it does not own, and never disposes that handler. A request
+    /// that takes longer than the time limit fails with an <see cref="HttpRequestException"/>.
+    /// </summary>
     private sealed class NonDisposingHandler : System.Net.Http.HttpMessageHandler
     {
         private readonly System.Net.Http.HttpMessageInvoker invoker;
+        private readonly TimeSpan timeout;
 
-        public NonDisposingHandler(System.Net.Http.HttpMessageHandler inner)
+        public NonDisposingHandler(System.Net.Http.HttpMessageHandler inner, TimeSpan timeout)
         {
             invoker = new System.Net.Http.HttpMessageInvoker(inner, disposeHandler: false);
+            this.timeout = timeout;
         }
 
-        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
-            invoker.SendAsync(request, cancellationToken);
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(timeout);
+            try
+            {
+                return await invoker.SendAsync(request, limit.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested && limit.IsCancellationRequested)
+            {
+                throw new System.Net.Http.HttpRequestException("The request to Google timed out.", new TimeoutException("The request to Google timed out.", e));
+            }
+        }
 
         protected override void Dispose(bool disposing)
         {

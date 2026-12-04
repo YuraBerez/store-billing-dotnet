@@ -51,7 +51,7 @@ Every layer is public, so advanced users can skip the facade.
 |---|---|---|---|
 | 1 | Raw models (own records, `System.Text.Json` source-generated) | `JwsTransaction`, `JwsRenewalInfo`, `NotificationPayload` | `SubscriptionPurchaseV2` with `lineItems`, `ProductPurchaseV2` with `productLineItem`, `DeveloperNotification` |
 | 2 | Verification | `SignedDataVerifier`: JWS `x5c` chain to the bundled Apple Root CA G3, OID checks, ES256 signature, bundle ID, environment, optional online revocation check | `PushTokenVerifier`: Pub/Sub push OIDC token (issuer, audience, service account email); package name check |
-| 3 | Store API client (`IHttpClientFactory`) | `AppStoreServerApiClient`: JWT ES256 auth; Production and Sandbox base URLs | `PlayDeveloperApiClient`: REST calls to `purchases.subscriptionsv2.get`, `purchases.productsv2.getproductpurchasev2`, `purchases.subscriptions.acknowledge`, `purchases.products.acknowledge` (ADR-0005) |
+| 3 | Store API client (`IHttpClientFactory`) | `AppStoreServerApiClient`: JWT ES256 auth; Production and Sandbox base URLs | `PlayDeveloperApiClient`: REST calls to `purchases.subscriptionsv2.get`, `purchases.productsv2.getproductpurchasev2`, `purchases.subscriptions.acknowledge`, `purchases.products.acknowledge`, `purchases.voidedpurchases.list` (ADR-0005) |
 | 4 | Mapping | `AppStoreMapper` → snapshots, `AppStoreNotification` | `GooglePlayMapper` → snapshots, `GooglePlayNotification` |
 | 5 | Facade | `AppStoreVerifier` : `IStoreVerifier`; `AppStoreNotificationParser` | `GooglePlayVerifier` : `IStoreVerifier`; `GooglePlayNotificationParser` |
 
@@ -81,7 +81,8 @@ public interface IGooglePlayNotificationParser
     // Push subscription: body + the Authorization header (OIDC token is verified).
     Task<GooglePlayNotification> ParsePushAsync(ReadOnlyMemory<byte> body, string? authorizationHeader,
         CancellationToken ct = default);
-    // Pull subscription: the message data the host received from Pub/Sub (no OIDC token).
+    // Pull subscription: the decoded message data (the notification JSON) that the host received
+    // from Pub/Sub (no OIDC token).
     Task<GooglePlayNotification> ParseMessageAsync(string messageId, ReadOnlyMemory<byte> data,
         DateTimeOffset publishTime, CancellationToken ct = default);
 }
@@ -93,18 +94,18 @@ public interface IGooglePlayNotificationParser
 |---|---|---|
 | `Store`, `Environment` | `environment` | test purchase flag |
 | `SubscriptionId` | `originalTransactionId` | purchase token |
-| `LatestTransactionId` | `transactionId` | latest order ID |
+| `LatestTransactionId` | `transactionId` | `latestSuccessfulOrderId` of the line item with the latest expiry (`latestOrderId` is not in the schema any more) |
 | `LinkedPurchaseToken` | — | `linkedPurchaseToken` (upgrade, downgrade, resubscribe) |
 | `ProductIds` (list) | `productId` | `lineItems[].productId` |
 | `Status` | renewal info + transaction | `subscriptionState` |
-| `StartedAt`, `ExpiresAt`, `GracePeriodEndsAt` | `originalPurchaseDate`, `expiresDate`, `gracePeriodExpiresDate` | `startTime`, `lineItems[].expiryTime`, grace end |
+| `StartedAt`, `ExpiresAt`, `GracePeriodEndsAt` | `originalPurchaseDate`, `expiresDate`, `gracePeriodExpiresDate` | `startTime`, latest `lineItems[].expiryTime`, `expiryTime` during the grace period (Google extends it) |
 | `AutoRenews`, `RenewalProductId` | `autoRenewStatus`, `autoRenewProductId` | `autoRenewingPlan` |
 | `OfferType` | `offerType` (intro, promotional, offer code, win-back, retention) | offer phase of the line item |
-| `Price`, `Currency` | `price`, `currency` | line item price (when present) |
+| `Price`, `Currency` | `price`, `currency` | `autoRenewingPlan.recurringPrice` of the line item (none for prepaid) |
 | `AccountToken` | `appAccountToken` | `externalAccountIdentifiers.obfuscatedExternalAccountId` |
 | `Ownership` | `inAppOwnershipType` (purchased, family shared, assigned) | purchased |
 | `IsAcknowledged` | always `true` | `acknowledgementState` |
-| `RevocationReason` | `revocationReason` | canceled-state reason |
+| `RevocationReason` | `revocationReason` | set only by the notification parser for a revoke or a refund: `Other` for a developer or system cancellation, else `Unknown` |
 
 `SubscriptionStatus`: `Pending`, `Active`, `GracePeriod`, `OnHold` (billing retry, no access),
 `Paused`, `Expired`, `Revoked`, `Refunded`, `Unknown`. "Canceled but still active" is `Active`
@@ -138,8 +139,15 @@ with `AutoRenews = false`. `GrantsAccess(now)` is `true` for `Active` before `Ex
   calls the Developer API and fills `Subscription` or `Purchase`; otherwise the host calls
   `VerifySubscriptionAsync` with the token.
 
-`NotificationKind` covers every Apple `notificationType`/`subtype` and every Google RTDN code
-(subscription 1–13, 19, 20; one-time product; voided purchase), plus `Test` and `Unknown`.
+`NotificationKind` covers every Apple `notificationType`/`subtype` and every documented Google
+RTDN code (subscription 1–13 and 17–22; one-time product 1–2; voided purchase; pending refund
+review), plus `Test` and `Unknown`. Google-only kinds: `SubscriptionOnHold`, `SubscriptionPaused`,
+`SubscriptionPauseScheduleChanged`, `SubscriptionPendingPurchaseCanceled`, `PurchaseCanceled` and
+`RefundReviewRequested`.
+
+Google keeps the state `EXPIRED` after a revoke or a refund. The parser therefore sets
+`Status = Revoked` for RTDN 12 and `Status = Refunded` for a voided full refund of a subscription;
+`VerifySubscriptionAsync` returns `Expired` for both.
 New store values map to `Unknown` with the raw strings preserved, so hosts never break on new
 store events. Hosts must use a `default` branch in `switch` statements on library enums.
 
@@ -192,7 +200,7 @@ services.AddStoreBilling()
 | Dependencies | Core: `Microsoft.Extensions.DependencyInjection.Abstractions` only; store packages: `Microsoft.Extensions.*` + one store dependency at most | [0003](adr/0003-dependency-policy.md) |
 | Public API | `PublicApiAnalyzers`, SemVer, breaks in `CHANGELOG.md` | [0004](adr/0004-public-api-tracking.md) |
 | Google Play API access | Own REST client + `Google.Apis.Auth` instead of the generated client | [0005](adr/0005-google-play-rest-client.md) |
-| Time | `TimeProvider` injected everywhere a clock is read | — |
+| Time | `TimeProvider` injected everywhere a clock is read, except the OIDC token time check inside `Google.Apis.Auth` (its clock is internal) | — |
 | JSON | `System.Text.Json` with source generators | — |
 | Logging | `ILogger` with event IDs; no tokens, payloads, keys or receipts in logs or exception messages | — |
 | Targets | `net8.0` and `net10.0`. App Store and core packages are trimming and AOT friendly; Google Play is not while it depends on `Google.Apis.Auth` | — |
@@ -216,7 +224,11 @@ services.AddStoreBilling()
   on `NotificationId` and compare `SentAt` (or fetch fresh state) before they change an
   entitlement.
 - **Acknowledgement.** Google refunds purchases that are not acknowledged within 3 days. Hosts call
-  `AcknowledgeAsync` after they grant access.
+  `AcknowledgeAsync` after they grant access. On Google Play it reads the purchase first, so it is
+  idempotent. The proof does not say the kind of purchase, so it reads a subscription first and a
+  one-time purchase after a non-transient 4xx. `GooglePlayVerifier.AcknowledgeSubscriptionAsync`
+  and `AcknowledgePurchaseAsync` skip that probe. A pending purchase throws
+  `InvalidOperationException`.
 
 ## Testing
 
@@ -230,5 +242,4 @@ services.AddStoreBilling()
 ## Later (after 0.1.0)
 
 - `StoreBilling.AspNetCore`: `MapAppStoreNotifications()`, `MapGooglePlayNotifications()`.
-- Recovery after an outage: Apple Notification History API, Google `voidedpurchases.list`.
 - More than one app per registration (named options keyed by bundle ID or package name).

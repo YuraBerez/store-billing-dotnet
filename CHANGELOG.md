@@ -75,9 +75,41 @@ All notable changes are listed here. The format follows
 - `StoreBilling.GooglePlay` references `Google.Apis.Auth` 1.78.0, `Microsoft.Extensions.Http`,
   `Microsoft.Extensions.Options` and `Microsoft.Extensions.Logging.Abstractions`. The package is
   not AOT-compatible (`Google.Apis.Auth` brings `Newtonsoft.Json`).
+- `PlayDeveloperApiClient`: `GetSubscriptionAsync` (`purchases.subscriptionsv2.get`),
+  `GetProductPurchaseAsync` (`purchases.productsv2.getproductpurchasev2`),
+  `AcknowledgeSubscriptionAsync`, `AcknowledgeProductPurchaseAsync` and `ListVoidedPurchasesAsync`
+  (`purchases.voidedpurchases.list`, with `VoidedPurchasesRequest`, `VoidedPurchasesListResponse`,
+  `VoidedPurchase`, `TokenPagination` and `PageInfo`). OAuth access tokens for the service account
+  in `ServiceAccountJson` (scope `androidpublisher`), cached by `Google.Apis.Auth`. Google errors map
+  to `StoreApiException` (408, 429, 5xx, network errors and timeouts are transient; `ErrorCode` is
+  the first error reason, else the status). No retries in the library; the client logs no header
+  value.
+- `GooglePlayMapper`: maps `SubscriptionPurchaseV2` to `SubscriptionSnapshot` and `ProductPurchaseV2`
+  to `PurchaseSnapshot` (a purchase with no refundable quantity left is `Refunded`), and every
+  documented RTDN code to `NotificationKind`.
+- `GooglePlayVerifier` (`IStoreVerifier`): verifies subscription and one-time purchase tokens (the
+  one-time product must match the proof; a test purchase is `Sandbox`). `AcknowledgeAsync` reads the
+  purchase first (idempotent) and finds the kind with a subscription read; the typed
+  `AcknowledgeSubscriptionAsync` and `AcknowledgePurchaseAsync` skip that read. A pending purchase
+  throws `InvalidOperationException`.
+- `IGooglePlayNotificationParser` and `GooglePlayNotificationParser`: `ParsePushAsync` verifies the
+  Pub/Sub push token before it reads the body; `ParseMessageAsync` parses pull messages. Checks the
+  package name and the single notification block, and returns `GooglePlayNotification` with the
+  current state from the API (`ResolveState`). RTDN 12 sets `Revoked` and a voided full refund of a
+  subscription sets `Refunded`, with a `RevocationReason`.
+- `AddGooglePlay()`: options validated on start (package name; service account key that
+  `Google.Apis.Auth` can read, required while `ResolveState` is true; push audience and email
+  together; https URLs), one shared access token cache, typed HTTP client with a 30-second timeout
+  and a hook for the host, the named client `StoreBilling.GooglePlay.Auth` for Google keys and
+  tokens, `GooglePlayVerifier` as itself, as `IStoreVerifier` and as a keyed service.
+- README: Google Play quick start, a sample for both stores, and recovery of missed Google Play
+  refunds with the voided purchases list.
 
 ### Changed
 
 - `ToString()` of `PurchaseProof`, `PurchaseSnapshot` and `SubscriptionSnapshot` hides tokens.
 - ADR-0003 allows `Microsoft.Extensions.DependencyInjection.Abstractions` in the core; ADR-0001
   says the App Store adapter keeps no API token cache.
+- Requests through the named client `StoreBilling.GooglePlay.Auth` apply the time limit in the
+  handler and fail with `HttpRequestException` (inner `TimeoutException`), so the OAuth token
+  refresh of `Google.Apis.Auth` does not try a timed-out request three times.
