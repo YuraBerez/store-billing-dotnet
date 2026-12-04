@@ -1,4 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Storage;
 using StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
 using StoreBilling.Entitlements.Tests.Fakes;
 
@@ -252,6 +257,29 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
 
         Assert.Equal(1, await CountAsync(context, "SELECT count(*) AS \"Value\" FROM public.store_grants"));
         Assert.Single((await store.ListActiveGrantsAsync(TestData.Alice, Now)).ManualGrants);
+    }
+
+    [Fact]
+    public async Task Tables_built_by_the_host_migration_pipeline_work()
+    {
+        // The operations that "dotnet ef migrations add" generates for an empty model history, run
+        // through the migration SQL generator and executor instead of EnsureCreated.
+        var database = await postgres.CreateDatabaseAsync<TestDbContext>(o => new TestDbContext(o), createTables: false);
+        await using var context = database.CreateContext();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
+        var commands = context.GetService<IMigrationsSqlGenerator>().Generate(operations, model);
+        await context.GetService<IMigrationCommandExecutor>().ExecuteNonQueryAsync(commands, context.GetService<IRelationalConnection>());
+
+        Assert.Contains(operations, o => o is CreateIndexOperation { Filter: "\"superseded_by\" IS NULL" });
+        var store = new EntityFrameworkEntitlementStore(context);
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription()));
+        Assert.Equal(StoreGrantWriteResult.Stale, await store.UpsertStoreGrantAsync(TestData.Subscription()));
+        await store.AddManualGrantAsync(TestData.Manual());
+        var active = await store.ListActiveGrantsAsync(TestData.Alice, Now);
+        Assert.Single(active.StoreGrants);
+        Assert.Single(active.ManualGrants);
+        Assert.Equal("v1", (await new EntityFrameworkEntitlementCatalogStore(context, TestData.Catalog("v1")).GetCatalogAsync()).Version);
     }
 
     [Fact]

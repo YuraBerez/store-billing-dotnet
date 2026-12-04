@@ -54,7 +54,7 @@ All notable changes are listed here. The format follows
   - `InCodeEntitlementCatalog`: the in-code catalog as a public singleton, for stores that seed
     a database with it.
 - New package `StoreBilling.Entitlements.EntityFrameworkCore` (optional; PostgreSQL only;
-  `Microsoft.EntityFrameworkCore.Relational` 8.0.x for `net8.0`, 10.0.x for `net10.0`; not
+  `Microsoft.EntityFrameworkCore.Relational` 8.0.10 or later for `net8.0`, 10.0.0 or later for `net10.0`; not
   AOT-compatible). ADR-0007.
   - `modelBuilder.ApplyStoreBillingEntitlements(schema, tablePrefix)` adds the tables
     `store_grants`, `manual_grants` and `catalog` to the host's `DbContext`. No shipped
@@ -65,7 +65,8 @@ All notable changes are listed here. The format follows
     read path is one filtered query for each grant kind.
   - `EntityFrameworkEntitlementCatalogStore`: one row with a version; the in-code catalog seeds
     an empty database only; a different stored catalog logs Warning 6011; a save needs the stored
-    version.
+    version and clears the catalog cache only outside a host transaction (inside one, the host
+    calls `EntitlementCatalogCache.Invalidate()` after its commit).
   - `UseEntityFrameworkCoreStore<TContext>(seedCatalogIfEmpty)` on the entitlements builder.
   - Startup check: another database provider, or a model without the tables, throws
     `StoreConfigurationException`.

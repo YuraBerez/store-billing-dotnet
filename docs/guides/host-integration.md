@@ -283,6 +283,9 @@ With the PostgreSQL store (`StoreBilling.Entitlements.EntityFrameworkCore`):
   work. The store never calls `SaveChanges`. To make a grant and your own rows one unit (for
   example a manual grant and its audit entry), call `Database.BeginTransactionAsync()` first: the
   store joins `Database.CurrentTransaction`, and your commit or rollback covers both.
+- A catalog save inside your transaction does not clear `EntitlementCatalogCache`, because the
+  save is not committed yet. Call `EntitlementCatalogCache.Invalidate()` after the commit, and not
+  after a rollback. Outside a transaction, the save clears the cache itself.
 - An `ApplyAsync` in the purchase endpoint does not need a transaction. The compare-and-set is
   atomic alone, and a later retry of the same snapshot gives `Stale`.
 - Do not read or change the entitlements tables with your own queries. The entity types are

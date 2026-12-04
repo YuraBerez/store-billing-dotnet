@@ -37,9 +37,12 @@ Option 2: the package `StoreBilling.Entitlements.EntityFrameworkCore`.
   `EntityFrameworkEntitlementStore` and `EntityFrameworkEntitlementCatalogStore`.
 - **PostgreSQL only.** The writes use PostgreSQL SQL. The stores check
   `Database.ProviderName` when they are created and throw `StoreConfigurationException` for another
-  provider. The package references only `Microsoft.EntityFrameworkCore.Relational`: 8.0.x for
-  `net8.0`, 10.0.x for `net10.0` (the lowest supported major; NuGet gives a host the higher
-  version that it references). The host brings `Npgsql.EntityFrameworkCore.PostgreSQL`.
+  provider. The package references only `Microsoft.EntityFrameworkCore.Relational`, with the
+  lowest version of the lowest supported major that has no known vulnerability in its dependency
+  graph (NuGetAudit): 8.0.10 for `net8.0` (8.0.0 to 8.0.8 bring a vulnerable
+  `Microsoft.Extensions.Caching.Memory`), 10.0.0 for `net10.0`. This is a lower bound: a host on
+  any later patch or major gets its own version from NuGet without a downgrade error (NU1605). Raise
+  the bound only for a new advisory. The host brings `Npgsql.EntityFrameworkCore.PostgreSQL`.
 - **One statement for each write.** `UpsertStoreGrantAsync` is `INSERT … ON CONFLICT (store,
   store_key) DO UPDATE SET … WHERE` same subject `AND observed_at < EXCLUDED.observed_at
   RETURNING (xmax = 0)`. The subject, `superseded_by` and `id` are not in the `SET` list. When no
@@ -61,7 +64,10 @@ Option 2: the package `StoreBilling.Entitlements.EntityFrameworkCore`.
   PostgreSQL keeps microseconds, so the store does too.
 - **Catalog.** The in-code catalog is the seed of an empty database only. When the stored
   catalog has other definitions, the first load logs Warning 6011. A save is accepted only with
-  the stored version, and it calls `EntitlementCatalogCache.Invalidate()`.
+  the stored version. Outside a host transaction it calls `EntitlementCatalogCache.Invalidate()`.
+  Inside one it does not, because EF Core gives no commit hook to the store: a clear before the
+  commit lets a reload cache the old catalog or one that a rollback removes. The host calls
+  `Invalidate()` after its commit.
 
 ## Consequences
 

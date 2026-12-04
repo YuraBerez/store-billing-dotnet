@@ -363,7 +363,9 @@ Then add a migration (`dotnet ef migrations add AddEntitlements`). The package s
   transaction, each statement commits alone.
 - The tables are read-only for your code: the entity types are internal. Use the stores.
 - The in-code catalog is written only to an empty database. Later edits go through
-  `IEntitlementCatalogStore.SaveCatalogAsync` with the version that you read.
+  `IEntitlementCatalogStore.SaveCatalogAsync` with the version that you read. A save inside your
+  transaction does not clear the catalog cache: call `EntitlementCatalogCache.Invalidate()` after
+  your commit.
 
 Decision: [ADR-0007](docs/adr/0007-ef-core-storage-in-host-dbcontext.md).
 

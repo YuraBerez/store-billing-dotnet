@@ -24,7 +24,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public Task<TestDatabase<TestDbContext>> CreateDatabaseAsync() => CreateDatabaseAsync<TestDbContext>(o => new TestDbContext(o));
 
     /// <summary>Creates a new database with the model of <typeparamref name="TContext"/>.</summary>
-    public async Task<TestDatabase<TContext>> CreateDatabaseAsync<TContext>(Func<DbContextOptions<TContext>, TContext> create)
+    public async Task<TestDatabase<TContext>> CreateDatabaseAsync<TContext>(Func<DbContextOptions<TContext>, TContext> create, bool createTables = true)
         where TContext : DbContext
     {
         var name = $"test_{Interlocked.Increment(ref databases):D4}_{Guid.NewGuid():N}"[..40];
@@ -39,8 +39,12 @@ public sealed class PostgresFixture : IAsyncLifetime
         var connectionString = new NpgsqlConnectionStringBuilder(container.GetConnectionString()) { Database = name, Pooling = false }.ConnectionString;
         var options = new DbContextOptionsBuilder<TContext>().UseNpgsql(connectionString).Options;
         var database = new TestDatabase<TContext>(connectionString, options, create);
-        await using var context = database.CreateContext();
-        await context.Database.EnsureCreatedAsync();
+        if (createTables)
+        {
+            await using var context = database.CreateContext();
+            await context.Database.EnsureCreatedAsync();
+        }
+
         return database;
     }
 }

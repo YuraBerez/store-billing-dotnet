@@ -79,6 +79,48 @@ public class DependencyInjectionTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_catalog_save_inside_a_host_transaction_leaves_the_cache_to_the_host()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        var services = Services(database, seed: true);
+        services.Configure<EntitlementOptions>(o => o.CatalogCacheDuration = TimeSpan.FromHours(1));
+        await using var provider = services.BuildServiceProvider();
+        var cache = provider.GetRequiredService<EntitlementCatalogCache>();
+        await ApplyAsync(provider);
+        Assert.True(await HasNoAdsAsync(provider));
+
+        // Rollback: the cache is not cleared, and the rolled-back catalog is never seen.
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+            var catalogStore = scope.ServiceProvider.GetRequiredService<IEntitlementCatalogStore>();
+            var current = await catalogStore.GetCatalogAsync();
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            Assert.True(await catalogStore.SaveCatalogAsync(EntitlementCatalog.Empty, current.Version));
+            Assert.True(await HasNoAdsAsync(provider));
+            await transaction.RollbackAsync();
+        }
+
+        cache.Invalidate();
+        Assert.True(await HasNoAdsAsync(provider));
+
+        // Commit: the host clears the cache after its commit.
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+            var catalogStore = scope.ServiceProvider.GetRequiredService<IEntitlementCatalogStore>();
+            var current = await catalogStore.GetCatalogAsync();
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            Assert.True(await catalogStore.SaveCatalogAsync(EntitlementCatalog.Empty, current.Version));
+            await transaction.CommitAsync();
+        }
+
+        Assert.True(await HasNoAdsAsync(provider));
+        cache.Invalidate();
+        Assert.False(await HasNoAdsAsync(provider));
+    }
+
+    [Fact]
     public async Task Parallel_applies_in_random_order_end_with_the_newest_snapshot()
     {
         var database = await postgres.CreateDatabaseAsync();
@@ -111,6 +153,18 @@ public class DependencyInjectionTests(PostgresFixture postgres)
 
         Assert.Same(hostStore, Assert.Single(services, d => d.ServiceType == typeof(IEntitlementStore)).ImplementationInstance);
         Assert.Throws<ArgumentNullException>(() => EntityFrameworkEntitlementsBuilderExtensions.UseEntityFrameworkCoreStore<TestDbContext>(null!));
+    }
+
+    private static async Task ApplyAsync(ServiceProvider provider)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IEntitlementService>().ApplyAsync(TestData.AppStoreSnapshot(), TestData.Alice, TestData.AliceToken, CancellationToken.None);
+    }
+
+    private static async Task<bool> HasNoAdsAsync(ServiceProvider provider)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IEntitlementService>().HasFeatureAsync(TestData.Alice, "no_ads");
     }
 
     private static ServiceCollection Services(TestDatabase<TestDbContext> database, bool seed)

@@ -29,7 +29,10 @@ public sealed class EntityFrameworkEntitlementCatalogStore : IEntitlementCatalog
     /// replaces a stored catalog. When the stored catalog has other definitions, the first load logs a
     /// Warning (event 6011). <see langword="null"/>: an empty database gives <see cref="EntitlementCatalog.Empty"/>.
     /// </param>
-    /// <param name="cache">The cache that the entitlement service reads; a save calls <see cref="EntitlementCatalogCache.Invalidate"/>.</param>
+    /// <param name="cache">
+    /// The cache that the entitlement service reads; a save outside a host transaction calls
+    /// <see cref="EntitlementCatalogCache.Invalidate"/> (see <see cref="SaveCatalogAsync"/>).
+    /// </param>
     /// <param name="logger">The logger; <see langword="null"/> writes nothing.</param>
     /// <exception cref="StoreConfigurationException">The provider is not PostgreSQL, or the model has no entitlements tables.</exception>
     public EntityFrameworkEntitlementCatalogStore(DbContext context, EntitlementCatalog? seed = null, EntitlementCatalogCache? cache = null, ILogger? logger = null)
@@ -75,7 +78,11 @@ public sealed class EntityFrameworkEntitlementCatalogStore : IEntitlementCatalog
     /// <remarks>
     /// One <c>UPDATE … WHERE version = expectedVersion</c>. When no catalog is stored,
     /// <paramref name="expectedVersion"/> <c>empty</c> (the version of <see cref="EntitlementCatalog.Empty"/>)
-    /// inserts it.
+    /// inserts it. Without a host transaction, a save calls <see cref="EntitlementCatalogCache.Invalidate"/>
+    /// at once. Inside <c>Database.CurrentTransaction</c> it does not touch the cache, because the save
+    /// is not committed yet: call <see cref="EntitlementCatalogCache.Invalidate"/> after your commit
+    /// (not after a rollback). Until then, this process sees the save after
+    /// <see cref="EntitlementOptions.CatalogCacheDuration"/>, as other instances do.
     /// </remarks>
     public async Task<bool> SaveCatalogAsync(EntitlementCatalog catalog, string expectedVersion, CancellationToken ct = default)
     {
@@ -98,7 +105,13 @@ public sealed class EntityFrameworkEntitlementCatalogStore : IEntitlementCatalog
             return false;
         }
 
-        cache?.Invalidate();
+        // Inside a host transaction the save is not committed yet: a reload now would cache the old
+        // catalog, or a catalog that a rollback removes. The host invalidates after its commit.
+        if (context.Database.CurrentTransaction is null)
+        {
+            cache?.Invalidate();
+        }
+
         return true;
     }
 
