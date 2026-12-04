@@ -500,6 +500,12 @@ Write rules:
 - **UTC.** Every `DateTimeOffset` is converted with `ToUniversalTime()` before it is written or
   used as a parameter (Npgsql rejects a non-zero offset for `timestamptz`). Reads return
   offset 0. A value converter on every time column enforces it for EF-tracked reads too.
+- **Untracked reads, read-only entities (plan review round 2, for PR-D).** Every store read uses
+  `AsNoTracking` (or raw SQL), so a read after a raw SQL write in the same context returns the new
+  state, not a tracked old instance. The entities are read-only for the host: the interface does
+  not expose public `DbSet`s that the host could load and save over a compare-and-set result (the
+  store uses `Set<T>()` inside), or the docs mark them read-only. Test: read, upsert, read in one
+  context returns the new state.
 
 ## 5. Behavior
 

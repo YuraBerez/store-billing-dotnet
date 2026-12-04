@@ -231,13 +231,13 @@ public sealed class GooglePlayNotificationParser : IGooglePlayNotificationParser
     private async Task<(SubscriptionSnapshot Snapshot, SubscriptionPurchaseV2 Raw)> GetSubscriptionAsync(string token, CancellationToken ct)
     {
         var raw = await client.GetSubscriptionAsync(token, ct).ConfigureAwait(false);
-        return (GooglePlayMapper.ToSubscriptionSnapshot(token, raw), raw);
+        return (GooglePlayMapper.ToSubscriptionSnapshot(token, raw) with { ObservedAt = client.TimeProvider.GetUtcNow() }, raw);
     }
 
     private async Task<PurchaseSnapshot> GetPurchaseAsync(string token, CancellationToken ct)
     {
         var raw = await client.GetProductPurchaseAsync(token, ct).ConfigureAwait(false);
-        return GooglePlayMapper.ToPurchaseSnapshot(token, raw);
+        return GooglePlayMapper.ToPurchaseSnapshot(token, raw) with { ObservedAt = client.TimeProvider.GetUtcNow() };
     }
 
     private static int BlockCount(DeveloperNotification payload) =>

@@ -1,1 +1,11 @@
 #nullable enable
+StoreBilling.LineItem.ExpiresAt.get -> System.DateTimeOffset?
+StoreBilling.LineItem.ExpiresAt.init -> void
+StoreBilling.LineItem.PlanId.get -> string?
+StoreBilling.LineItem.PlanId.init -> void
+StoreBilling.PurchaseSnapshot.ObservedAt.get -> System.DateTimeOffset?
+StoreBilling.PurchaseSnapshot.ObservedAt.init -> void
+StoreBilling.SubscriptionSnapshot.LineItems.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.LineItem!>!
+StoreBilling.SubscriptionSnapshot.LineItems.init -> void
+StoreBilling.SubscriptionSnapshot.ObservedAt.get -> System.DateTimeOffset?
+StoreBilling.SubscriptionSnapshot.ObservedAt.init -> void

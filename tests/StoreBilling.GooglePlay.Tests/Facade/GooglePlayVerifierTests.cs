@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Time.Testing;
 using StoreBilling.GooglePlay.Tests.Fakes;
 
 namespace StoreBilling.GooglePlay.Tests.Facade;
@@ -71,6 +72,30 @@ public sealed class GooglePlayVerifierTests
         Assert.Equal(["premium_monthly"], snapshot.ProductIds);
         Assert.Equal(SubscriptionStatus.Active, snapshot.Status);
         Assert.EndsWith(SubscriptionPath + ApiHarness.Token, Assert.Single(handler.Requests).Uri.AbsoluteUri, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Verified_snapshots_are_observed_after_the_api_response()
+    {
+        var clock = new FakeTimeProvider(ApiHarness.Now);
+        var handler = FakeHttpMessageHandler.Route(request =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(2));
+            return FakeHttpMessageHandler.Response(
+                HttpStatusCode.OK,
+                request.RequestUri!.AbsoluteUri.Contains(ProductPath, StringComparison.Ordinal) ? ProductJson() : SubscriptionJson());
+        });
+        var options = ApiHarness.Options();
+        var verifier = new GooglePlayVerifier(
+            ApiHarness.Client(handler, options, timeProvider: clock),
+            Microsoft.Extensions.Options.Options.Create(options),
+            new ListLogger<GooglePlayVerifier>());
+
+        var subscription = await verifier.VerifySubscriptionAsync(Proof());
+        Assert.Equal(ApiHarness.Now.AddSeconds(2), subscription.ObservedAt);
+
+        var purchase = await verifier.VerifyPurchaseAsync(Proof("lifetime_unlock"));
+        Assert.Equal(ApiHarness.Now.AddSeconds(4), purchase.ObservedAt);
     }
 
     [Fact]

@@ -81,6 +81,9 @@ public sealed class AppStoreServerApiClient : IDisposable
 
     internal AppStoreTokenGenerator TokenGenerator { get; }
 
+    /// <summary>The clock of the client. The verifier reads the observed time of a snapshot from it.</summary>
+    internal TimeProvider TimeProvider => timeProvider;
+
     /// <summary>
     /// Releases the private key when this client created it (the public constructor). A client
     /// that dependency injection created does not own the key, so this call does nothing.

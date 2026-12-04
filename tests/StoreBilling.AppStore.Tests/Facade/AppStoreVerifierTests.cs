@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using StoreBilling.AppStore.Tests.Fakes;
 using StoreBilling.AppStore.Tests.TestPki;
 
@@ -39,6 +40,29 @@ public sealed class AppStoreVerifierTests : IDisposable
         Assert.True(snapshot.AutoRenews);
         Assert.All(handler.Requests, r => Assert.Equal(SandboxHost, r.Uri.Host));
         Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Subscription_is_observed_after_the_last_api_response()
+    {
+        var clock = new FakeTimeProvider(ApiHarness.Now);
+        AddTransactionInfo(ProductionHost, TestPayloads.TransactionId, Transaction("Production"));
+        AddStatuses(ProductionHost, TestPayloads.OriginalTransactionId, Transaction("Production"), Renewal("Production"), status: 1);
+        foreach (var (route, respond) in routes.ToList())
+        {
+            routes[route] = () =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                return respond();
+            };
+        }
+
+        var (verifier, handler) = Create(clock: clock);
+
+        var snapshot = await verifier.VerifySubscriptionAsync(Proof(TestPayloads.TransactionId));
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(ApiHarness.Now.AddSeconds(2), snapshot.ObservedAt);
     }
 
     [Fact]
@@ -215,6 +239,7 @@ public sealed class AppStoreVerifierTests : IDisposable
         var snapshot = await verifier.VerifyPurchaseAsync(Proof(Sign(OneTime("Non-Consumable")), "lifetime_unlock"));
 
         Assert.Equal(PurchaseState.Refunded, snapshot.State);
+        Assert.Equal(ApiHarness.Now, snapshot.ObservedAt);
         Assert.Single(handler.Requests);
     }
 
@@ -312,7 +337,7 @@ public sealed class AppStoreVerifierTests : IDisposable
         routes[Key(host, "/inApps/v1/subscriptions/" + requestedId)] = () => FakeHttpMessageHandler.Response(HttpStatusCode.OK, body);
     }
 
-    private (AppStoreVerifier Verifier, FakeHttpMessageHandler Handler) Create(Action<AppStoreOptions>? configure = null)
+    private (AppStoreVerifier Verifier, FakeHttpMessageHandler Handler) Create(Action<AppStoreOptions>? configure = null, TimeProvider? clock = null)
     {
         var handler = FakeHttpMessageHandler.Route(uri =>
             routes.TryGetValue(uri.Host + uri.AbsolutePath, out var respond)
@@ -325,7 +350,7 @@ public sealed class AppStoreVerifierTests : IDisposable
         });
         var signedDataVerifier = new SignedDataVerifier(
             Options.Create(options), TimeProvider.System, NullLogger<SignedDataVerifier>.Instance);
-        var client = ApiHarness.Client(handler, options);
+        var client = ApiHarness.Client(handler, options, clock);
         return (new AppStoreVerifier(signedDataVerifier, client, Options.Create(options), NullLogger<AppStoreVerifier>.Instance), handler);
     }
 }

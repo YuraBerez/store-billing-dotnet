@@ -9,7 +9,7 @@ public class AppStoreMapperTests
     [Fact]
     public void Subscription_maps_every_field()
     {
-        var transaction = Subscription() with { OfferType = 4, RevocationReason = null };
+        var transaction = Subscription() with { OfferType = 4, OfferIdentifier = "winback_offer", RevocationReason = null };
         var renewal = new JwsRenewalInfo
         {
             OriginalTransactionId = TestPayloads.OriginalTransactionId,
@@ -26,6 +26,8 @@ public class AppStoreMapperTests
         Assert.Equal(TestPayloads.OriginalTransactionId, snapshot.SubscriptionId);
         Assert.Equal(TestPayloads.TransactionId, snapshot.LatestTransactionId);
         Assert.Equal([TestPayloads.ProductId], snapshot.ProductIds);
+        Assert.Equal([new LineItem { ProductId = TestPayloads.ProductId, OfferId = "winback_offer" }], snapshot.LineItems);
+        Assert.Null(snapshot.ObservedAt);
         Assert.Equal(SubscriptionStatus.GracePeriod, snapshot.Status);
         Assert.Equal(Purchase.AddDays(-30), snapshot.StartedAt);
         Assert.Equal(Purchase.AddDays(30), snapshot.ExpiresAt);
@@ -51,6 +53,7 @@ public class AppStoreMapperTests
         Assert.Null(snapshot.GracePeriodEndsAt);
         Assert.Null(snapshot.Price);
         Assert.Equal(SubscriptionStatus.Unknown, snapshot.Status);
+        Assert.Equal([new LineItem { ProductId = TestPayloads.ProductId }], snapshot.LineItems);
     }
 
     [Theory]

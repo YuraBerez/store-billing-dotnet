@@ -186,6 +186,7 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
         Assert.Equal("lifetime_unlock", notification.ProductId);
         Assert.Equal(StoreEnvironment.Sandbox, notification.Environment);
         Assert.Equal(PurchaseState.Purchased, notification.Purchase!.State);
+        Assert.Equal(ApiHarness.Now, notification.Purchase.ObservedAt);
         Assert.EndsWith("productsv2/tokens/test-token-0001", Assert.Single(api.Requests).Uri.AbsoluteUri, StringComparison.Ordinal);
     }
 
@@ -203,6 +204,18 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
         Assert.Equal(NotificationKind.SubscriptionRevoked, notification.Kind);
         Assert.Equal(SubscriptionStatus.Revoked, notification.Subscription!.Status);
         Assert.Equal(reason, notification.Subscription.RevocationReason);
+    }
+
+    [Fact]
+    public async Task Resolved_snapshots_are_observed_at_the_fetch_time()
+    {
+        api = FakeHttpMessageHandler.Json(HttpStatusCode.OK, SubscriptionJson("SUBSCRIPTION_STATE_EXPIRED"));
+
+        var revoked = await Pull(Parser(), Notification(SubscriptionBlock(12)));
+        var refunded = await Pull(Parser(), Notification(VoidedBlock(1, 1)));
+
+        Assert.Equal(ApiHarness.Now, revoked.Subscription!.ObservedAt);
+        Assert.Equal(ApiHarness.Now, refunded.Subscription!.ObservedAt);
     }
 
     [Fact]

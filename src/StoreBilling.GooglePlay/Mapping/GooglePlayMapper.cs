@@ -47,6 +47,17 @@ public static class GooglePlayMapper
             Environment = subscription.TestPurchase.HasValue ? StoreEnvironment.Sandbox : StoreEnvironment.Production,
             SubscriptionId = purchaseToken,
             ProductIds = items.Select(i => i.ProductId).OfType<string>().Distinct(StringComparer.Ordinal).ToList(),
+            LineItems = items
+                .Select((item, index) => (Item: item, ExpiresAt: expiries[index]))
+                .Where(i => i.Item.ProductId is not null)
+                .Select(i => new LineItem
+                {
+                    ProductId = i.Item.ProductId!,
+                    PlanId = i.Item.OfferDetails?.BasePlanId,
+                    OfferId = i.Item.OfferDetails?.OfferId,
+                    ExpiresAt = i.ExpiresAt,
+                })
+                .ToList(),
             Status = status,
             ExpiresAt = expiresAt,
             GracePeriodEndsAt = status == SubscriptionStatus.GracePeriod ? expiresAt : null,
@@ -91,6 +102,7 @@ public static class GooglePlayMapper
                     ProductId = i.ProductId!,
                     Quantity = i.ProductOfferDetails?.Quantity ?? 1,
                     PurchaseOptionId = i.ProductOfferDetails?.PurchaseOptionId,
+                    PlanId = i.ProductOfferDetails?.PurchaseOptionId,
                     OfferId = i.ProductOfferDetails?.OfferId,
                 })
                 .ToList(),

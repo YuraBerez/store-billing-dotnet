@@ -48,6 +48,24 @@ public sealed class AppStoreNotificationParserTests : IDisposable
     }
 
     [Fact]
+    public async Task Snapshots_are_observed_at_the_signed_date_of_the_notification()
+    {
+        var signedDate = TestPayloads.SignedDate.AddMinutes(5);
+        var subscriptionPayload = Notification("DID_RENEW", null, TestPayloads.Transaction(), TestPayloads.RenewalInfo());
+        subscriptionPayload["signedDate"] = signedDate.ToUnixTimeMilliseconds();
+        var oneTime = TestPayloads.Transaction();
+        oneTime["type"] = "Non-Consumable";
+        var purchasePayload = Notification("ONE_TIME_CHARGE", null, oneTime, renewal: null);
+        purchasePayload["signedDate"] = signedDate.ToUnixTimeMilliseconds();
+
+        var subscription = await Parser().ParseAsync(Sign(subscriptionPayload));
+        var purchase = await Parser().ParseAsync(Sign(purchasePayload));
+
+        Assert.Equal(signedDate, subscription.Subscription!.ObservedAt);
+        Assert.Equal(signedDate, purchase.Purchase!.ObservedAt);
+    }
+
+    [Fact]
     public async Task Data_without_signed_values_has_no_snapshot()
     {
         var payload = Notification("TEST", null, transaction: null, renewal: null);

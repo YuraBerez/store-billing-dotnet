@@ -35,6 +35,14 @@ public sealed record PurchaseSnapshot
     /// <summary>Whether the purchase is acknowledged. Always <see langword="true"/> for the App Store.</summary>
     public bool IsAcknowledged { get; init; } = true;
 
+    /// <summary>
+    /// When the library read this state from the store: the clock time after the store API
+    /// response, or the signed date of the notification for a snapshot taken from a signed App Store
+    /// notification. <see langword="null"/> for a snapshot that the host builds itself. It is part of
+    /// record equality.
+    /// </summary>
+    public DateTimeOffset? ObservedAt { get; init; }
+
     /// <summary>Returns <see langword="true"/> when the purchase grants access.</summary>
     public bool GrantsAccess() => State == PurchaseState.Purchased;
 

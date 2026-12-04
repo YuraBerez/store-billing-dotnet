@@ -68,7 +68,7 @@ public sealed class GooglePlayVerifier : IStoreVerifier
     {
         CheckProof(proof);
         var subscription = await client.GetSubscriptionAsync(proof.Token, ct).ConfigureAwait(false);
-        var snapshot = GooglePlayMapper.ToSubscriptionSnapshot(proof.Token, subscription);
+        var snapshot = GooglePlayMapper.ToSubscriptionSnapshot(proof.Token, subscription) with { ObservedAt = client.TimeProvider.GetUtcNow() };
         CheckEnvironment(snapshot.Environment);
         return snapshot;
     }
@@ -88,7 +88,7 @@ public sealed class GooglePlayVerifier : IStoreVerifier
         CheckProof(proof);
         var purchase = await client.GetProductPurchaseAsync(proof.Token, ct).ConfigureAwait(false);
         CheckProduct(purchase, proof.ProductId);
-        var snapshot = GooglePlayMapper.ToPurchaseSnapshot(proof.Token, purchase);
+        var snapshot = GooglePlayMapper.ToPurchaseSnapshot(proof.Token, purchase) with { ObservedAt = client.TimeProvider.GetUtcNow() };
         CheckEnvironment(snapshot.Environment);
         return snapshot;
     }
