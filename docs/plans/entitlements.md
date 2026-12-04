@@ -1,6 +1,10 @@
 # Plan: entitlements model (product → entitlement → feature)
 
-Status: PLAN. Waiting for review. No production code until the plan is approved.
+Status: PLAN, round 2. The round 1 review (CHANGES) is addressed: supersede only after the new
+purchase is paid (5.1 step 6), refunds and revokes win over the binding checks (5.1 step 0),
+PostgreSQL-only atomic writes (4), a filtered read query and a singleton catalog cache (5.3), the
+Stripe key and one token rule (5.1 step 3, 7). Q1–Q9 are decisions (section 13). No production
+code until the plan is approved.
 Issue: #37. Related: #38 (Stripe as a third store; this model must fit it), and the consumer
 AdminKit (`YuraBerez/admin-kit-dotnet#12`): its subscriptions module maps store products to
 entitlements and shows and creates manual grants. AdminKit combines grants through
@@ -20,7 +24,7 @@ In scope:
   `HasFeatureAsync` and `GetAccessAsync` computed at read time, storage contracts and an in-memory
   store.
 - New package `StoreBilling.Entitlements.EntityFrameworkCore`: the storage model for a host
-  `DbContext` and an EF Core store. Tested on PostgreSQL (section 4, Q1).
+  `DbContext` and an EF Core store. PostgreSQL only (section 4, Q1).
 - ADR-0006 (entitlements as an optional stateful layer, amends ADR-0001 and ADR-0003) and ADR-0007
   (EF Core storage shape).
 - Host guide and architecture updates.
@@ -35,13 +39,14 @@ storage, a ready-made reconciliation job, events or an outbox, the Stripe packag
 |---|---|---|
 | R1 | A missing `AccountToken` binds to nobody: no grant | 5.1 step 3 |
 | R2 | Compare `AccountToken` with the subject's token as UUIDs (case does not matter); a mismatch gives no grant | 5.1 step 3 |
+| R2a | The token check only stops a grant. It never stops a snapshot that removes access from a stored purchase | 5.1 step 0 |
 | R3 | Grant from `snapshot.ProductIds` / line items, never from `PurchaseProof.ProductId` | 5.1: the API takes only snapshots |
 | R4 | Only `Active` (before `ExpiresAt`) and `GracePeriod` (before `GracePeriodEndsAt`) grant; `Pending`, `OnHold`, `Paused`, `Expired`, `Unknown` do not | 5.3, `GrantsAccess(now)` |
 | R5 | Remove access at once on `Refunded` and `Revoked`, not at the end of the period | 5.3: the stored status is read at every check |
 | R6 | Decide from a fresh snapshot; the last fresh snapshot wins | 5.2 |
 | R7 | Keep `SubscriptionId` unique per user | 5.1 step 4, unique key in storage |
 | R8 | Do not cache the access result | 5.3: computed at read time with `now` |
-| R9 | An upgrade, downgrade or resubscription on Google Play gives a new token with `LinkedPurchaseToken`; the old purchase must stop granting | 5.1 step 6 |
+| R9 | An upgrade, downgrade or resubscription on Google Play gives a new token with `LinkedPurchaseToken`; the old purchase stops granting when the new one is paid, not before | 5.1 step 6 |
 
 ## 3. Public API
 
@@ -57,7 +62,8 @@ public sealed record LineItem
     // existing: ProductId, Quantity, PurchaseOptionId, OfferId
 
     /// Google Play: base plan ID (subscriptions) or purchase option ID (one-time products,
-    /// the same value as PurchaseOptionId). Stripe: price ID. App Store: null.
+    /// the same value as PurchaseOptionId, so the catalog has one match rule).
+    /// Stripe: price ID. App Store: null.
     public string? PlanId { get; init; }
 
     /// The end of the paid period of this item, if the store gives one per item.
@@ -94,6 +100,10 @@ Store) and to the fetch time when `ResolveState = true` (Google Play).
 
 `ObservedAt` is a new field and not a version from the store. It is the best order key the
 library has (section 5.2, risk table).
+
+These changes are additive and go in 0.2.0. The CHANGELOG says that the record equality of
+`SubscriptionSnapshot` and `PurchaseSnapshot` now includes `ObservedAt` (and `LineItems`, by
+reference, like `ProductIds`), so two reads of the same state are not equal any more.
 
 ### 3.2 `StoreBilling.Entitlements` — catalog
 
@@ -201,6 +211,7 @@ public sealed record StoreGrant
     public PurchaseState? PurchaseState { get; init; }             // Kind = Purchase
     public DateTimeOffset? ExpiresAt { get; init; }
     public DateTimeOffset? GracePeriodEndsAt { get; init; }
+    public string? LinkedStoreKey { get; init; }                   // LinkedPurchaseToken of the last snapshot
     public string? SupersededBy { get; init; }                     // StoreKey of the new purchase
     public required DateTimeOffset ObservedAt { get; init; }
     public required DateTimeOffset UpdatedAt { get; init; }
@@ -240,10 +251,20 @@ public interface IEntitlementStore
     Task<StoreGrantWriteResult> UpsertStoreGrantAsync(StoreGrant grant, CancellationToken ct = default);
 
     /// Sets SupersededBy on the old row if it is null. Idempotent. No-op if the row is absent.
+    /// The service calls it only when the new grant gives access (5.1 step 6).
     Task MarkSupersededAsync(Store store, string oldStoreKey, string newStoreKey,
         CancellationToken ct = default);
 
-    Task<IReadOnlyList<StoreGrant>> ListStoreGrantsAsync(EntitlementSubject subject, CancellationToken ct = default);
+    /// Read path (5.3): only rows that can give access at now, filtered in the query:
+    /// store grants with SupersededBy null and (Active and ExpiresAt null or > now, or
+    /// GracePeriod and GracePeriodEndsAt null or > now, or PurchaseState Purchased);
+    /// manual grants with RevokedAt null, StartsAt <= now and EndsAt null or > now.
+    Task<ActiveGrants> ListActiveGrantsAsync(EntitlementSubject subject, DateTimeOffset now,
+        CancellationToken ct = default);
+
+    /// Admin view: the whole history of the subject, newest first, paged.
+    Task<IReadOnlyList<StoreGrant>> ListStoreGrantsAsync(EntitlementSubject subject, int skip, int take,
+        CancellationToken ct = default);
 
     /// For a reconciliation job: grants not superseded, with ExpiresAt before expiresBefore and
     /// ObservedAt before observedBefore, oldest ObservedAt first.
@@ -256,11 +277,16 @@ public interface IEntitlementStore
     Task<bool> RevokeManualGrantAsync(Guid id, DateTimeOffset revokedAt, string revokedBy,
         string? reason, CancellationToken ct = default);
 
-    Task<IReadOnlyList<ManualGrant>> ListManualGrantsAsync(EntitlementSubject subject, CancellationToken ct = default);
+    Task<IReadOnlyList<ManualGrant>> ListManualGrantsAsync(EntitlementSubject subject, int skip, int take,
+        CancellationToken ct = default);
 
     /// Account deletion: removes the subject's store grants and manual grants.
     Task DeleteSubjectAsync(EntitlementSubject subject, CancellationToken ct = default);
 }
+```
+
+```csharp
+public sealed record ActiveGrants(IReadOnlyList<StoreGrant> StoreGrants, IReadOnlyList<ManualGrant> ManualGrants);
 ```
 
 `InMemoryEntitlementStore` and `InMemoryEntitlementCatalogStore` ship in the package, for tests,
@@ -285,6 +311,13 @@ public enum ApplyOutcome
 public sealed record ApplyResult(ApplyOutcome Outcome, StoreGrant? Grant)
 {
     public bool Succeeded => Outcome is ApplyOutcome.Applied or ApplyOutcome.Stale;
+
+    /// Set when a snapshot that removes access was stored although a binding check failed
+    /// (5.1 step 0): AccountTokenMissing, AccountTokenMismatch or BoundToOtherSubject.
+    public ApplyOutcome? BindingIssue { get; init; }
+
+    /// True when this call marked the linked old purchase as superseded.
+    public bool SupersededLinked { get; init; }
 }
 
 public sealed record ActiveEntitlement(string Key)
@@ -363,10 +396,12 @@ services.AddStoreBilling()
 ```
 
 - `AddEntitlements` registers `IEntitlementService` (scoped, because an EF store is scoped),
+  `EntitlementCatalogCache` (singleton, 5.3),
   `EntitlementOptions` (`AcceptedEnvironments`, `RequireAccountToken = true`,
   `CatalogCacheDuration = 30 s`), and `TimeProvider.System` with `TryAdd`.
 - The in-code catalog becomes a read-only `IEntitlementCatalogProvider`. With a store that holds
-  the catalog (EF), the in-code catalog is only a seed for an empty database (Q6).
+  the catalog (EF), the in-code catalog is only a seed for an empty database (Q6). When the stored
+  catalog differs from the in-code one, the first load logs a Warning (event 6011).
 - A host that binds the catalog from configuration builds a `CatalogDefinition` (plain POCO lists
   of features, entitlements and products) from its own `IConfiguration` and calls
   `e.AddCatalog(definition)`. The package takes no `Microsoft.Extensions.Configuration`
@@ -384,6 +419,7 @@ StoreBilling.Entitlements.EntityFrameworkCore
                                      deps: StoreBilling.Entitlements,
                                            Microsoft.EntityFrameworkCore.Relational
                                            (8.0.x for net8.0, 10.0.x for net10.0)
+                                     PostgreSQL only (Npgsql provider from the host)
                                      not AOT-compatible (EF Core)
 ```
 
@@ -401,9 +437,15 @@ AdminKit 0.2 needs manual grants and an editable catalog in PostgreSQL. A host w
 needs the same tables for store grants. If each consumer writes its own `IEntitlementStore`,
 the compare-and-set (5.2) is written several times, and that is the part that is easy to get wrong.
 So the package ships, in the last PR (PR-D), after the model is stable. If the review prefers to
-defer it, PR-A to PR-C are useful alone with a host-written store (Q1).
+defer it, PR-A to PR-C are useful alone with a host-written store. Decision: ship it (Q1).
 
 ### Shape of the EF Core package (ADR-0007)
+
+PostgreSQL only. The package does not claim SQLite or other providers: the atomic writes below
+use PostgreSQL SQL, and EF SQLite cannot compare or order `DateTimeOffset` in SQL. At startup the
+store checks `Database.ProviderName` and throws `StoreConfigurationException` for another
+provider. The package references `Microsoft.EntityFrameworkCore.Relational` only; the host
+already references `Npgsql.EntityFrameworkCore.PostgreSQL`.
 
 The model is applied to the host's own `DbContext`, like ASP.NET Core Identity. No own
 `DbContext`, no shipped migrations:
@@ -422,51 +464,92 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 }
 ```
 
-Reasons:
-
-- The host owns migrations, the provider, the schema and the transaction. AdminKit puts the
-  tables in its own context (schema `admin`, prefix `billing_`) and gets one transaction with its
-  audit entry.
-- The model is provider-neutral: `timestamptz`-safe `DateTimeOffset` columns, string enums, line
-  items in a child table (not `jsonb`), the catalog as one row with a version column and a JSON text
-  column written with the source-generated `System.Text.Json` context. The compare-and-set uses
-  `ExecuteUpdateAsync` with a `WHERE ObservedAt < @new` condition plus a unique index on
-  `(Store, StoreKey)`, so it works on any relational provider.
-- Tested on PostgreSQL (Testcontainers) and SQLite. Other providers are "should work".
+Reasons: the host owns migrations, the schema and the transaction. AdminKit puts the tables in
+its own context (schema `admin`, prefix `billing_`) and gets one transaction with its audit entry.
 
 Tables: `store_grants` (PK `id`, unique `(store, store_key)`, index `(subject_type, subject_id)`,
-index `(expires_at, observed_at)` for reconciliation), `store_grant_items`, `manual_grants`
-(PK `id`, index `(subject_type, subject_id)`), `catalog` (one row: `version`, `definition`).
+partial index `(subject_type, subject_id) WHERE superseded_by IS NULL` for the read path, index
+`(expires_at, observed_at)` for reconciliation; line items in a `text` JSON column `items`),
+`manual_grants` (PK `id`, index `(subject_type, subject_id)`), `catalog` (one row: PK `id = 1`,
+`version`, `definition` JSON text). JSON is written with the source-generated `System.Text.Json`
+context. One grant is one row, so every grant write is one statement.
+
+Write rules:
+
+- **Atomic compare-and-set.** `UpsertStoreGrantAsync` is one statement:
+  `INSERT … ON CONFLICT (store, store_key) DO UPDATE SET <snapshot columns, items> WHERE
+  store_grants.subject_type = EXCLUDED.subject_type AND store_grants.subject_id =
+  EXCLUDED.subject_id AND store_grants.observed_at < EXCLUDED.observed_at RETURNING (xmax = 0)`.
+  A returned row with `true` is `Inserted`, `false` is `Updated`. No returned row: one `SELECT`
+  of the subject tells `BoundToOtherSubject` from `Stale`. `subject_*`, `superseded_by` and `id`
+  are not in the `SET` list. Two parallel first inserts cannot fail on the unique index: the
+  second one becomes the conditional update. A unique-index error never aborts the host's
+  transaction.
+- **Catalog.** Seed: `INSERT … ON CONFLICT (id) DO NOTHING`. Save: `UPDATE … SET version = @new,
+  definition = @d WHERE id = 1 AND version = @expected`; zero rows → `false`.
+- **Supersede and revoke.** `UPDATE … WHERE superseded_by IS NULL` and
+  `UPDATE … WHERE revoked_at IS NULL`; one statement each.
+- **SQL is built from the EF model** (schema, table and column names from `IEntityType`
+  metadata, quoted) with all values as parameters. No string values in SQL text.
+- **Transaction.** The store never calls `SaveChanges`, so it never flushes the host's tracked
+  changes. Its statements run at once on the context's connection and join
+  `Database.CurrentTransaction` when there is one. To commit a grant with its own data (AdminKit:
+  with the audit entry), the host starts the transaction before the call. Without one, each
+  statement commits alone, which is safe because each write is one statement. The XML docs and
+  the README say this.
+- **UTC.** Every `DateTimeOffset` is converted with `ToUniversalTime()` before it is written or
+  used as a parameter (Npgsql rejects a non-zero offset for `timestamptz`). Reads return
+  offset 0. A value converter on every time column enforces it for EF-tracked reads too.
 
 ## 5. Behavior
 
 ### 5.1 `ApplyAsync(SubscriptionSnapshot snapshot, subject, subjectAccountToken)`
 
+0. **A snapshot that removes access always lands (R2a, R5).** Find the row on
+   `(Store, StoreKey)`. If it exists and the new snapshot does not give access
+   (`GrantsAccess(now)` is false: `Refunded`, `Revoked`, `Expired`, `OnHold`, …), skip steps
+   1 and 3 and the subject check: store the snapshot under the stored `Subject` (ordering of 5.2
+   still applies). If a check would have failed, log a Warning (event 6003) and set
+   `ApplyResult.BindingIssue`. Reason: the stored owner is known, and the App Store can change
+   `appAccountToken` after a purchase. A token check must never keep access alive.
 1. `snapshot.Environment` not in `AcceptedEnvironments` → `EnvironmentNotAccepted`.
 2. `observedAt = snapshot.ObservedAt ?? now`. A null value is logged once per call at Debug.
-3. Account binding (R1, R2), when `RequireAccountToken` (default):
-   `Guid.TryParse` both `snapshot.AccountToken` and `subjectAccountToken`. A missing or not
-   parsable token on either side → `AccountTokenMissing`. Not equal → `AccountTokenMismatch`.
-   Non-UUID tokens (Stripe sends the host's own user ID, #38) compare with `string.Equals`
-   ordinal when both are not UUIDs. With `RequireAccountToken = false` the step is skipped; R7
-   still protects the binding.
+3. Account binding (R1, R2), when `RequireAccountToken` (default). One compare function for all
+   stores:
+
+   | Snapshot token | Subject token | Result |
+   |---|---|---|
+   | null or empty | any | `AccountTokenMissing` |
+   | any | null or empty | `AccountTokenMissing` |
+   | UUID | UUID | equal as `Guid` → pass; else `AccountTokenMismatch` |
+   | not a UUID | not a UUID | ordinal equal → pass; else `AccountTokenMismatch` (Stripe sends the host's own user ID, #38) |
+   | UUID | not a UUID (or the other way) | `AccountTokenMismatch` |
+
+   With `RequireAccountToken = false` the step is skipped; R7 still protects the binding.
 4. `StoreGrant` from the snapshot: `StoreKey = SubscriptionId`; `Items = LineItems`, or one item
-   per `ProductIds` entry when `LineItems` is empty (R3; a snapshot from an older store package).
+   per `ProductIds` entry when `LineItems` is empty (R3; a snapshot from an older store package);
+   `LinkedStoreKey = LinkedPurchaseToken`.
 5. `UpsertStoreGrantAsync` → `Inserted`/`Updated` → `Applied`; `Stale` → `Stale`;
    `BoundToOtherSubject` → `BoundToOtherSubject` (R7).
-6. If `snapshot.LinkedPurchaseToken` is set (Google Play, R9) and the result is `Applied`:
-   `MarkSupersededAsync(GooglePlay, LinkedPurchaseToken, SubscriptionId)`. The old grant stops
-   granting at once, also when Google still shows it `Active` for a short time.
+6. **Supersede only a paid replacement (R9).** If `LinkedStoreKey` is set and the result is
+   `Applied` or `Stale`, read the stored grant. Only if it `GrantsAccess(now)`, call
+   `MarkSupersededAsync(store, LinkedStoreKey, StoreKey)`. It is idempotent, so it is tried again on
+   every later apply until the new purchase is paid. A `Pending`, `OnHold`, `Paused` or `Expired`
+   new token never supersedes: the old purchase keeps the access it still pays for.
+   Scenario: an upgrade is bought with a slow payment method. Token B (linked to A) is
+   `Pending` → A keeps access. The payment is cancelled → B `Expired` → A keeps access. The user
+   buys again → token C (linked to A) `Active` → A is superseded, C grants. A late snapshot of B
+   changes nothing for A.
 7. Return the stored grant.
 
 `ApplyAsync(PurchaseSnapshot …)`: the same steps. `StoreKey = PurchaseToken ?? TransactionId`
 (null → `MissingStoreKey`), `Items = LineItems`, `PurchaseState`, no expiry. Only `Purchased`
-grants (R4). `Refunded` and `Canceled` stop it at once (R5).
+grants (R4). `Refunded` and `Canceled` stop it at once (R5, step 0).
 
 ### 5.2 Concurrency: newest snapshot wins
 
 - The order key is `ObservedAt` (3.1). The store writes only when the new value is greater than
-  the stored one, in one atomic statement. Equal values keep the stored row (`Stale`). So two
+  the stored one, in one atomic statement (4). Equal values keep the stored row (`Stale`). So two
   workers that read the same subscription at t1 < t2 end with the t2 state in any order of writes.
 - A notification snapshot carries the signed date of the payload. A fresh API read after it has a
   later `ObservedAt`, so it wins, as the host guide asks (R6).
@@ -479,29 +562,36 @@ grants (R4). `Refunded` and `Canceled` stop it at once (R5).
 
 ### 5.3 Read path (`GetAccessAsync`, `HasFeatureAsync`)
 
-1. Load the catalog (cached for `CatalogCacheDuration`; a save through this process clears the
-   cache; other instances see it after the duration, Q9).
-2. Load the subject's store grants and manual grants (two queries).
-3. Store grant active at `now`: `SupersededBy is null` and
-   - subscription: `Active` and (`ExpiresAt` null or `> now`), or `GracePeriod` and
-     (`GracePeriodEndsAt` null or `> now`). The same rule as `SubscriptionSnapshot.GrantsAccess`;
-     both call one internal helper so they cannot drift;
-   - purchase: `PurchaseState == Purchased`.
+1. Get the catalog from `EntitlementCatalogCache` (singleton). For each catalog version it builds
+   once: a lookup `(Store, ProductId) → ProductMapping[]` (then `PlanId`/`OfferId` match in
+   memory) and `entitlement key → feature keys`. Invalidation: an entry lives for
+   `CatalogCacheDuration` (30 s); a save through `IEntitlementCatalogStore` in this process
+   replaces it at once; other instances see the save after at most 30 s.
+2. `ListActiveGrantsAsync(subject, now)`: two filtered queries (3.3); expired, superseded,
+   refunded and revoked rows and ended manual grants are not loaded. The cost does not grow with
+   the history of the subject (each Google resubscription adds a row).
+3. The service checks each returned row again in memory with the same rule
+   (`SubscriptionSnapshot.GrantsAccess` and `StoreGrant.GrantsAccess` call one internal helper, so
+   the SQL filter, the in-memory check and the core rule cannot drift; a test pins all three).
 4. For an active store grant, each item with (`item.ExpiresAt` null or `> now`, or status
-   `GracePeriod`) gives `catalog.ResolveEntitlements(store, item)`.
-5. Each manual grant with `IsActive(now)` gives its key.
+   `GracePeriod`) gives the catalog entitlements of the item.
+5. Each manual grant gives its key.
 6. Features are the union over the active entitlements. `EndsAt` per entitlement is the latest
    end of its sources (null if any source has no end).
-7. Nothing is written or cached (R8). `HasFeatureAsync` = `GetAccessAsync(...).HasFeature(key)`.
+7. No access result is written or cached (R8); only the catalog is cached.
+   `HasFeatureAsync` = `GetAccessAsync(...).HasFeature(key)`.
+
+The admin view uses `ListStoreGrantsAsync` / `ListManualGrantsAsync` (paged, full history).
 
 ### 5.4 `RefreshAsync(snapshot)` (worker and reconciliation)
 
-1. Find the grant on `(Store, StoreKey)`. Found → steps 1–2 and 4–6 of 5.1 with its `Subject`.
-   Account check: the snapshot token must equal the stored `AccountToken` (a store does not
-   change it; a change means a wrong row) → else `AccountTokenMismatch`.
+1. Find the grant on `(Store, StoreKey)`. Found → 5.1 with its `Subject` (step 0 first).
+   Account check for a snapshot that gives access: the table of 5.1 step 3 with the stored
+   `AccountToken` as the subject token. Both null: pass only when `RequireAccountToken = false`
+   (only then can a row without a token exist); else `AccountTokenMissing`.
 2. Not found and `LinkedPurchaseToken` is set → find the linked grant. Found → bind the new grant
    to its subject (Google: the new purchase belongs to the owner of the old one), with the same
-   account check against the linked grant. Then 5.1 steps 4–6.
+   account check against the linked grant's token. Then 5.1 steps 4–6 (supersede only when paid).
 3. Else → `NotBound`. The host can find the subject from `snapshot.AccountToken` and call
    `ApplyAsync`.
 
@@ -516,9 +606,10 @@ grants (R4). `Refunded` and `Canceled` stop it at once (R5).
 
 ### 5.6 Logging
 
-Event IDs 6001–6010: apply outcome other than `Applied`/`Stale` (Warning, with store,
-environment and outcome, never the token or the account token), superseded grant (Information),
-catalog reload (Debug). No subject ID at Information or higher (it can be personal data).
+Event IDs 6001–6011: apply outcome other than `Applied`/`Stale` (Warning, with store,
+environment and outcome, never the token or the account token), a removal stored with a binding
+issue (6003, Warning), superseded grant (Information), catalog reload (Debug), in-code catalog
+differs from the stored one (6011, Warning). No subject ID at Information or higher (it can be personal data).
 
 ## 6. Multi-app
 
@@ -537,13 +628,13 @@ different product IDs, which both stores allow (Q5).
 | Product `prod_…` | `ProductRef.ProductId` |
 | Price `price_…` | `ProductRef.PlanId` / `LineItem.PlanId` |
 | Subscription `sub_…` with several items | `SubscriptionSnapshot.SubscriptionId`, `LineItems` with per-item `ExpiresAt` (`current_period_end` is per item in current Stripe API versions) |
-| One-time payment / Checkout session | `PurchaseSnapshot`, `StoreKey` = `TransactionId` (payment intent or session ID; #38 decides) |
-| `client_reference_id` / metadata user ID | `AccountToken` (not a UUID: ordinal compare, 5.1 step 3) |
+| One-time payment / Checkout session | `PurchaseSnapshot`, `TransactionId` = `payment_intent` ID, so `StoreKey` = `pi_…`. Rule for #38: refund and dispute events carry `payment_intent`, not the Checkout session ID, so only this key is found again by later events |
+| `client_reference_id` / metadata user ID | `AccountToken`. Usually not a UUID: ordinal compare when both tokens are not UUIDs; one UUID and one non-UUID is a mismatch (5.1 step 3) |
 | Refund, dispute lost | `Refunded` / `Revoked` → access ends at once |
 | Price change on one subscription | Same `SubscriptionId`; no supersede needed |
 
-No change to this plan is needed for #38. The Stripe package must fill `LineItems.PlanId` and
-`ObservedAt`.
+No change to this plan is needed for #38. The Stripe package must fill `LineItems.PlanId`,
+`ObservedAt`, and `TransactionId = payment_intent` for one-time payments.
 
 ## 8. Tests
 
@@ -556,20 +647,35 @@ xUnit, no assertion library, `FakeTimeProvider`, synthetic IDs only (`com.exampl
 - **Catalog:** key validation; duplicates; unknown references; union matching with null and set
   `PlanId`/`OfferId`; `Version` changes on save; stale `expectedVersion` → `false`.
 - **Apply rules (table-driven, one row per R1–R9):** missing token on each side; case-different
-  UUIDs match; non-UUID ordinal compare; mismatch; `RequireAccountToken = false`; environment
-  filter; `ProductIds` fallback; purchase without key.
+  UUIDs match; non-UUID ordinal compare; one UUID and one non-UUID → mismatch;
+  `RequireAccountToken = false`; environment filter; `ProductIds` fallback; purchase without key.
+- **Removal wins (R2a):** a stored `Active` grant, then a `Refunded`, `Revoked` or `Expired`
+  snapshot with a missing token, a different token, or a different subject → stored, no access,
+  `BindingIssue` set, Warning 6003. The same through `RefreshAsync`. A granting snapshot with the
+  same token problems is still rejected. `RefreshAsync` with both tokens null: pass only with
+  `RequireAccountToken = false`.
 - **Ordering:** older `ObservedAt` → `Stale`; equal → `Stale`; 50 parallel applies with random
   order end with the newest (in-memory and EF stores).
-- **Supersede:** new token marks the old; a late old snapshot keeps `SupersededBy`; `RefreshAsync`
-  inherits the subject; account mismatch on the linked grant.
-- **Read path:** every `SubscriptionStatus` and `PurchaseState` value at `now` before, at and
+- **Supersede:** a `Pending` new token keeps the old grant; `Pending` then `Active` supersedes
+  it (the retry on a later apply); an `Expired` or `OnHold` new token does not supersede;
+  pending → cancelled → new paid token (5.1 step 6 scenario); a late old snapshot keeps
+  `SupersededBy`; `RefreshAsync` inherits the subject; account mismatch on the linked grant.
+- **Read path:** the SQL filter, `StoreGrant.GrantsAccess` and `SubscriptionSnapshot.GrantsAccess`
+  agree for every status (one data set, three checks); superseded and expired rows are not
+  loaded; the catalog lookup is built once per version; a save clears the cache in the same
+  process; every `SubscriptionStatus` and `PurchaseState` value at `now` before, at and
   after `ExpiresAt` / `GracePeriodEndsAt`; `Refunded`/`Revoked` before `ExpiresAt` → no access;
   per-item expiry (Google add-on removed); manual grant window boundaries (`StartsAt` inclusive,
   `EndsAt` exclusive); revoked grant; unknown entitlement key; union of store and manual sources
   and `EndsAt`.
 - **Store contract suite:** one abstract test class (`EntitlementStoreContract`) run against
-  `InMemoryEntitlementStore`, EF on SQLite and EF on PostgreSQL (Testcontainers). CI `test` runs
-  on GitHub-hosted Linux, which has Docker.
+  `InMemoryEntitlementStore` and the EF store on PostgreSQL (Testcontainers). CI `test` runs on
+  GitHub-hosted Linux, which has Docker.
+- **EF only:** 50 parallel first inserts of one key → one row, no exception; insert race inside
+  a host transaction does not abort it; a write inside `Database.CurrentTransaction` rolls back
+  with it; the store does not flush the host's tracked changes; times with a non-zero offset are
+  stored as UTC; another provider → `StoreConfigurationException`; parallel catalog seeds → one
+  row; catalog save with a stale version → `false`.
 - **DI:** registrations, options validation, the in-code catalog as a seed.
 - Coverage: the same threshold as the other packages in CI.
 
@@ -593,7 +699,8 @@ xUnit, no assertion library, `FakeTimeProvider`, synthetic IDs only (`com.exampl
    two new packages). Number checked against `docs/adr/README.md` before the commit.
 2. (PR-D) ADR-0007 "EF Core storage as a model in the host's DbContext": options (own DbContext +
    shipped PostgreSQL migrations; model in the host's context; no EF package), decision, EF
-   version per TFM, provider-neutral model.
+   version per TFM, PostgreSQL only (single-statement `ON CONFLICT` writes, UTC times), the
+   transaction rule (joins `Database.CurrentTransaction`, never calls `SaveChanges`).
 3. (PR-A) `architecture.md`: core model tables get `LineItems`, `PlanId`, `ExpiresAt`,
    `ObservedAt`.
 4. (PR-B) `architecture.md`: package diagram; the goals table moves "Grant or revoke access in
@@ -612,7 +719,10 @@ xUnit, no assertion library, `FakeTimeProvider`, synthetic IDs only (`com.exampl
 | `ObservedAt` is a local clock, not a store version; two hosts with clock skew can store the older of two reads | The window is the skew (seconds); the next refresh or notification corrects it; documented in 5.2 and the host guide |
 | A host builds snapshots by hand without `ObservedAt` | Fallback to `now` at apply time; Debug log; XML docs say to set it |
 | Catalog cache shows an old mapping on other instances | 30 s default, configurable; access is still correct for store state, only new mappings are late |
-| Read path is two queries per check | `GetAccessAsync` for many features in one request; indexes in 4; a host may cache per request (not across requests, R8) |
+| Read path is two queries per check | Filtered queries load only rows that can give access (partial index, 4); `GetAccessAsync` for many features in one request; a host may cache per request (not across requests, R8) |
+| A new purchase that never gets paid leaves `LinkedStoreKey` without a supersede | Correct: the old purchase keeps access until it expires itself |
+| PostgreSQL-only SQL in the EF package | Stated in ADR-0007 and the README; a startup check rejects other providers; another provider needs its own `IEntitlementStore` |
+| The store writes outside the host's `SaveChanges` | Documented; the writes join `Database.CurrentTransaction`; each write is one statement, so it is atomic alone |
 | Purchase tokens stored in the database | Needed for refresh; `ToString()` hides them; logs never contain them; host guide says to treat the table as sensitive |
 | EF Core major per TFM conflicts with the host | Lowest major per TFM as the lower bound; NuGet picks the host's higher version; tested on 8 and 10 |
 | Public API grows before 1.0 | ADR-0004 tracking; small surface; the store contract is an interface the host can implement |
@@ -656,36 +766,30 @@ docs/guides/host-integration.md (10.5), README.md, CHANGELOG.md
 ```text
 src/StoreBilling.Entitlements.EntityFrameworkCore/ (model builder extension, entities, EF store,
     catalog store, DI, PublicAPI files)
-tests/StoreBilling.Entitlements.EntityFrameworkCore.Tests/ (contract suite on SQLite and PostgreSQL)
+tests/StoreBilling.Entitlements.EntityFrameworkCore.Tests/ (contract suite and EF-only tests on PostgreSQL)
 docs/adr/0007-*.md, docs/adr/README.md, README.md, CHANGELOG.md
 ```
 
 Release 0.2.0 (move PublicAPI entries, CHANGELOG version, tag) is a separate maintainer step after
 PR-D, as for 0.1.0.
 
-## 13. Open questions
+## 13. Decisions (round 1 review, Q1–Q9 closed)
 
-- **Q1. EF Core package in 0.2, and its shape.** Recommended: yes, in PR-D, as a model applied to
-  the host's `DbContext` (no own context, no shipped migrations), provider-neutral, tested on
-  PostgreSQL and SQLite. Alternatives: own `DbContext` with shipped PostgreSQL migrations (adds
-  Npgsql, fixes the schema for the host), or defer and let consumers write `IEntitlementStore`.
-- **Q2. Core additions.** Recommended: `LineItem.PlanId`, `LineItem.ExpiresAt`,
-  `SubscriptionSnapshot.LineItems`, `ObservedAt` on both snapshots. `PlanId` repeats
-  `PurchaseOptionId` for Google one-time products; the alternative is to match the catalog on
-  `PlanId ?? PurchaseOptionId` and not set `PlanId` there.
-- **Q3. Family sharing (App Store `Ownership.FamilyShared`).** Recommended: no special rule in
-  0.2; a transaction without a token gives `AccountTokenMissing`. Alternative: an option that
-  binds family-shared transactions without a token check.
-- **Q4. How the subject's account token comes in.** Recommended: an explicit
-  `subjectAccountToken` parameter on `ApplyAsync`. Alternative: a host-implemented
-  `IAccountTokenProvider` that the service calls.
-- **Q5. Multi-app.** Recommended: defer `AppId` (section 6).
-- **Q6. In-code catalog with a database catalog.** Recommended: the in-code catalog is a seed
-  only when the database has no catalog. Alternative: the in-code catalog always wins and the
-  database catalog is read-only (then an admin UI cannot edit mappings).
-- **Q7. Subject shape.** Recommended: `(Type, Id)` with the default type `"user"`, because an
-  admin UI has several user types. Alternative: one string ID.
-- **Q8. Store purchase on a second account (restore, account switch).** Recommended: out of scope
-  for 0.2; `BoundToOtherSubject` is returned and the host decides. A
-  `TransferStoreGrantAsync(store, key, newSubject, actor, reason)` can come later.
-- **Q9. Catalog cache duration.** Recommended: 30 seconds, an option.
+The reviewer agreed with every recommendation. Additions from the review are in the text.
+
+- **Q1. EF Core package.** In 0.2, PR-D, as a model applied to the host's `DbContext` (no own
+  context, no shipped migrations). PostgreSQL only, with the atomic writes of section 4.
+- **Q2. Core additions.** `LineItem.PlanId`, `LineItem.ExpiresAt`, `SubscriptionSnapshot.LineItems`,
+  `ObservedAt` on both snapshots. `PlanId` is also set on one-time items (Google purchase option),
+  so the catalog has one match rule. Additive, minor version (0.2.0); the CHANGELOG states that
+  record equality now includes `ObservedAt`.
+- **Q3. Family sharing.** No special rule. A transaction without a token gives
+  `AccountTokenMissing` for a grant; a snapshot that removes access still lands (5.1 step 0).
+- **Q4. Account token input.** An explicit `subjectAccountToken` parameter on `ApplyAsync`.
+- **Q5. Multi-app.** Deferred (section 6).
+- **Q6. In-code catalog with a database catalog.** The in-code catalog is a seed only for an empty
+  database. When it differs from the stored catalog, a Warning is logged (event 6011).
+- **Q7. Subject shape.** `(Type, Id)`, default type `"user"`.
+- **Q8. Purchase on a second account.** Out of scope for 0.2; `BoundToOtherSubject` is returned
+  and the host decides.
+- **Q9. Catalog cache.** 30 seconds (option), in the singleton `EntitlementCatalogCache` (5.3).
