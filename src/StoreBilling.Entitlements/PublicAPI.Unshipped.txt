@@ -335,3 +335,5 @@ StoreBilling.Entitlements.StoreGrantWriteResult.BoundToOtherSubject = 3 -> Store
 StoreBilling.Entitlements.StoreGrantWriteResult.Inserted = 0 -> StoreBilling.Entitlements.StoreGrantWriteResult
 StoreBilling.Entitlements.StoreGrantWriteResult.Stale = 2 -> StoreBilling.Entitlements.StoreGrantWriteResult
 StoreBilling.Entitlements.StoreGrantWriteResult.Updated = 1 -> StoreBilling.Entitlements.StoreGrantWriteResult
+StoreBilling.Entitlements.InCodeEntitlementCatalog
+StoreBilling.Entitlements.InCodeEntitlementCatalog.Catalog.get -> StoreBilling.Entitlements.EntitlementCatalog!

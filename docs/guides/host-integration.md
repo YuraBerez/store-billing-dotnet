@@ -277,6 +277,21 @@ Map the result of the purchase endpoint to a response:
 Acknowledge a Google Play purchase only after `Succeeded` (`Applied` or `Stale`). Both mean that the
 store holds this state or a newer one. Treat the grants table as sensitive: it holds purchase tokens.
 
+With the PostgreSQL store (`StoreBilling.Entitlements.EntityFrameworkCore`):
+
+- Each store write is one statement that commits at once, also in the middle of your own unit of
+  work. The store never calls `SaveChanges`. To make a grant and your own rows one unit (for
+  example a manual grant and its audit entry), call `Database.BeginTransactionAsync()` first: the
+  store joins `Database.CurrentTransaction`, and your commit or rollback covers both.
+- A catalog save inside your transaction does not clear `EntitlementCatalogCache`, because the
+  save is not committed yet. Call `EntitlementCatalogCache.Invalidate()` after the commit, and not
+  after a rollback. Outside a transaction, the save clears the cache itself.
+- An `ApplyAsync` in the purchase endpoint does not need a transaction. The compare-and-set is
+  atomic alone, and a later retry of the same snapshot gives `Stale`.
+- Do not read or change the entitlements tables with your own queries. The entity types are
+  internal; a row that your code saves can overwrite a newer state.
+- Run the migration that adds the tables before the first deploy that calls the stores.
+
 ## Resilience handlers
 
 The SDK sets a timeout on each HTTP client. `AddAppStore` and `AddGooglePlay` take an optional

@@ -34,7 +34,7 @@ Option 3.
   and the access rules. It keeps state only through `IEntitlementStore` and the catalog store
   that the host registers. It ships in-memory stores for tests and small hosts.
 - `StoreBilling.Entitlements.EntityFrameworkCore` puts the storage model into the host's own
-  `DbContext` (planned ADR-0007, with that package).
+  `DbContext` ([ADR-0007](0007-ef-core-storage-in-host-dbcontext.md)).
 - The core gets additive members that the catalog and the ordering need:
   `LineItem.PlanId`, `LineItem.ExpiresAt`, `SubscriptionSnapshot.LineItems` and `ObservedAt` on
   both snapshots. The store packages fill them. `ObservedAt` is the clock time just before the

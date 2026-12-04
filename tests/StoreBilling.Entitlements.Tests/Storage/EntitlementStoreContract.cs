@@ -5,6 +5,8 @@ namespace StoreBilling.Entitlements.Tests.Storage;
 /// <summary>
 /// The behavior every <see cref="IEntitlementStore"/> must have. A store test class derives from it
 /// and creates an empty store. Other test projects can link this file and <c>Fakes/TestData.cs</c>.
+/// Times that must differ are at least one microsecond apart: a database such as PostgreSQL keeps
+/// microseconds, not ticks.
 /// </summary>
 public abstract class EntitlementStoreContract
 {
@@ -80,7 +82,7 @@ public abstract class EntitlementStoreContract
         await store.UpsertStoreGrantAsync(stored);
 
         var equal = await store.UpsertStoreGrantAsync(stored with { SubscriptionStatus = SubscriptionStatus.Expired });
-        var older = await store.UpsertStoreGrantAsync(stored with { SubscriptionStatus = SubscriptionStatus.Expired, ObservedAt = TestData.T0.AddTicks(-1) });
+        var older = await store.UpsertStoreGrantAsync(stored with { SubscriptionStatus = SubscriptionStatus.Expired, ObservedAt = TestData.T0.AddMicroseconds(-1) });
 
         Assert.Equal(StoreGrantWriteResult.Stale, equal);
         Assert.Equal(StoreGrantWriteResult.Stale, older);
@@ -328,10 +330,10 @@ public abstract class EntitlementStoreContract
     {
         var store = await CreateStoreAsync();
         var startsNow = TestData.Manual() with { StartsAt = Now };
-        var endsLater = TestData.Manual() with { EndsAt = Now.AddTicks(1) };
+        var endsLater = TestData.Manual() with { EndsAt = Now.AddMicroseconds(1) };
         await store.AddManualGrantAsync(startsNow);
         await store.AddManualGrantAsync(endsLater);
-        await store.AddManualGrantAsync(TestData.Manual() with { StartsAt = Now.AddTicks(1) });
+        await store.AddManualGrantAsync(TestData.Manual() with { StartsAt = Now.AddMicroseconds(1) });
         await store.AddManualGrantAsync(TestData.Manual() with { EndsAt = Now });
         await store.AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob });
         var revoked = TestData.Manual();

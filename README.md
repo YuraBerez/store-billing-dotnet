@@ -21,6 +21,7 @@ Targets .NET 8 and .NET 10.
 | `StoreBilling.AppStore` | Signed data (JWS) verification, App Store Server API, Server Notifications v2 |
 | `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
 | `StoreBilling.Entitlements` | Optional (not released yet, planned for 0.2.0): a catalog of products, entitlements and features, store and manual grants, access computed at read time. It keeps state only in a store that you select |
+| `StoreBilling.Entitlements.EntityFrameworkCore` | Optional (not released yet, planned for 0.2.0): PostgreSQL storage for `StoreBilling.Entitlements`, as a model in your own EF Core `DbContext` |
 
 ## Install
 
@@ -325,8 +326,48 @@ var allowed = await entitlements.HasFeatureAsync(EntitlementSubject.User(user.Id
 `ApplyAsync` grants only when the account token matches and the purchase is not bound to another
 user. A refund, revoke or expiry of a stored grant always lands, also when the token is missing.
 The newest snapshot (`ObservedAt`) wins. A Google Play replacement supersedes the old purchase only
-after it is paid. `UseInMemoryStore()` is for tests and one instance; for production, implement
-`IEntitlementStore`. Rules: [host integration guide](docs/guides/host-integration.md#with-storebillingentitlements).
+after it is paid. `UseInMemoryStore()` is for tests and one instance. For production, use the
+PostgreSQL store below, or implement `IEntitlementStore`. Rules:
+[host integration guide](docs/guides/host-integration.md#with-storebillingentitlements).
+
+### PostgreSQL store (EF Core)
+
+`StoreBilling.Entitlements.EntityFrameworkCore` puts three tables into your own `DbContext`. You
+own the migrations, the schema and the transaction. PostgreSQL only (Npgsql provider); the package
+is not AOT-compatible.
+
+```csharp
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyStoreBillingEntitlements(schema: "billing");
+    }
+}
+
+services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
+services.AddStoreBilling()
+    .AddEntitlements(e => e
+        .AddFeature("offline_maps")
+        .AddEntitlement("premium", "offline_maps")
+        .MapProduct(Store.AppStore, "premium_monthly", "premium")
+        .UseEntityFrameworkCoreStore<AppDbContext>(seedCatalogIfEmpty: true));
+```
+
+Then add a migration (`dotnet ef migrations add AddEntitlements`). The package ships none.
+
+- Each write is one SQL statement that runs at once. The store never calls `SaveChanges`, so it
+  does not save your tracked changes.
+- Each statement joins `Database.CurrentTransaction`. To commit a grant together with your own
+  data (for example an audit entry), start the transaction before the call. Without a
+  transaction, each statement commits alone.
+- The tables are read-only for your code: the entity types are internal. Use the stores.
+- The in-code catalog is written only to an empty database. Later edits go through
+  `IEntitlementCatalogStore.SaveCatalogAsync` with the version that you read. A save inside your
+  transaction does not clear the catalog cache: call `EntitlementCatalogCache.Invalidate()` after
+  your commit.
+
+Decision: [ADR-0007](docs/adr/0007-ef-core-storage-in-host-dbcontext.md).
 
 ## Guides
 
@@ -339,6 +380,9 @@ after it is paid. `UseInMemoryStore()` is for tests and one instance; for produc
 dotnet build StoreBilling.slnx
 dotnet test StoreBilling.slnx
 ```
+
+The tests of `StoreBilling.Entitlements.EntityFrameworkCore` start PostgreSQL in a container
+(Testcontainers), so they need Docker.
 
 ## License
 

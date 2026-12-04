@@ -100,7 +100,7 @@ public sealed class EntitlementsBuilder
         Services.TryAddSingleton<InMemoryEntitlementStore>();
         Services.TryAddSingleton<IEntitlementStore>(provider => provider.GetRequiredService<InMemoryEntitlementStore>());
         Services.TryAddSingleton(provider => new InMemoryEntitlementCatalogStore(
-            provider.GetRequiredService<InCodeCatalog>().Catalog,
+            provider.GetRequiredService<InCodeEntitlementCatalog>().Catalog,
             provider.GetRequiredService<EntitlementCatalogCache>()));
         Services.TryAddSingleton<IEntitlementCatalogStore>(provider => provider.GetRequiredService<InMemoryEntitlementCatalogStore>());
         Services.TryAddSingleton<IEntitlementCatalogProvider>(provider => provider.GetRequiredService<InMemoryEntitlementCatalogStore>());
@@ -110,9 +110,21 @@ public sealed class EntitlementsBuilder
     internal EntitlementCatalog BuildCatalog() => EntitlementCatalog.Create(features, entitlements, products);
 }
 
-/// <summary>The catalog built in code by <see cref="EntitlementsBuilder"/>.</summary>
-/// <param name="Catalog">The catalog.</param>
-internal sealed record InCodeCatalog(EntitlementCatalog Catalog);
+/// <summary>
+/// The catalog built in code by <see cref="EntitlementsBuilder"/>, registered as a singleton by
+/// <see cref="EntitlementsStoreBillingBuilderExtensions.AddEntitlements"/>. A store that holds the
+/// catalog in a database uses it as the seed of an empty database.
+/// </summary>
+public sealed class InCodeEntitlementCatalog
+{
+    internal InCodeEntitlementCatalog(EntitlementCatalog catalog)
+    {
+        Catalog = catalog;
+    }
+
+    /// <summary>The catalog.</summary>
+    public EntitlementCatalog Catalog { get; }
+}
 
 /// <summary>A read-only catalog provider over one catalog.</summary>
 internal sealed class StaticCatalogProvider(EntitlementCatalog catalog) : IEntitlementCatalogProvider

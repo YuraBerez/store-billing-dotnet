@@ -40,7 +40,8 @@ src/StoreBilling/             store-neutral model and abstractions (no store SDK
 src/StoreBilling.AppStore/    App Store implementation
 src/StoreBilling.GooglePlay/  Google Play implementation
 src/StoreBilling.Entitlements/ optional entitlements layer (catalog, grants, access checks; state only in a host-selected store)
-tests/                        xUnit tests, one project per package
+src/StoreBilling.Entitlements.EntityFrameworkCore/ PostgreSQL store for the entitlements layer (model in the host's DbContext)
+tests/                        xUnit tests, one project per package (the EF Core tests need Docker)
 scripts/check-content.sh      forbidden-content check used by CI
 ```
 
