@@ -1,11 +1,66 @@
 namespace StoreBilling.Entitlements;
 
 /// <summary>
-/// Access checks and manual grants. Access is computed at read time from the stored grants and the
-/// catalog; it is never written or cached. Register it with <c>AddEntitlements</c> (scoped).
+/// Applies store snapshots, checks access and keeps manual grants. Access is computed at read time
+/// from the stored grants and the catalog; it is never written or cached. Register it with
+/// <c>AddEntitlements</c> (scoped).
 /// </summary>
 public interface IEntitlementService
 {
+    /// <summary>
+    /// Stores a fresh subscription snapshot for a subject that the host knows: the purchase endpoint
+    /// or a verification at app start. Expected results are <see cref="ApplyOutcome"/> values, not
+    /// exceptions.
+    /// </summary>
+    /// <remarks>
+    /// A snapshot that gives access is stored only when its environment is accepted, its account token
+    /// matches <paramref name="subjectAccountToken"/> (as UUIDs, else ordinal; see
+    /// <see cref="EntitlementOptions.RequireAccountToken"/>), and the purchase is not bound to another
+    /// subject. A snapshot that removes access from a stored grant (refunded, revoked, expired, on
+    /// hold) is always stored under the stored subject; a failed check is reported in
+    /// <see cref="ApplyResult.BindingIssue"/>. Only a snapshot with a newer
+    /// <see cref="SubscriptionSnapshot.ObservedAt"/> replaces the stored one. When the stored grant
+    /// gives access and has a <see cref="SubscriptionSnapshot.LinkedPurchaseToken"/>, the linked old
+    /// purchase is superseded.
+    /// </remarks>
+    /// <param name="snapshot">A fresh snapshot from a verifier or a notification.</param>
+    /// <param name="subject">The subject that sent the purchase.</param>
+    /// <param name="subjectAccountToken">The account token of the subject.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <exception cref="ArgumentException">The subject, its type or its identifier is empty.</exception>
+    Task<ApplyResult> ApplyAsync(SubscriptionSnapshot snapshot, EntitlementSubject subject, string? subjectAccountToken, CancellationToken ct);
+
+    /// <summary>
+    /// Stores a fresh one-time purchase snapshot for a subject that the host knows. The key is
+    /// <see cref="PurchaseSnapshot.PurchaseToken"/>, else <see cref="PurchaseSnapshot.TransactionId"/>.
+    /// Only <see cref="PurchaseState.Purchased"/> gives access. The rules are the rules of the
+    /// subscription overload.
+    /// </summary>
+    /// <param name="snapshot">A fresh snapshot from a verifier or a notification.</param>
+    /// <param name="subject">The subject that sent the purchase.</param>
+    /// <param name="subjectAccountToken">The account token of the subject.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <exception cref="ArgumentException">The subject, its type or its identifier is empty.</exception>
+    Task<ApplyResult> ApplyAsync(PurchaseSnapshot snapshot, EntitlementSubject subject, string? subjectAccountToken, CancellationToken ct);
+
+    /// <summary>
+    /// Stores a fresh subscription snapshot in a worker or a reconciliation job, where the subject is
+    /// not known. The subject comes from the stored grant, or from the stored grant of
+    /// <see cref="SubscriptionSnapshot.LinkedPurchaseToken"/>; the account token is checked against the
+    /// token of that grant. Without either grant the result is <see cref="ApplyOutcome.NotBound"/>.
+    /// </summary>
+    /// <param name="snapshot">A fresh snapshot from a verifier or a notification.</param>
+    /// <param name="ct">Cancels the call.</param>
+    Task<ApplyResult> RefreshAsync(SubscriptionSnapshot snapshot, CancellationToken ct);
+
+    /// <summary>
+    /// Stores a fresh one-time purchase snapshot for a stored grant. Without a stored grant the result
+    /// is <see cref="ApplyOutcome.NotBound"/>.
+    /// </summary>
+    /// <param name="snapshot">A fresh snapshot from a verifier or a notification.</param>
+    /// <param name="ct">Cancels the call.</param>
+    Task<ApplyResult> RefreshAsync(PurchaseSnapshot snapshot, CancellationToken ct);
+
     /// <summary>Returns <see langword="true"/> when the subject has the feature.</summary>
     /// <param name="subject">The subject.</param>
     /// <param name="featureKey">The feature key.</param>

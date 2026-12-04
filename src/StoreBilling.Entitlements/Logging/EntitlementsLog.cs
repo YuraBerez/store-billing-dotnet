@@ -8,6 +8,22 @@ namespace StoreBilling.Entitlements;
 /// </summary>
 internal static partial class EntitlementsLog
 {
+    [LoggerMessage(EventId = 6001, Level = LogLevel.Warning,
+        Message = "{Store} {Environment} snapshot not applied: {Outcome}")]
+    public static partial void SnapshotNotApplied(ILogger logger, Store store, StoreEnvironment environment, ApplyOutcome outcome);
+
+    [LoggerMessage(EventId = 6002, Level = LogLevel.Information,
+        Message = "{Store} {Environment} grant superseded by a paid replacement")]
+    public static partial void LinkedGrantSuperseded(ILogger logger, Store store, StoreEnvironment environment);
+
+    [LoggerMessage(EventId = 6003, Level = LogLevel.Warning,
+        Message = "{Store} {Environment} snapshot that removes access stored with binding issue {Issue}")]
+    public static partial void RemovalStoredWithBindingIssue(ILogger logger, Store store, StoreEnvironment environment, ApplyOutcome issue);
+
+    [LoggerMessage(EventId = 6004, Level = LogLevel.Debug,
+        Message = "{Store} snapshot has no ObservedAt; the apply time is used")]
+    public static partial void ObservedAtMissing(ILogger logger, Store store);
+
     [LoggerMessage(EventId = 6005, Level = LogLevel.Debug,
         Message = "Entitlement catalog version {Version} loaded")]
     public static partial void CatalogLoaded(ILogger logger, string version);

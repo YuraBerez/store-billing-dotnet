@@ -38,8 +38,22 @@ All notable changes are listed here. The format follows
     30 s; `Invalidate()` after a save).
   - `AddEntitlements(...)` on the `AddStoreBilling()` builder, with an in-code catalog
     (`AddFeature`, `AddEntitlement`, `MapProduct`, `AddCatalog`) and `UseInMemoryStore()`.
-  - The snapshot rules (`ApplyAsync`, `RefreshAsync`) follow in a later change. The package is not
-    packed (`IsPackable=false`) until its EF Core store ships.
+  - Snapshot rules: `IEntitlementService.ApplyAsync` (purchase endpoint: the host gives the subject
+    and its account token) and `RefreshAsync` (worker and reconciliation: the subject comes from the
+    stored grant or from the grant of `LinkedPurchaseToken`) for `SubscriptionSnapshot` and
+    `PurchaseSnapshot`, with `ApplyResult` and `ApplyOutcome` (`Applied`, `Stale`, `NotBound`,
+    `AccountTokenMissing`, `AccountTokenMismatch`, `BoundToOtherSubject`, `EnvironmentNotAccepted`,
+    `MissingStoreKey`). One account token rule for all stores (two UUIDs compare as UUIDs, two other
+    values ordinal, one of each never matches). A snapshot that removes access from a stored grant
+    always lands under the stored owner (`ApplyResult.BindingIssue`); a
+    caller that is not the owner never gets the owner's grant. The newest `ObservedAt` wins.
+    A Google Play replacement supersedes the linked purchase only when it gives access, and later
+    applies retry it (`ApplyResult.SupersededLinked`). Log events 6001–6004.
+  - `EntitlementOptions.AcceptedEnvironments` (default Production and Sandbox) and
+    `EntitlementOptions.RequireAccountToken` (default `true`).
+  - The package is not packed (`IsPackable=false`) until its EF Core store ships.
+- Host integration guide: "Access rules" has a part "With StoreBilling.Entitlements" (purchase
+  endpoint, worker, reconciliation, acknowledge after a success). README: an entitlements section.
 
 ### Changed
 

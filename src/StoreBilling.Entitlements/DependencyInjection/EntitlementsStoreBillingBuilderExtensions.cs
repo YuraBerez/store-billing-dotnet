@@ -48,6 +48,7 @@ public static class EntitlementsStoreBillingBuilderExtensions
             provider.GetRequiredService<IEntitlementStore>(),
             provider.GetRequiredService<IEntitlementCatalogProvider>(),
             provider.GetRequiredService<EntitlementCatalogCache>(),
+            provider.GetRequiredService<IOptions<EntitlementOptions>>(),
             provider.GetRequiredService<TimeProvider>(),
             LoggerFactory(provider).CreateLogger("StoreBilling.Entitlements.EntitlementService")));
         return builder;
