@@ -644,7 +644,7 @@ different product IDs, which both stores allow (Q5).
 | Subscription `sub_…` with several items | `SubscriptionSnapshot.SubscriptionId`, `LineItems` with per-item `ExpiresAt` (`current_period_end` is per item in current Stripe API versions) |
 | One-time payment / Checkout session | `PurchaseSnapshot`, `TransactionId` = `payment_intent` ID, so `StoreKey` = `pi_…`. Rule for #38: refund and dispute events carry `payment_intent`, not the Checkout session ID, so only this key is found again by later events |
 | `client_reference_id` / metadata user ID | `AccountToken`. Usually not a UUID: ordinal compare when both tokens are not UUIDs; one UUID and one non-UUID is a mismatch (5.1 step 3) |
-| Refund, dispute lost | `Refunded` / `Revoked` → access ends at once |
+| Refund, dispute lost | One-time purchase: `Refunded` → access ends at once. Subscription: a refund or a lost dispute of one invoice does not change the Stripe subscription, so a live subscription stays live; only an ended subscription becomes `Refunded` / `Revoked`. To end access at once, the merchant cancels the subscription (Stripe plan 5.5) |
 | Price change on one subscription | Same `SubscriptionId`; no supersede needed |
 
 No change to this plan is needed for #38. The Stripe package must fill `LineItems.PlanId`,
