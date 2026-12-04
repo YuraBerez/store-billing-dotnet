@@ -4,7 +4,7 @@ This file is the single source of truth for AI assistants that work in this repo
 
 ## Project
 
-StoreBilling is a standalone, open-source .NET SDK for App Store and Google Play subscriptions.
+StoreBilling is a standalone, open-source .NET SDK for App Store, Google Play and Stripe subscriptions.
 It has no dependency on, and no knowledge of, any application that uses it. It targets
 `net8.0` and `net10.0`; CI runs the tests on both.
 
@@ -39,6 +39,7 @@ It has no dependency on, and no knowledge of, any application that uses it. It t
 src/StoreBilling/             store-neutral model and abstractions (no store SDK dependencies)
 src/StoreBilling.AppStore/    App Store implementation
 src/StoreBilling.GooglePlay/  Google Play implementation
+src/StoreBilling.Stripe/      Stripe implementation (web payments; own REST client, webhook HMAC)
 src/StoreBilling.Entitlements/ optional entitlements layer (catalog, grants, access checks; state only in a host-selected store)
 src/StoreBilling.Entitlements.EntityFrameworkCore/ PostgreSQL store for the entitlements layer (model in the host's DbContext)
 tests/                        xUnit tests, one project per package (the EF Core tests need Docker)

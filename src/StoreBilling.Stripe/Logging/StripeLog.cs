@@ -28,4 +28,8 @@ internal static partial class StripeLog
     [LoggerMessage(EventId = 4001, Level = LogLevel.Information,
         Message = "Stripe notification parsed: {RawType} ({Kind})")]
     public static partial void NotificationParsed(ILogger logger, string rawType, NotificationKind kind);
+
+    [LoggerMessage(EventId = 4002, Level = LogLevel.Warning,
+        Message = "Stripe notification subscription could not be resolved ({Reason}); no subscription snapshot")]
+    public static partial void StateUnavailable(ILogger logger, string reason);
 }

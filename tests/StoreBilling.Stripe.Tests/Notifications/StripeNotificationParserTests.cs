@@ -353,7 +353,11 @@ public sealed class StripeNotificationParserTests
     [Fact]
     public void Parser_rejects_null_dependencies()
     {
-        Assert.Throws<ArgumentNullException>(() => new StripeNotificationParser(null!, hook.ParserLog));
-        Assert.Throws<ArgumentNullException>(() => new StripeNotificationParser(hook.Verifier(), null!));
+        var client = StripeApi.Client(FakeStripeHandler.Routes(), hook.Options);
+        var verifier = StripeApi.Verifier(FakeStripeHandler.Routes(), hook.Options);
+        Assert.Throws<ArgumentNullException>(() => new StripeNotificationParser(null!, client, verifier, hook.ParserLog));
+        Assert.Throws<ArgumentNullException>(() => new StripeNotificationParser(hook.Verifier(), null!, verifier, hook.ParserLog));
+        Assert.Throws<ArgumentNullException>(() => new StripeNotificationParser(hook.Verifier(), client, null!, hook.ParserLog));
+        Assert.Throws<ArgumentNullException>(() => new StripeNotificationParser(hook.Verifier(), client, verifier, null!));
     }
 }

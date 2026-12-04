@@ -9,7 +9,8 @@ namespace StoreBilling.Stripe;
 /// <remarks>
 /// <see cref="StoreNotification.Kind"/> is a hint computed from the payload. The state is never taken
 /// from the payload: Stripe does not keep the event order, and the payload uses the account API version.
-/// Read the current state of <see cref="SubscriptionId"/> or <see cref="PaymentIntentId"/> from the API.
+/// <see cref="IStripeNotificationParser.GetEventAsync"/> reads the event by its ID and then the current
+/// state from the API into <see cref="Subscription"/> or <see cref="Purchase"/>.
 /// </remarks>
 public sealed record StripeNotification : StoreNotification
 {
@@ -26,9 +27,32 @@ public sealed record StripeNotification : StoreNotification
     /// <summary>The API version of the event payload.</summary>
     public string? ApiVersion { get; init; }
 
-    /// <summary>The subscription (<c>sub_…</c>) that the event is about, when the payload names it.</summary>
+    /// <summary>
+    /// The subscription (<c>sub_…</c>) that the event is about: from the payload, or found by
+    /// <see cref="IStripeNotificationParser.GetEventAsync"/> for a refund or a dispute of a subscription payment.
+    /// </summary>
     public string? SubscriptionId { get; init; }
 
     /// <summary>The PaymentIntent (<c>pi_…</c>) that the event is about, when the payload names it.</summary>
     public string? PaymentIntentId { get; init; }
+
+    /// <summary>
+    /// The current state of the subscription, read by <see cref="IStripeNotificationParser.GetEventAsync"/>;
+    /// always <see langword="null"/> after <see cref="IStripeNotificationParser.Parse"/>.
+    /// </summary>
+    /// <remarks>
+    /// A refund or a lost dispute of one subscription payment does not end a live subscription: the status
+    /// stays as Stripe reports it. Only when the subscription has ended (Stripe <c>canceled</c> or
+    /// <c>incomplete_expired</c>) does a full refund give <see cref="SubscriptionStatus.Refunded"/>
+    /// (<see cref="RevocationReason.Other"/>) and a lost dispute <see cref="SubscriptionStatus.Revoked"/>
+    /// (<see cref="RevocationReason.Unknown"/>). To end access at once, cancel the subscription in Stripe.
+    /// </remarks>
+    public SubscriptionSnapshot? Subscription { get; init; }
+
+    /// <summary>
+    /// The current state of the one-time payment, read by <see cref="IStripeNotificationParser.GetEventAsync"/>;
+    /// always <see langword="null"/> after <see cref="IStripeNotificationParser.Parse"/>. A full refund or a
+    /// lost dispute gives <see cref="PurchaseState.Refunded"/>.
+    /// </summary>
+    public PurchaseSnapshot? Purchase { get; init; }
 }

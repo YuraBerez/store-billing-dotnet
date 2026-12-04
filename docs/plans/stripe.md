@@ -772,6 +772,19 @@ New section "Web purchases with Stripe":
 - Apple 3.1.1(a) and 3.1.3 wording: the text above comes from a summary of the guidelines page,
   not a full quote; PR-C reads the page again before the guide text is merged.
 
+### 13.5 PR-C results (checked 2026-12-04)
+
+| Point | Result | Source |
+|---|---|---|
+| Invoice payment lookup | Confirmed: `GET /v1/invoice_payments` with `payment[type]=payment_intent` and `payment[payment_intent]`; `limit` 1–100. The object has `invoice` (string, expandable), `payment.type`, `payment.payment_intent`, `status` (`open`, `paid`, `canceled`), `is_default`. `expand[]=data.invoice` follows the general expand rule (the list page shows no example); the tests use that shape | <https://docs.stripe.com/api/invoice-payment/list>, <https://docs.stripe.com/api/invoice-payment/object> |
+| Invoice subscription path | Confirmed: `parent.subscription_details.subscription`; `parent.type` is `subscription_details` or `quote_details` | <https://docs.stripe.com/api/invoices/object> |
+| `Charge.invoice` | Confirmed removed in `2025-03-31.basil` ("Removed the `invoice` field from the PaymentIntent and Charge objects"); its example uses the `payment[type]` filter above | <https://docs.stripe.com/changelog/basil/2025-03-31/add-support-for-multiple-partial-payments-on-invoices> |
+| `billing_reason` values | `automatic_pending_invoice_item_invoice`, `manual`, `quote_accept`, `subscription` (no longer in use), `subscription_create`, `subscription_cycle`, `subscription_threshold`, `subscription_update`, `upcoming`. Only `subscription_create` gives `SubscriptionPurchased` | <https://docs.stripe.com/api/invoices/object> |
+| Events list | "going back up to 30 days"; `types` up to 20 exact names (not with `type`; only `type` takes a `*` wildcard, so the library rejects `*` in `types`); `limit` 1–100; `starting_after`. The `created[gte]` form is the general range-filter shape (the events page shows `created` only as an object or an integer) | <https://docs.stripe.com/api/events/list> |
+| Restricted key permissions | The permissions reference maps endpoints to permissions: `subscription_read`, `checkout_session_read`, `dispute_read`, `invoice_read` (also `/v1/invoice_payments`), `event_read`, `charge_read`. `GET /v1/payment_intents/{id}` is not in the table; the guide says to check it in the Dashboard. Dashboard display names are confirmed only for the examples "Payment Intents" and "Disputes" | <https://docs.stripe.com/keys/permissions-reference>, <https://docs.stripe.com/keys/restricted-api-keys> |
+| Apple 3.1.1, 3.1.1(a), 3.1.3, 3.1.3(b) | Read again: 3.1.1(a) and 3.1.3 make an exception for the United States storefront (no entitlement needed for buttons and links there); other storefronts allow links only with an entitlement where Apple offers one. 3.1.3(b) Multiplatform Services: web-bought access may be used in the app only if the items are also available as in-app purchases; no United States exception. The guide text follows the page | <https://developer.apple.com/app-store/review/guidelines/> |
+| Google Play Payments | Sections 2, 4, 8 and 9 as in section 10; a separate US page says Google Play Billing is not required in the US as of 29 October 2025; alternative billing fees from 1 October 2026; the 21 October 2026 update gives external content links until 1 February 2027 | <https://support.google.com/googleplay/android-developer/answer/9858738>, <https://support.google.com/googleplay/android-developer/answer/15582165> |
+
 ## 14. PR split
 
 Each PR is reviewed before the next one starts; all go into `main`.

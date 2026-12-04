@@ -130,6 +130,44 @@ public sealed record StripeInvoice
 
     /// <summary><c>charge_automatically</c> or <c>send_invoice</c>.</summary>
     public string? CollectionMethod { get; init; }
+
+    /// <summary>What created the invoice. For a subscription invoice, <see cref="StripeInvoiceParent.SubscriptionDetails"/> names the subscription.</summary>
+    public StripeInvoiceParent? Parent { get; init; }
+}
+
+/// <summary>The <c>parent</c> of an invoice (API version <c>2025-03-31.basil</c> and later).</summary>
+public sealed record StripeInvoiceParent
+{
+    /// <summary><c>subscription_details</c> or <c>quote_details</c>.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>The subscription details, when a subscription created the invoice.</summary>
+    public StripeInvoiceSubscriptionDetails? SubscriptionDetails { get; init; }
+}
+
+/// <summary>The <c>parent.subscription_details</c> of an invoice.</summary>
+public sealed record StripeInvoiceSubscriptionDetails
+{
+    /// <summary>The subscription that created the invoice (<c>sub_…</c>).</summary>
+    [JsonConverter(typeof(StripeIdConverter))]
+    public string? Subscription { get; init; }
+}
+
+/// <summary>
+/// A payment of an invoice (<c>inpay_…</c>). Since API version <c>2025-03-31.basil</c> a charge and a
+/// PaymentIntent have no <c>invoice</c> field; this object links a payment to its invoice.
+/// </summary>
+public sealed record StripeInvoicePayment
+{
+    /// <summary>The invoice payment ID.</summary>
+    public string? Id { get; init; }
+
+    /// <summary>The invoice that was paid: the full object when expanded, else only its ID.</summary>
+    [JsonConverter(typeof(StripeInvoiceConverter))]
+    public StripeInvoice? Invoice { get; init; }
+
+    /// <summary><c>open</c>, <c>paid</c> or <c>canceled</c>.</summary>
+    public string? Status { get; init; }
 }
 
 /// <summary>A Stripe Checkout Session (<c>cs_test_…</c> or <c>cs_live_…</c>).</summary>

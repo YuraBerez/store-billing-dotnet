@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\StoreBilling.Stripe\StoreBilling.Stripe.csproj" />
+    <ProjectReference Include="..\..\src\StoreBilling.Entitlements\StoreBilling.Entitlements.csproj" />
   </ItemGroup>
 
 </Project>

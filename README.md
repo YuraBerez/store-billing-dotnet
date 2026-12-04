@@ -1,6 +1,6 @@
 # StoreBilling
 
-Server-side .NET SDK for App Store and Google Play subscriptions.
+Server-side .NET SDK for App Store, Google Play and Stripe subscriptions and purchases.
 
 > Status: 0.1.0, the first release. The API can change in a minor version before 1.0.
 
@@ -9,7 +9,7 @@ Server-side .NET SDK for App Store and Google Play subscriptions.
 Apple publishes its App Store Server Library for Swift, Java, Python and Node, but not for .NET.
 Google publishes a generated .NET client for the Play Developer API, but no store-neutral model.
 StoreBilling gives a .NET backend one way to verify purchases and handle store notifications for
-both stores.
+both stores, and for web payments through Stripe.
 
 Targets .NET 8 and .NET 10.
 
@@ -20,6 +20,7 @@ Targets .NET 8 and .NET 10.
 | `StoreBilling` | Store-neutral subscription model and abstractions |
 | `StoreBilling.AppStore` | Signed data (JWS) verification, App Store Server API, Server Notifications v2 |
 | `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
+| `StoreBilling.Stripe` | Not released yet, planned for 0.2.0: Stripe subscriptions and one-time payments (web), webhook signature verification, refunds and disputes, event recovery. No Stripe SDK dependency |
 | `StoreBilling.Entitlements` | Optional (not released yet, planned for 0.2.0): a catalog of products, entitlements and features, store and manual grants, access computed at read time. It keeps state only in a store that you select |
 | `StoreBilling.Entitlements.EntityFrameworkCore` | Optional (not released yet, planned for 0.2.0): PostgreSQL storage for `StoreBilling.Entitlements`, as a model in your own EF Core `DbContext` |
 
@@ -39,7 +40,10 @@ Install `StoreBilling` alone only for the model and the abstractions.
 - Verify signed transactions, renewal info and notifications from the App Store.
 - Read and acknowledge Google Play subscriptions and one-time purchases; verify and parse
   Real-time Developer Notifications.
-- Map both stores to one `SubscriptionSnapshot` with a `SubscriptionStatus`.
+- Read Stripe subscriptions and one-time payments (Checkout or PaymentIntents); verify webhook
+  signatures; read refunds and disputes. The library only reads: your code creates the Checkout
+  sessions.
+- Map every store to one `SubscriptionSnapshot` with a `SubscriptionStatus`.
 - Dependency-injection extensions for ASP.NET Core hosts.
 - Optional: `StoreBilling.Entitlements` maps products to entitlements and features and answers
   "does this user have this feature now?". The other packages stay stateless.
@@ -206,6 +210,53 @@ app.MapPost("/purchases", async (ISubscriptionVerifier verifier, PurchaseRequest
 });
 ```
 
+## Stripe quick start (web payments)
+
+```csharp
+using StoreBilling;
+using StoreBilling.Stripe;
+
+builder.Services.AddStoreBilling()
+    .AddStripe(o =>
+    {
+        // A restricted key with read access is enough: the library sends only GET requests.
+        o.SecretKey = builder.Configuration["Stripe:RestrictedKey"]!;
+        o.WebhookSecrets.Add(builder.Configuration["Stripe:WebhookSecret"]!);
+    });
+
+// The web client sends the Checkout Session ID from the success URL ({CHECKOUT_SESSION_ID}).
+app.MapPost("/purchases/stripe", async (StripeVerifier verifier, string sessionId) =>
+{
+    var snapshot = await verifier.VerifySubscriptionAsync(new PurchaseProof(Store.Stripe, "", sessionId));
+    // Grant access from snapshot.LineItems; compare snapshot.AccountToken with the current user.
+    return snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()) ? Results.Ok() : Results.Forbid();
+});
+
+// The webhook endpoint makes no Stripe API call: verify, store the event ID, answer 2xx.
+app.MapPost("/notifications/stripe", async (HttpRequest http, IStripeNotificationParser parser, IInbox inbox) =>
+{
+    using var body = new MemoryStream();
+    await http.Body.CopyToAsync(body); // the raw bytes, before any JSON binding
+    StripeNotification notification = parser.Parse(body.ToArray(), http.Headers["Stripe-Signature"]);
+    await inbox.AddIfNewAsync(notification.NotificationId); // your durable inbox
+    return Results.Ok();
+});
+
+// The worker reads the event and the current state from the API.
+StripeNotification resolved = await parser.GetEventAsync(eventId);
+// resolved.Subscription or resolved.Purchase is the fresh state (null for types without a state).
+```
+
+- The account token is the metadata value `account_token` (`AccountTokenMetadataKey`) of the
+  subscription or the PaymentIntent, else the `client_reference_id` of the Checkout Session. Set
+  the metadata when you create the session; the metadata wins over a different reference.
+- `past_due` is `GracePeriod` while Stripe has a retry planned, else `OnHold`. A refund of one
+  invoice does not end a live subscription: cancel the subscription in Stripe to end access.
+- The library pins `Stripe-Version` (`StripeApiVersion.Default`), so the account default API version
+  does not change what it reads.
+- See the [host integration guide](docs/guides/host-integration.md#web-purchases-with-stripe) for the
+  event list, the key permissions and the store rules on links to web payments.
+
 ## Recovering missed notifications
 
 ### App Store
@@ -296,6 +347,23 @@ while (request.PageToken is not null);
   page token is set.
 - Errors map as for the other endpoints: `StoreApiException` with `IsTransient`.
 
+### Stripe
+
+Stripe retries a webhook for up to three days (live mode) and keeps events for 30 days. After a
+longer outage, list the events and put each ID in the inbox; the worker resolves them as usual.
+
+```csharp
+// Exact type names: Stripe takes no * wildcard in this filter (up to 20 types).
+string[] types = ["customer.subscription.updated", "customer.subscription.deleted", "invoice.paid", "charge.refunded"];
+await foreach (StripeNotification notification in parser.ListEventsAsync(DateTimeOffset.UtcNow.AddDays(-7), types))
+{
+    await inbox.AddIfNewAsync(notification.NotificationId);
+}
+```
+
+For reconciliation, `StripeVerifier.ListSubscriptionsAsync(new StripeSubscriptionQuery { CreatedAfter = … })`
+yields a fresh snapshot for each subscription.
+
 ## Entitlements (preview)
 
 `StoreBilling.Entitlements` is not released yet (planned for 0.2.0). It maps store products to
@@ -372,7 +440,7 @@ Decision: [ADR-0007](docs/adr/0007-ef-core-storage-in-host-dbcontext.md).
 ## Guides
 
 - [Host integration guide](docs/guides/host-integration.md): inbox, retries, reconciliation, recovery
-  after an outage, access rules and monitoring.
+  after an outage, access rules, web purchases with Stripe and monitoring.
 
 ## Build
 
