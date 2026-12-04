@@ -1,11 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Google Play support: subscriptionsv2 and Real-time Developer Notifications.</Description>
+    <Description>Google Play support: subscriptionsv2, one-time purchases and Real-time Developer Notifications. Not AOT-compatible: Google.Apis.Auth brings Newtonsoft.Json.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\StoreBilling\StoreBilling.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ADR-0003 and ADR-0005: the only dependency outside Microsoft.Extensions.* -->
+    <PackageReference Include="Google.Apis.Auth" Version="1.78.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StoreBilling.GooglePlay.Tests" />
   </ItemGroup>
 
 </Project>

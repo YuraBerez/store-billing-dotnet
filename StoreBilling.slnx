@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/StoreBilling.AppStore.Tests/StoreBilling.AppStore.Tests.csproj" />
+    <Project Path="tests/StoreBilling.GooglePlay.Tests/StoreBilling.GooglePlay.Tests.csproj" />
     <Project Path="tests/StoreBilling.Tests/StoreBilling.Tests.csproj" />
   </Folder>
 </Solution>
