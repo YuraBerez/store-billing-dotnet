@@ -98,6 +98,54 @@ app.MapPost("/notifications/app-store", async (IAppStoreNotificationParser parse
   retry; add a resilience handler with the `configureHttpClient` argument of `AddAppStore`. The
   default timeout is 30 seconds.
 
+## Recovering missed notifications
+
+Apple keeps a history of the notifications it tried to send: 180 days in Production, 30 days in
+Sandbox. After an outage, read the history and process what you missed. Each notification goes
+through the same verification and parsing as a pushed one. This needs the API credentials.
+
+```csharp
+using StoreBilling;
+using StoreBilling.AppStore;
+
+// AppStoreNotificationHistory comes from AddAppStore.
+var request = new NotificationHistoryRequest
+{
+    StartDate = DateTimeOffset.UtcNow.AddDays(-2),
+    EndDate = DateTimeOffset.UtcNow,
+    OnlyFailures = true, // only notifications that did not reach your server
+};
+
+await foreach (AppStoreNotificationHistoryResult result in history.GetAllAsync(StoreEnvironment.Production, request))
+{
+    if (result.Item is { } item)
+    {
+        // Store item.SignedPayload in your inbox (as for a pushed notification), or use
+        // item.Notification directly. Deduplicate on item.Notification.NotificationId.
+    }
+    else if (result.Failure is { } failure)
+    {
+        // Log failure.Reason, failure.PageNumber, failure.Index and failure.SendAttempts.
+        // A failure never holds the payload.
+    }
+}
+```
+
+- `GetAllAsync` follows the pagination token until Apple has no more pages. `GetPageAsync` gets
+  one page (at most 20 records) with `HasMore` and `PaginationToken`.
+- Filters: `NotificationType`, `NotificationSubtype` (needs a type), `TransactionId` (not with a
+  type) and `OnlyFailures`. A request that breaks these rules throws `ArgumentException`.
+- Apple can list a notification that your server already got, so deduplicate on `NotificationId`.
+- A record that fails verification or is not well formed does not stop the call. `GetPageAsync`
+  returns the good ones in `Items` (each with its raw `SignedPayload`) and the others in
+  `Failures` (reason, index, send attempts; never the payload). `GetAllAsync` yields one result
+  for each record: an `Item` or a `Failure`. A transient `StoreApiException` and cancellation
+  still throw.
+- If Apple says `HasMore` but gives no pagination token, `GetAllAsync` throws
+  `StoreApiException`, so a gap is never silent.
+- To read the raw records, call `AppStoreServerApiClient.GetNotificationHistoryAsync`. The signed
+  payloads are then not verified.
+
 ## Guides
 
 - [Host integration guide](docs/guides/host-integration.md): inbox, retries, reconciliation, recovery
