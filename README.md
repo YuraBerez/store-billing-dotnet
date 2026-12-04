@@ -2,7 +2,7 @@
 
 Server-side .NET SDK for App Store, Google Play and Stripe subscriptions and purchases.
 
-> Status: 0.1.0, the first release. The API can change in a minor version before 1.0.
+> Status: 0.2.0. The first release was 0.1.0. The API can change in a minor version before 1.0.
 
 ## Why
 
@@ -20,17 +20,25 @@ Targets .NET 8 and .NET 10.
 | `StoreBilling` | Store-neutral subscription model and abstractions |
 | `StoreBilling.AppStore` | Signed data (JWS) verification, App Store Server API, Server Notifications v2 |
 | `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
-| `StoreBilling.Stripe` | Not released yet, planned for 0.2.0: Stripe subscriptions and one-time payments (web), webhook signature verification, refunds and disputes, event recovery. No Stripe SDK dependency |
-| `StoreBilling.Entitlements` | Optional (not released yet, planned for 0.2.0): a catalog of products, entitlements and features, store and manual grants, access computed at read time. It keeps state only in a store that you select |
-| `StoreBilling.Entitlements.EntityFrameworkCore` | Optional (not released yet, planned for 0.2.0): PostgreSQL storage for `StoreBilling.Entitlements`, as a model in your own EF Core `DbContext` |
+| `StoreBilling.Stripe` | Stripe subscriptions and one-time payments (web), webhook signature verification, refunds and disputes, event recovery. No Stripe SDK dependency |
+| `StoreBilling.Entitlements` | Optional: a catalog of products, entitlements and features, store and manual grants, access computed at read time. It keeps state only in a store that you select |
+| `StoreBilling.Entitlements.EntityFrameworkCore` | Optional: PostgreSQL storage for `StoreBilling.Entitlements`, as a model in your own EF Core `DbContext` |
 
 ## Install
 
 Install the package of each store you use. Each one brings `StoreBilling`.
 
 ```bash
-dotnet add package StoreBilling.AppStore --version 0.1.0
-dotnet add package StoreBilling.GooglePlay --version 0.1.0
+dotnet add package StoreBilling.AppStore --version 0.2.0
+dotnet add package StoreBilling.GooglePlay --version 0.2.0
+dotnet add package StoreBilling.Stripe --version 0.2.0
+```
+
+Add the optional entitlements layer when you want access rules and grants:
+
+```bash
+dotnet add package StoreBilling.Entitlements --version 0.2.0
+dotnet add package StoreBilling.Entitlements.EntityFrameworkCore --version 0.2.0 # PostgreSQL store
 ```
 
 Install `StoreBilling` alone only for the model and the abstractions.
@@ -364,9 +372,9 @@ await foreach (StripeNotification notification in parser.ListEventsAsync(DateTim
 For reconciliation, `StripeVerifier.ListSubscriptionsAsync(new StripeSubscriptionQuery { CreatedAfter = … })`
 yields a fresh snapshot for each subscription.
 
-## Entitlements (preview)
+## Entitlements
 
-`StoreBilling.Entitlements` is not released yet (planned for 0.2.0). It maps store products to
+`StoreBilling.Entitlements` maps store products to
 entitlements and features, stores one grant for each purchase, and answers access checks at read
 time.
 

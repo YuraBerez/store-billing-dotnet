@@ -32,6 +32,9 @@ Only a maintainer releases.
 
 1. A pull request moves the `PublicAPI.Unshipped.txt` lines to `PublicAPI.Shipped.txt` and
    changes `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - YYYY-MM-DD`.
+   The same pull request sets `PackageValidationBaselineVersion` in `Directory.Build.props` to the
+   previous release and adds every package that shipped in it to the baseline list, so package
+   validation checks each released package for API breaks.
 2. After the merge, the maintainer pushes the tag `vx.y.z` on that commit of `main`.
 3. `release.yml` checks the tag (on `main`, a `CHANGELOG.md` section for the version, content,
    vulnerable packages), runs the tests on Linux, Windows and macOS, and waits for the approval
