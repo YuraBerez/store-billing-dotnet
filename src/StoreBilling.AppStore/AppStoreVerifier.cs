@@ -75,8 +75,9 @@ public sealed class AppStoreVerifier : IStoreVerifier
         var originalTransactionId = transaction.OriginalTransactionId
             ?? throw new SignatureVerificationException(VerificationFailure.MalformedData, "The transaction has no originalTransactionId.");
 
-        var statuses = await client.GetAllSubscriptionStatusesAsync(environment, originalTransactionId, ct).ConfigureAwait(false);
+        // Read before the call: a lower bound of the time Apple built the state (ADR-0006).
         var observedAt = client.TimeProvider.GetUtcNow();
+        var statuses = await client.GetAllSubscriptionStatusesAsync(environment, originalTransactionId, ct).ConfigureAwait(false);
         var item = statuses.Data
             .SelectMany(group => group.LastTransactions)
             .FirstOrDefault(last => last.OriginalTransactionId == originalTransactionId);
@@ -117,8 +118,8 @@ public sealed class AppStoreVerifier : IStoreVerifier
     public async Task<PurchaseSnapshot> VerifyPurchaseAsync(PurchaseProof proof, CancellationToken ct = default)
     {
         CheckProof(proof);
-        var (_, transaction) = await ResolveTransactionAsync(proof.Token, ct).ConfigureAwait(false);
         var observedAt = client.TimeProvider.GetUtcNow();
+        var (_, transaction) = await ResolveTransactionAsync(proof.Token, ct).ConfigureAwait(false);
         if (!string.Equals(transaction.Type, NonConsumable, StringComparison.Ordinal))
         {
             throw new SignatureVerificationException(

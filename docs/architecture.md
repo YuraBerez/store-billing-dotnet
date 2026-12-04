@@ -107,7 +107,7 @@ public interface IGooglePlayNotificationParser
 | `Ownership` | `inAppOwnershipType` (purchased, family shared, assigned) | purchased |
 | `IsAcknowledged` | always `true` | `acknowledgementState` |
 | `RevocationReason` | `revocationReason` | set only by the notification parser for a revoke or a refund: `Other` for a developer or system cancellation, else `Unknown` |
-| `ObservedAt` | clock time after the API response; `signedDate` of the notification | clock time after the API response (also when the notification parser reads the state) |
+| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) |
 
 `SubscriptionStatus`: `Pending`, `Active`, `GracePeriod`, `OnHold` (billing retry, no access),
 `Paused`, `Expired`, `Revoked`, `Refunded`, `Unknown`. "Canceled but still active" is `Active`
@@ -127,7 +127,7 @@ with `AutoRenews = false`. `GrantsAccess(now)` is `true` for `Active` before `Ex
 | `AccountToken` | `appAccountToken` | `obfuscatedExternalAccountId` |
 | `Ownership` | `inAppOwnershipType` | purchased |
 | `IsAcknowledged` | always `true` | `acknowledgementState` |
-| `ObservedAt` | clock time after the API response; `signedDate` of the notification | clock time after the API response (also when the notification parser reads the state) |
+| `ObservedAt` | clock time before the API call that returns the state; `signedDate` of the notification | clock time before the API call (also when the notification parser reads the state) |
 
 ### Notifications
 

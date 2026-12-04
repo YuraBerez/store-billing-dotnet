@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Time.Testing;
 using StoreBilling.GooglePlay.Tests.Fakes;
 using StoreBilling.GooglePlay.Tests.Models;
 using StoreBilling.GooglePlay.Tests.TestOidc;
@@ -14,6 +15,7 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
 
     private readonly TestOidcKey key = new();
     private readonly PushVerifierHarness harness;
+    private readonly FakeTimeProvider clock = new(ApiHarness.Now);
     private FakeHttpMessageHandler api = FakeHttpMessageHandler.Json(HttpStatusCode.OK, "{}");
 
     public GooglePlayNotificationParserTests()
@@ -37,7 +39,7 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
         configure?.Invoke(harness.Options);
         return new GooglePlayNotificationParser(
             harness.Verifier,
-            ApiHarness.Client(api, harness.Options),
+            ApiHarness.Client(api, harness.Options, timeProvider: clock),
             Microsoft.Extensions.Options.Options.Create(harness.Options),
             Logger);
     }
@@ -76,6 +78,13 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
     private static string SubscriptionJson(string state, string cancel = "") => $$"""
         {"subscriptionState":"{{state}}",{{cancel}}"lineItems":[{"productId":"premium_monthly","expiryTime":"2026-04-01T00:00:00Z"}]}
         """;
+
+    /// <summary>Answers every API call with <paramref name="json"/> and moves the clock forward by one second.</summary>
+    private FakeHttpMessageHandler AdvanceOnEveryCall(string json) => FakeHttpMessageHandler.Route(_ =>
+    {
+        clock.Advance(TimeSpan.FromSeconds(1));
+        return FakeHttpMessageHandler.Response(HttpStatusCode.OK, json);
+    });
 
     private static Task<GooglePlayNotification> Pull(GooglePlayNotificationParser parser, string data) =>
         parser.ParseMessageAsync(MessageId, Encoding.UTF8.GetBytes(data), PublishTime);
@@ -177,7 +186,7 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
     [Fact]
     public async Task One_time_notification_resolves_the_purchase()
     {
-        api = FakeHttpMessageHandler.Json(HttpStatusCode.OK, RawModelSamples.ProductPurchase);
+        api = AdvanceOnEveryCall(RawModelSamples.ProductPurchase);
 
         var notification = await Pull(Parser(), Notification(OneTimeBlock));
 
@@ -207,15 +216,15 @@ public sealed class GooglePlayNotificationParserTests : IDisposable
     }
 
     [Fact]
-    public async Task Resolved_snapshots_are_observed_at_the_fetch_time()
+    public async Task Resolved_snapshots_are_observed_before_the_fetch()
     {
-        api = FakeHttpMessageHandler.Json(HttpStatusCode.OK, SubscriptionJson("SUBSCRIPTION_STATE_EXPIRED"));
+        api = AdvanceOnEveryCall(SubscriptionJson("SUBSCRIPTION_STATE_EXPIRED"));
 
         var revoked = await Pull(Parser(), Notification(SubscriptionBlock(12)));
         var refunded = await Pull(Parser(), Notification(VoidedBlock(1, 1)));
 
         Assert.Equal(ApiHarness.Now, revoked.Subscription!.ObservedAt);
-        Assert.Equal(ApiHarness.Now, refunded.Subscription!.ObservedAt);
+        Assert.Equal(ApiHarness.Now.AddSeconds(1), refunded.Subscription!.ObservedAt);
     }
 
     [Fact]

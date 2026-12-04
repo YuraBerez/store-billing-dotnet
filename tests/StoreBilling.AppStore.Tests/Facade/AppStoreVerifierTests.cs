@@ -43,26 +43,18 @@ public sealed class AppStoreVerifierTests : IDisposable
     }
 
     [Fact]
-    public async Task Subscription_is_observed_after_the_last_api_response()
+    public async Task Subscription_is_observed_before_the_statuses_call()
     {
-        var clock = new FakeTimeProvider(ApiHarness.Now);
         AddTransactionInfo(ProductionHost, TestPayloads.TransactionId, Transaction("Production"));
         AddStatuses(ProductionHost, TestPayloads.OriginalTransactionId, Transaction("Production"), Renewal("Production"), status: 1);
-        foreach (var (route, respond) in routes.ToList())
-        {
-            routes[route] = () =>
-            {
-                clock.Advance(TimeSpan.FromSeconds(1));
-                return respond();
-            };
-        }
-
+        var clock = AdvanceOnEveryCall();
         var (verifier, handler) = Create(clock: clock);
 
         var snapshot = await verifier.VerifySubscriptionAsync(Proof(TestPayloads.TransactionId));
 
+        // Transaction info moves the clock to +1 s; the statuses call (the state) starts there.
         Assert.Equal(2, handler.Requests.Count);
-        Assert.Equal(ApiHarness.Now.AddSeconds(2), snapshot.ObservedAt);
+        Assert.Equal(ApiHarness.Now.AddSeconds(1), snapshot.ObservedAt);
     }
 
     [Fact]
@@ -234,7 +226,8 @@ public sealed class AppStoreVerifierTests : IDisposable
         refunded["revocationDate"] = TestPayloads.SignedDate.ToUnixTimeMilliseconds();
         refunded["revocationReason"] = 0;
         AddTransactionInfo(ProductionHost, TestPayloads.TransactionId, refunded);
-        var (verifier, handler) = Create();
+        var clock = AdvanceOnEveryCall();
+        var (verifier, handler) = Create(clock: clock);
 
         var snapshot = await verifier.VerifyPurchaseAsync(Proof(Sign(OneTime("Non-Consumable")), "lifetime_unlock"));
 
@@ -335,6 +328,22 @@ public sealed class AppStoreVerifierTests : IDisposable
             }),
         }.ToJsonString();
         routes[Key(host, "/inApps/v1/subscriptions/" + requestedId)] = () => FakeHttpMessageHandler.Response(HttpStatusCode.OK, body);
+    }
+
+    /// <summary>Moves the returned clock forward by one second in every API call that has a route.</summary>
+    private FakeTimeProvider AdvanceOnEveryCall()
+    {
+        var clock = new FakeTimeProvider(ApiHarness.Now);
+        foreach (var (route, respond) in routes.ToList())
+        {
+            routes[route] = () =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                return respond();
+            };
+        }
+
+        return clock;
     }
 
     private (AppStoreVerifier Verifier, FakeHttpMessageHandler Handler) Create(Action<AppStoreOptions>? configure = null, TimeProvider? clock = null)

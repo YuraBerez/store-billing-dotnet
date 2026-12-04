@@ -81,7 +81,7 @@ public sealed class AppStoreServerApiClient : IDisposable
 
     internal AppStoreTokenGenerator TokenGenerator { get; }
 
-    /// <summary>The clock of the client. The verifier reads the observed time of a snapshot from it.</summary>
+    /// <summary>The clock of the client. The verifier reads the observed time of a snapshot from it, before the API call.</summary>
     internal TimeProvider TimeProvider => timeProvider;
 
     /// <summary>

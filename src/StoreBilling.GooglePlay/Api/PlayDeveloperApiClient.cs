@@ -79,7 +79,7 @@ public sealed class PlayDeveloperApiClient
 
     internal IAccessTokenProvider TokenProvider { get; }
 
-    /// <summary>The clock of the client. The verifier and the parser read the observed time of a snapshot from it.</summary>
+    /// <summary>The clock of the client. The verifier and the parser read the observed time of a snapshot from it, before the API call.</summary>
     internal TimeProvider TimeProvider => timeProvider;
 
     /// <summary>Gets a subscription purchase (<c>purchases.subscriptionsv2.get</c>).</summary>

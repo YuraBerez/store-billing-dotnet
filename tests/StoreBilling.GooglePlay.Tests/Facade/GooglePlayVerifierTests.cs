@@ -75,7 +75,7 @@ public sealed class GooglePlayVerifierTests
     }
 
     [Fact]
-    public async Task Verified_snapshots_are_observed_after_the_api_response()
+    public async Task Verified_snapshots_are_observed_before_the_api_call()
     {
         var clock = new FakeTimeProvider(ApiHarness.Now);
         var handler = FakeHttpMessageHandler.Route(request =>
@@ -92,10 +92,10 @@ public sealed class GooglePlayVerifierTests
             new ListLogger<GooglePlayVerifier>());
 
         var subscription = await verifier.VerifySubscriptionAsync(Proof());
-        Assert.Equal(ApiHarness.Now.AddSeconds(2), subscription.ObservedAt);
+        Assert.Equal(ApiHarness.Now, subscription.ObservedAt);
 
         var purchase = await verifier.VerifyPurchaseAsync(Proof("lifetime_unlock"));
-        Assert.Equal(ApiHarness.Now.AddSeconds(4), purchase.ObservedAt);
+        Assert.Equal(ApiHarness.Now.AddSeconds(2), purchase.ObservedAt);
     }
 
     [Fact]

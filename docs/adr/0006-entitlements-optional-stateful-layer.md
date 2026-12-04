@@ -34,11 +34,13 @@ Option 3.
   and the access rules. It keeps state only through `IEntitlementStore` and the catalog store
   that the host registers. It ships in-memory stores for tests and small hosts.
 - `StoreBilling.Entitlements.EntityFrameworkCore` puts the storage model into the host's own
-  `DbContext` (ADR-0007).
+  `DbContext` (planned ADR-0007, with that package).
 - The core gets additive members that the catalog and the ordering need:
   `LineItem.PlanId`, `LineItem.ExpiresAt`, `SubscriptionSnapshot.LineItems` and `ObservedAt` on
-  both snapshots. The store packages fill them. `ObservedAt` is the clock time after the store API
-  response, or the signed date of a signed App Store notification. The mappers stay pure; the
+  both snapshots. The store packages fill them. `ObservedAt` is the clock time just before the
+  store API call that returns the state (a lower bound of the time the store built it), or the
+  signed date of a signed App Store notification. One rule for both stores: a refund notification
+  that the store signs while a verify call is in flight is newer than the verify result. The mappers stay pure; the
   verifiers and the notification parsers set `ObservedAt`.
 
 This ADR amends ADR-0001 (a note, not a replacement) and ADR-0003 (the allowed dependencies of

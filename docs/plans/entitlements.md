@@ -79,7 +79,7 @@ public sealed record SubscriptionSnapshot
     /// App Store: one item (productId, offerIdentifier). Google Play: lineItems[].
     public IReadOnlyList<LineItem> LineItems { get; init; } = [];
 
-    /// When the library read this state from the store: the clock time after a fresh API call,
+    /// When the library read this state from the store: the clock time just before the API call,
     /// or the signed date of the payload for a snapshot taken from a signed notification.
     /// Null only for a snapshot that the host builds itself.
     public DateTimeOffset? ObservedAt { get; init; }
@@ -95,8 +95,9 @@ Mapper changes: `GooglePlayMapper` fills `LineItems` (`productId`, `offerDetails
 `PlanId`, `offerDetails.offerId` → `OfferId`, `expiryTime` → `ExpiresAt`) and sets
 `PlanId = purchaseOptionId` on one-time line items. `AppStoreMapper` fills one line item
 (`productId`, `offerIdentifier` → `OfferId`). Both verifiers set `ObservedAt` from `TimeProvider`
-right after the API response. The notification mappers set `ObservedAt` to `signedDate` (App
-Store) and to the fetch time when `ResolveState = true` (Google Play).
+just before the API call that returns the state (a lower bound of the time the store built it;
+see 5.2). The notification parsers set `ObservedAt` to `signedDate` (App Store) and to the time
+before the fetch when `ResolveState = true` (Google Play).
 
 `ObservedAt` is a new field and not a version from the store. It is the best order key the
 library has (section 5.2, risk table).
@@ -557,8 +558,15 @@ grants (R4). `Refunded` and `Canceled` stop it at once (R5, step 0).
 - The order key is `ObservedAt` (3.1). The store writes only when the new value is greater than
   the stored one, in one atomic statement (4). Equal values keep the stored row (`Stale`). So two
   workers that read the same subscription at t1 < t2 end with the t2 state in any order of writes.
-- A notification snapshot carries the signed date of the payload. A fresh API read after it has a
-  later `ObservedAt`, so it wins, as the host guide asks (R6).
+- A notification snapshot carries the signed date of the payload. A fresh API read carries the
+  clock time before its call (one rule for both stores). A read that starts after a notification
+  arrives has a later `ObservedAt`, so it wins, as the host guide asks (R6).
+- Why "before the call": the store builds the state between the start and the end of the call. A
+  time taken after the response is later than the state by the latency, so a verify call in
+  flight could beat an App Store `REFUND` that Apple signs during the call, and the refund would
+  be `Stale`. A time taken before the call is a lower bound: such a refund (signed after the call
+  started) wins. The cost is the other direction: a notification signed during the call, for a
+  change that the response already shows, also wins; it carries the same or newer state.
 - Not covered: two clocks with skew (two hosts read the store within the skew). The window is the
   host's clock skew. Risk table.
 - `SupersededBy` and `Subject` are never changed by an update. A late snapshot of the old token
@@ -723,6 +731,7 @@ xUnit, no assertion library, `FakeTimeProvider`, synthetic IDs only (`com.exampl
 | Risk | Mitigation |
 |---|---|
 | `ObservedAt` is a local clock, not a store version; two hosts with clock skew can store the older of two reads | The window is the skew (seconds); the next refresh or notification corrects it; documented in 5.2 and the host guide |
+| An API read and a notification overlap (the store signs the notification while the call is in flight) | `ObservedAt` of an API read is the time before the call (5.2), so the notification wins; with a time after the response, an App Store refund could be `Stale` with no later event to fix it. Left: local clock skew against the store's `signedDate`, same window as above |
 | A host builds snapshots by hand without `ObservedAt` | Fallback to `now` at apply time; Debug log; XML docs say to set it |
 | Catalog cache shows an old mapping on other instances | 30 s default, configurable; access is still correct for store state, only new mappings are late |
 | Read path is two queries per check | Filtered queries load only rows that can give access (partial index, 4); `GetAccessAsync` for many features in one request; a host may cache per request (not across requests, R8) |

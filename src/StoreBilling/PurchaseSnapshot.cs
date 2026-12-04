@@ -36,9 +36,9 @@ public sealed record PurchaseSnapshot
     public bool IsAcknowledged { get; init; } = true;
 
     /// <summary>
-    /// When the library read this state from the store: the clock time after the store API
-    /// response, or the signed date of the notification for a snapshot taken from a signed App Store
-    /// notification. <see langword="null"/> for a snapshot that the host builds itself. It is part of
+    /// When the store state was observed: the clock time just before the store API call that
+    /// returned the state (a lower bound of the time the store built it), or the signed date of the
+    /// notification for a snapshot taken from a signed App Store notification. <see langword="null"/> for a snapshot that the host builds itself. It is part of
     /// record equality.
     /// </summary>
     public DateTimeOffset? ObservedAt { get; init; }
