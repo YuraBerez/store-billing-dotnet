@@ -39,6 +39,7 @@ It has no dependency on, and no knowledge of, any application that uses it. It t
 src/StoreBilling/             store-neutral model and abstractions (no store SDK dependencies)
 src/StoreBilling.AppStore/    App Store implementation
 src/StoreBilling.GooglePlay/  Google Play implementation
+src/StoreBilling.Entitlements/ optional entitlements layer (catalog, grants, access checks; state only in a host-selected store)
 tests/                        xUnit tests, one project per package
 scripts/check-content.sh      forbidden-content check used by CI
 ```

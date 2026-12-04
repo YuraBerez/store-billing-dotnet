@@ -1,0 +1,349 @@
+using StoreBilling.Entitlements.Tests.Fakes;
+
+namespace StoreBilling.Entitlements.Tests.Storage;
+
+/// <summary>
+/// The behavior every <see cref="IEntitlementStore"/> must have. A store test class derives from it
+/// and creates an empty store. Other test projects can link this file and <c>Fakes/TestData.cs</c>.
+/// </summary>
+public abstract class EntitlementStoreContract
+{
+    private static readonly DateTimeOffset Now = TestData.T0.AddDays(1);
+
+    /// <summary>Creates an empty store.</summary>
+    protected abstract Task<IEntitlementStore> CreateStoreAsync();
+
+    [Fact]
+    public async Task Find_returns_null_for_an_unknown_key()
+    {
+        var store = await CreateStoreAsync();
+
+        Assert.Null(await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"));
+    }
+
+    [Fact]
+    public async Task Upsert_inserts_a_new_grant()
+    {
+        var store = await CreateStoreAsync();
+        var grant = TestData.Subscription() with
+        {
+            Items = [new LineItem { ProductId = "premium", PlanId = "monthly", OfferId = "intro", Quantity = 2, ExpiresAt = TestData.T0.AddDays(30) }],
+            LinkedStoreKey = "1000000000000000",
+            GracePeriodEndsAt = TestData.T0.AddDays(33),
+        };
+
+        var result = await store.UpsertStoreGrantAsync(grant);
+
+        Assert.Equal(StoreGrantWriteResult.Inserted, result);
+        var found = await store.FindStoreGrantAsync(Store.AppStore, grant.StoreKey);
+        AssertSameGrant(grant, found);
+    }
+
+    [Fact]
+    public async Task Find_compares_the_store_and_the_key()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(TestData.Subscription());
+
+        Assert.Null(await store.FindStoreGrantAsync(Store.GooglePlay, "1000000000000001"));
+        Assert.Null(await store.FindStoreGrantAsync(Store.AppStore, "1000000000000002"));
+    }
+
+    [Fact]
+    public async Task Upsert_updates_with_a_newer_snapshot_and_keeps_the_subject_and_supersede()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000002");
+        var newer = TestData.Subscription() with
+        {
+            SubscriptionStatus = SubscriptionStatus.Refunded,
+            AccountToken = null,
+            ExpiresAt = TestData.T0.AddDays(60),
+            ObservedAt = TestData.T0.AddMinutes(1),
+            UpdatedAt = TestData.T0.AddMinutes(2),
+            Items = [new LineItem { ProductId = "premium_yearly" }],
+        };
+
+        var result = await store.UpsertStoreGrantAsync(newer);
+
+        Assert.Equal(StoreGrantWriteResult.Updated, result);
+        var found = await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001");
+        AssertSameGrant(newer with { SupersededBy = "1000000000000002" }, found);
+    }
+
+    [Fact]
+    public async Task Upsert_of_an_older_or_equal_snapshot_is_stale()
+    {
+        var store = await CreateStoreAsync();
+        var stored = TestData.Subscription();
+        await store.UpsertStoreGrantAsync(stored);
+
+        var equal = await store.UpsertStoreGrantAsync(stored with { SubscriptionStatus = SubscriptionStatus.Expired });
+        var older = await store.UpsertStoreGrantAsync(stored with { SubscriptionStatus = SubscriptionStatus.Expired, ObservedAt = TestData.T0.AddTicks(-1) });
+
+        Assert.Equal(StoreGrantWriteResult.Stale, equal);
+        Assert.Equal(StoreGrantWriteResult.Stale, older);
+        AssertSameGrant(stored, await store.FindStoreGrantAsync(Store.AppStore, stored.StoreKey));
+    }
+
+    [Fact]
+    public async Task Upsert_for_another_subject_is_not_written()
+    {
+        var store = await CreateStoreAsync();
+        var stored = TestData.Subscription();
+        await store.UpsertStoreGrantAsync(stored);
+
+        var result = await store.UpsertStoreGrantAsync(stored with { Subject = TestData.Bob, ObservedAt = TestData.T0.AddDays(1) });
+
+        Assert.Equal(StoreGrantWriteResult.BoundToOtherSubject, result);
+        AssertSameGrant(stored, await store.FindStoreGrantAsync(Store.AppStore, stored.StoreKey));
+    }
+
+    [Fact]
+    public async Task Upsert_compares_the_subject_type()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(TestData.Subscription());
+
+        var result = await store.UpsertStoreGrantAsync(TestData.Subscription() with
+        {
+            Subject = new EntitlementSubject("device", TestData.Alice.Id),
+            ObservedAt = TestData.T0.AddDays(1),
+        });
+
+        Assert.Equal(StoreGrantWriteResult.BoundToOtherSubject, result);
+    }
+
+    [Fact]
+    public async Task Parallel_upserts_in_random_order_keep_the_newest_snapshot()
+    {
+        var store = await CreateStoreAsync();
+        var grants = Enumerable.Range(1, 50)
+            .Select(i => TestData.Subscription() with { ObservedAt = TestData.T0.AddSeconds(i), ExpiresAt = TestData.T0.AddDays(i) })
+            .OrderBy(_ => Random.Shared.Next())
+            .ToList();
+
+        var results = await Task.WhenAll(grants.Select(g => Task.Run(() => store.UpsertStoreGrantAsync(g))));
+
+        Assert.Equal(1, results.Count(r => r == StoreGrantWriteResult.Inserted));
+        var found = await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001");
+        Assert.Equal(TestData.T0.AddSeconds(50), found!.ObservedAt);
+        Assert.Equal(TestData.T0.AddDays(50), found.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task MarkSuperseded_sets_it_once_and_ignores_an_unknown_key()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(TestData.Subscription());
+
+        await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000002");
+        await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000003");
+        await store.MarkSupersededAsync(Store.AppStore, "1000000000000009", "1000000000000002");
+
+        var found = await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001");
+        Assert.Equal("1000000000000002", found!.SupersededBy);
+        Assert.Null(await store.FindStoreGrantAsync(Store.AppStore, "1000000000000009"));
+    }
+
+    [Fact]
+    public async Task ListActiveGrants_loads_only_store_grants_that_can_give_access()
+    {
+        var store = await CreateStoreAsync();
+        var active = TestData.Subscription("s-active");
+        var noEnd = TestData.Subscription("s-no-end") with { ExpiresAt = null };
+        var grace = TestData.Subscription("s-grace") with
+        {
+            SubscriptionStatus = SubscriptionStatus.GracePeriod,
+            ExpiresAt = TestData.T0,
+            GracePeriodEndsAt = Now.AddDays(1),
+        };
+        var purchased = TestData.Purchase("p-purchased");
+        foreach (var grant in new[]
+        {
+            active, noEnd, grace, purchased,
+            TestData.Subscription("s-expired-at-now") with { ExpiresAt = Now },
+            TestData.Subscription("s-grace-ended") with { SubscriptionStatus = SubscriptionStatus.GracePeriod, GracePeriodEndsAt = Now },
+            TestData.Subscription("s-superseded"),
+            TestData.Subscription("s-other-subject") with { Subject = TestData.Bob },
+            TestData.Purchase("p-refunded") with { PurchaseState = PurchaseState.Refunded },
+            TestData.Purchase("p-pending") with { PurchaseState = PurchaseState.Pending },
+        })
+        {
+            await store.UpsertStoreGrantAsync(grant);
+        }
+
+        foreach (var status in new[]
+        {
+            SubscriptionStatus.Refunded, SubscriptionStatus.Revoked, SubscriptionStatus.Expired, SubscriptionStatus.OnHold,
+            SubscriptionStatus.Paused, SubscriptionStatus.Pending, SubscriptionStatus.Unknown,
+        })
+        {
+            await store.UpsertStoreGrantAsync(TestData.Subscription($"s-{status}") with { SubscriptionStatus = status });
+        }
+
+        await store.MarkSupersededAsync(Store.AppStore, "s-superseded", "s-active");
+
+        var grants = await store.ListActiveGrantsAsync(TestData.Alice, Now);
+
+        Assert.Equal(
+            ["p-purchased", "s-active", "s-grace", "s-no-end"],
+            grants.StoreGrants.Select(g => g.StoreKey).Order(StringComparer.Ordinal));
+        Assert.Empty(grants.ManualGrants);
+    }
+
+    [Fact]
+    public async Task ListActiveGrants_loads_only_manual_grants_in_their_window()
+    {
+        var store = await CreateStoreAsync();
+        var startsNow = TestData.Manual() with { StartsAt = Now };
+        var endsLater = TestData.Manual() with { EndsAt = Now.AddTicks(1) };
+        await store.AddManualGrantAsync(startsNow);
+        await store.AddManualGrantAsync(endsLater);
+        await store.AddManualGrantAsync(TestData.Manual() with { StartsAt = Now.AddTicks(1) });
+        await store.AddManualGrantAsync(TestData.Manual() with { EndsAt = Now });
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob });
+        var revoked = TestData.Manual();
+        await store.AddManualGrantAsync(revoked);
+        Assert.True(await store.RevokeManualGrantAsync(revoked.Id, TestData.T0, "admin-0001", null));
+
+        var grants = await store.ListActiveGrantsAsync(TestData.Alice, Now);
+
+        Assert.Equal(
+            new[] { startsNow.Id, endsLater.Id }.Order(),
+            grants.ManualGrants.Select(g => g.Id).Order());
+        Assert.Empty(grants.StoreGrants);
+    }
+
+    [Fact]
+    public async Task ListStoreGrants_pages_the_whole_history_newest_first()
+    {
+        var store = await CreateStoreAsync();
+        for (var i = 1; i <= 5; i++)
+        {
+            await store.UpsertStoreGrantAsync(TestData.Subscription($"s-{i}") with
+            {
+                SubscriptionStatus = i % 2 == 0 ? SubscriptionStatus.Expired : SubscriptionStatus.Active,
+                ObservedAt = TestData.T0.AddMinutes(i),
+            });
+        }
+
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
+
+        var first = await store.ListStoreGrantsAsync(TestData.Alice, 0, 2);
+        var rest = await store.ListStoreGrantsAsync(TestData.Alice, 2, 10);
+
+        Assert.Equal(["s-5", "s-4"], first.Select(g => g.StoreKey));
+        Assert.Equal(["s-3", "s-2", "s-1"], rest.Select(g => g.StoreKey));
+        Assert.Empty(await store.ListStoreGrantsAsync(TestData.Alice, 5, 10));
+    }
+
+    [Fact]
+    public async Task ListManualGrants_pages_the_whole_history_newest_first()
+    {
+        var store = await CreateStoreAsync();
+        var grants = Enumerable.Range(1, 3).Select(i => TestData.Manual() with { GrantedAt = TestData.T0.AddMinutes(i) }).ToList();
+        foreach (var grant in grants)
+        {
+            await store.AddManualGrantAsync(grant);
+        }
+
+        await store.RevokeManualGrantAsync(grants[0].Id, TestData.T0.AddHours(1), "admin-0001", "mistake");
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob });
+
+        var first = await store.ListManualGrantsAsync(TestData.Alice, 0, 2);
+        var rest = await store.ListManualGrantsAsync(TestData.Alice, 2, 2);
+
+        Assert.Equal([grants[2].Id, grants[1].Id], first.Select(g => g.Id));
+        var oldest = Assert.Single(rest);
+        Assert.Equal(grants[0].Id, oldest.Id);
+        Assert.Equal(TestData.T0.AddHours(1), oldest.RevokedAt);
+    }
+
+    [Fact]
+    public async Task Paging_rejects_bad_arguments()
+    {
+        var store = await CreateStoreAsync();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListStoreGrantsAsync(TestData.Alice, -1, 10));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListStoreGrantsAsync(TestData.Alice, 0, 0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListManualGrantsAsync(TestData.Alice, -1, 10));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListManualGrantsAsync(TestData.Alice, 0, 0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListStoreGrantsToRefreshAsync(Now, Now, 0));
+    }
+
+    [Fact]
+    public async Task ListStoreGrantsToRefresh_returns_old_observations_of_ending_grants_oldest_first()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-late") with { ObservedAt = TestData.T0.AddMinutes(2), ExpiresAt = Now });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-early") with { ObservedAt = TestData.T0.AddMinutes(1), ExpiresAt = Now });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob, ObservedAt = TestData.T0.AddMinutes(3), ExpiresAt = Now });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-ends-later") with { ExpiresAt = Now.AddDays(10) });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-fresh") with { ObservedAt = Now, ExpiresAt = Now });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-superseded") with { ExpiresAt = Now });
+        await store.MarkSupersededAsync(Store.AppStore, "s-superseded", "s-late");
+        await store.UpsertStoreGrantAsync(TestData.Purchase("p-no-end"));
+
+        var due = await store.ListStoreGrantsToRefreshAsync(Now.AddDays(1), Now, 10);
+        var limited = await store.ListStoreGrantsToRefreshAsync(Now.AddDays(1), Now, 2);
+
+        Assert.Equal(["s-early", "s-late", "s-bob"], due.Select(g => g.StoreKey));
+        Assert.Equal(["s-early", "s-late"], limited.Select(g => g.StoreKey));
+    }
+
+    [Fact]
+    public async Task Manual_grant_is_added_once_and_revoked_once()
+    {
+        var store = await CreateStoreAsync();
+        var grant = TestData.Manual() with { EndsAt = TestData.T0.AddDays(7), Subject = new EntitlementSubject("customer", "c-0001") };
+        await store.AddManualGrantAsync(grant);
+
+        var first = await store.RevokeManualGrantAsync(grant.Id, TestData.T0.AddHours(1), "admin-0002", "ended early");
+        var second = await store.RevokeManualGrantAsync(grant.Id, TestData.T0.AddHours(2), "admin-0003", null);
+        var unknown = await store.RevokeManualGrantAsync(Guid.NewGuid(), TestData.T0, "admin-0002", null);
+
+        Assert.True(first);
+        Assert.False(second);
+        Assert.False(unknown);
+        var stored = Assert.Single(await store.ListManualGrantsAsync(grant.Subject, 0, 10));
+        Assert.Equal(grant with { RevokedAt = TestData.T0.AddHours(1), RevokedBy = "admin-0002", RevokeReason = "ended early" }, stored);
+    }
+
+    [Fact]
+    public async Task DeleteSubject_removes_only_that_subject()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-alice"));
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
+        await store.AddManualGrantAsync(TestData.Manual());
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob });
+
+        await store.DeleteSubjectAsync(TestData.Alice);
+
+        Assert.Null(await store.FindStoreGrantAsync(Store.AppStore, "s-alice"));
+        Assert.Empty(await store.ListManualGrantsAsync(TestData.Alice, 0, 10));
+        Assert.NotNull(await store.FindStoreGrantAsync(Store.AppStore, "s-bob"));
+        Assert.Single(await store.ListManualGrantsAsync(TestData.Bob, 0, 10));
+    }
+
+    [Fact]
+    public async Task Null_arguments_are_rejected()
+    {
+        var store = await CreateStoreAsync();
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.UpsertStoreGrantAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.AddManualGrantAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.ListActiveGrantsAsync(null!, Now));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.DeleteSubjectAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.FindStoreGrantAsync(Store.AppStore, null!));
+    }
+
+    private static void AssertSameGrant(StoreGrant expected, StoreGrant? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.Equal(expected.Items, actual.Items);
+        Assert.Equal(expected with { Items = actual.Items }, actual);
+    }
+}
