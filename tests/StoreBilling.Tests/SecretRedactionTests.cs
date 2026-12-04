@@ -52,6 +52,39 @@ public class SecretRedactionTests
     }
 
     [Fact]
+    public void SubscriptionSnapshot_hides_a_Google_Play_purchase_token()
+    {
+        var snapshot = new SubscriptionSnapshot
+        {
+            Store = Store.GooglePlay,
+            Environment = StoreEnvironment.Production,
+            SubscriptionId = Secret,
+            ProductIds = ["premium_monthly"],
+            Status = SubscriptionStatus.Active,
+        };
+
+        var text = snapshot.ToString();
+
+        Assert.DoesNotContain(Secret, text);
+        Assert.Contains("SubscriptionId = ***", text);
+    }
+
+    [Fact]
+    public void SubscriptionSnapshot_shows_an_App_Store_original_transaction_id()
+    {
+        var snapshot = new SubscriptionSnapshot
+        {
+            Store = Store.AppStore,
+            Environment = StoreEnvironment.Production,
+            SubscriptionId = "2000000123456789",
+            ProductIds = ["premium_monthly"],
+            Status = SubscriptionStatus.Active,
+        };
+
+        Assert.Contains("SubscriptionId = 2000000123456789", snapshot.ToString());
+    }
+
+    [Fact]
     public void Redacted_records_still_compare_by_value()
     {
         var a = new PurchaseProof(Store.AppStore, "premium_monthly", Secret);

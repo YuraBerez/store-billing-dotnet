@@ -11,7 +11,10 @@ public sealed record SubscriptionSnapshot
     /// <summary>The environment the purchase comes from.</summary>
     public required StoreEnvironment Environment { get; init; }
 
-    /// <summary>Stable subscription identifier: App Store original transaction ID or Google Play purchase token.</summary>
+    /// <summary>
+    /// Stable subscription identifier: App Store original transaction ID or Google Play purchase token.
+    /// <see cref="object.ToString"/> does not show a Google Play purchase token.
+    /// </summary>
     public required string SubscriptionId { get; init; }
 
     /// <summary>
@@ -78,7 +81,7 @@ public sealed record SubscriptionSnapshot
     {
         builder.Append("Store = ").Append(Store)
             .Append(", Environment = ").Append(Environment)
-            .Append(", SubscriptionId = ").Append(SubscriptionId)
+            .Append(", SubscriptionId = ").Append(Store == Store.GooglePlay ? "***" : SubscriptionId)
             .Append(", ProductIds = ").Append(string.Join('|', ProductIds))
             .Append(", Status = ").Append(Status)
             .Append(", ExpiresAt = ").Append(ExpiresAt)

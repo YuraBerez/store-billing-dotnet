@@ -110,7 +110,8 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
-- `ToString()` of `PurchaseProof`, `PurchaseSnapshot` and `SubscriptionSnapshot` hides tokens.
+- `ToString()` of `PurchaseProof`, `PurchaseSnapshot` and `SubscriptionSnapshot` hides tokens, including
+  a Google Play purchase token in `SubscriptionSnapshot.SubscriptionId`.
 - ADR-0003 allows `Microsoft.Extensions.DependencyInjection.Abstractions` in the core; ADR-0001
   says the App Store adapter keeps no API token cache.
 - Requests through the named client `StoreBilling.GooglePlay.Auth` apply the time limit in the
