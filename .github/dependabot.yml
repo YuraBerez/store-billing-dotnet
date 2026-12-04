@@ -4,7 +4,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The packages target net8.0. Their Microsoft.Extensions.* references are the
+      # lowest version that works, so a consumer on net8.0 is not forced to a newer
+      # major. NuGetAudit in CI still fails on a vulnerable version.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      test-tools:
+        patterns: ["coverlet.*", "xunit*", "Microsoft.NET.Test.Sdk"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
