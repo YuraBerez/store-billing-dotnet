@@ -26,7 +26,7 @@ public static class EntitlementsStoreBillingBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
         var services = builder.Services;
-        if (services.Any(d => d.ServiceType == typeof(InCodeCatalog)))
+        if (services.Any(d => d.ServiceType == typeof(InCodeEntitlementCatalog)))
         {
             throw new InvalidOperationException("AddEntitlements can be called only once.");
         }
@@ -38,7 +38,7 @@ public static class EntitlementsStoreBillingBuilderExtensions
         configure(entitlements);
         var catalog = entitlements.BuildCatalog();
 
-        services.AddSingleton(new InCodeCatalog(catalog));
+        services.AddSingleton(new InCodeEntitlementCatalog(catalog));
         services.TryAddSingleton(provider => new EntitlementCatalogCache(
             provider.GetRequiredService<IOptions<EntitlementOptions>>(),
             provider.GetRequiredService<TimeProvider>(),

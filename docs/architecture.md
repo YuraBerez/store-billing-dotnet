@@ -50,6 +50,13 @@ selects (ADR-0006, section "Entitlements").
 │ Extensions.Options, .Logging.Abstractions; no store package      │
 │  EntitlementCatalog · IEntitlementStore · IEntitlementService    │
 │  InMemoryEntitlementStore · InMemoryEntitlementCatalogStore      │
+└────────────────────────────────┬─────────────────────────────────┘
+┌────────────────────────────────┴─────────────────────────────────┐
+│ StoreBilling.Entitlements.EntityFrameworkCore — deps:            │
+│ Microsoft.EntityFrameworkCore.Relational (8.0.x / 10.0.x);       │
+│ PostgreSQL only, model in the host's DbContext (ADR-0007)        │
+│  ApplyStoreBillingEntitlements · EntityFrameworkEntitlementStore │
+│  EntityFrameworkEntitlementCatalogStore                          │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -225,9 +232,29 @@ services.AddStoreBilling()
         .UseInMemoryStore());
 ```
 
-`IEntitlementService` is scoped. Without `UseInMemoryStore()`, the host registers its own
-`IEntitlementStore`, and the in-code catalog is a read-only `IEntitlementCatalogProvider`. Log
-events 6001–6011 never contain a token, an account token or a subject identifier.
+`IEntitlementService` is scoped. Without `UseInMemoryStore()` or `UseEntityFrameworkCoreStore`, the
+host registers its own `IEntitlementStore`, and the in-code catalog is a read-only
+`IEntitlementCatalogProvider`. Log events 6001–6011 never contain a token, an account token or a
+subject identifier.
+
+### EF Core store (ADR-0007)
+
+`StoreBilling.Entitlements.EntityFrameworkCore` is PostgreSQL only. The host calls
+`modelBuilder.ApplyStoreBillingEntitlements(schema, tablePrefix)` in its own `DbContext` and owns
+the migrations. `UseEntityFrameworkCoreStore<TContext>(seedCatalogIfEmpty)` registers both stores
+scoped over that context.
+
+| Table | Content |
+|---|---|
+| `store_grants` | One row for each `StoreGrant`; line items as JSON (`items`); unique `(store, store_key)`; indexes on the subject, the subject `WHERE superseded_by IS NULL` (read path) and `(expires_at, observed_at)` (reconciliation) |
+| `manual_grants` | One row for each `ManualGrant`; index on the subject |
+| `catalog` | One row (`id = 1`): `version` and the definitions as JSON |
+
+Each write is one statement: `INSERT … ON CONFLICT … DO UPDATE … WHERE` for the compare-and-set,
+conditional `UPDATE`s for supersede, revoke and catalog save, `INSERT … ON CONFLICT DO NOTHING` for
+manual grants and the catalog seed. The SQL is built from the EF model with all values as
+parameters. The stores never call `SaveChanges`; their statements join
+`Database.CurrentTransaction`. Reads are not tracked. Times are UTC. The entity types are internal.
 
 ## Dependency injection
 

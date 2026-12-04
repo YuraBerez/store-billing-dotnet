@@ -51,7 +51,26 @@ All notable changes are listed here. The format follows
     applies retry it (`ApplyResult.SupersededLinked`). Log events 6001–6004.
   - `EntitlementOptions.AcceptedEnvironments` (default Production and Sandbox) and
     `EntitlementOptions.RequireAccountToken` (default `true`).
-  - The package is not packed (`IsPackable=false`) until its EF Core store ships.
+  - `InCodeEntitlementCatalog`: the in-code catalog as a public singleton, for stores that seed
+    a database with it.
+- New package `StoreBilling.Entitlements.EntityFrameworkCore` (optional; PostgreSQL only;
+  `Microsoft.EntityFrameworkCore.Relational` 8.0.x for `net8.0`, 10.0.x for `net10.0`; not
+  AOT-compatible). ADR-0007.
+  - `modelBuilder.ApplyStoreBillingEntitlements(schema, tablePrefix)` adds the tables
+    `store_grants`, `manual_grants` and `catalog` to the host's `DbContext`. No shipped
+    migrations; internal entity types, no public `DbSet`.
+  - `EntityFrameworkEntitlementStore`: every write is one statement (atomic
+    `INSERT … ON CONFLICT … DO UPDATE … WHERE` compare-and-set on the newest `ObservedAt`), never
+    calls `SaveChanges`, joins `Database.CurrentTransaction`; untracked reads; UTC times; the
+    read path is one filtered query for each grant kind.
+  - `EntityFrameworkEntitlementCatalogStore`: one row with a version; the in-code catalog seeds
+    an empty database only; a different stored catalog logs Warning 6011; a save needs the stored
+    version.
+  - `UseEntityFrameworkCoreStore<TContext>(seedCatalogIfEmpty)` on the entitlements builder.
+  - Startup check: another database provider, or a model without the tables, throws
+    `StoreConfigurationException`.
+- `StoreBilling.Entitlements` and `StoreBilling.Entitlements.EntityFrameworkCore` are packed; a
+  release publishes five packages.
 - Host integration guide: "Access rules" has a part "With StoreBilling.Entitlements" (purchase
   endpoint, worker, reconciliation, acknowledge after a success). README: an entitlements section.
 

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>PostgreSQL storage for StoreBilling.Entitlements through Entity Framework Core: a model that the host applies to its own DbContext (the host owns the migrations and the transaction), atomic single-statement writes, and a catalog with a version check.</Description>
+    <PackageTags>$(PackageTags);entitlements;entity-framework-core;postgresql</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StoreBilling.Entitlements\StoreBilling.Entitlements.csproj" />
+  </ItemGroup>
+
+  <!-- ADR-0007: the lowest supported EF Core major for each target; the host brings the Npgsql provider. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.34" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+  </ItemGroup>
+
+</Project>

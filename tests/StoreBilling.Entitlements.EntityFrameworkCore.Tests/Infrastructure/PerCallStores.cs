@@ -1,0 +1,65 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
+
+/// <summary>
+/// An <see cref="IEntitlementStore"/> that uses a new context and a new EF store for each call, as a
+/// host does with one scope for each request. The contract suites call one store in parallel, and a
+/// <see cref="DbContext"/> is not thread-safe.
+/// </summary>
+internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database) : IEntitlementStore
+    where TContext : DbContext
+{
+    public Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default) =>
+        RunAsync(s => s.FindStoreGrantAsync(store, storeKey, ct));
+
+    public Task<StoreGrantWriteResult> UpsertStoreGrantAsync(StoreGrant grant, CancellationToken ct = default) =>
+        RunAsync(s => s.UpsertStoreGrantAsync(grant, ct));
+
+    public Task MarkSupersededAsync(Store store, string oldStoreKey, string newStoreKey, CancellationToken ct = default) =>
+        RunAsync(async s => { await s.MarkSupersededAsync(store, oldStoreKey, newStoreKey, ct); return true; });
+
+    public Task<ActiveGrants> ListActiveGrantsAsync(EntitlementSubject subject, DateTimeOffset now, CancellationToken ct = default) =>
+        RunAsync(s => s.ListActiveGrantsAsync(subject, now, ct));
+
+    public Task<IReadOnlyList<StoreGrant>> ListStoreGrantsAsync(EntitlementSubject subject, int skip, int take, CancellationToken ct = default) =>
+        RunAsync(s => s.ListStoreGrantsAsync(subject, skip, take, ct));
+
+    public Task<IReadOnlyList<StoreGrant>> ListStoreGrantsToRefreshAsync(DateTimeOffset expiresBefore, DateTimeOffset observedBefore, int limit, CancellationToken ct = default) =>
+        RunAsync(s => s.ListStoreGrantsToRefreshAsync(expiresBefore, observedBefore, limit, ct));
+
+    public Task AddManualGrantAsync(ManualGrant grant, CancellationToken ct = default) =>
+        RunAsync(async s => { await s.AddManualGrantAsync(grant, ct); return true; });
+
+    public Task<bool> RevokeManualGrantAsync(Guid id, DateTimeOffset revokedAt, string revokedBy, string? reason, CancellationToken ct = default) =>
+        RunAsync(s => s.RevokeManualGrantAsync(id, revokedAt, revokedBy, reason, ct));
+
+    public Task<IReadOnlyList<ManualGrant>> ListManualGrantsAsync(EntitlementSubject subject, int skip, int take, CancellationToken ct = default) =>
+        RunAsync(s => s.ListManualGrantsAsync(subject, skip, take, ct));
+
+    public Task DeleteSubjectAsync(EntitlementSubject subject, CancellationToken ct = default) =>
+        RunAsync(async s => { await s.DeleteSubjectAsync(subject, ct); return true; });
+
+    private async Task<T> RunAsync<T>(Func<IEntitlementStore, Task<T>> call)
+    {
+        await using var context = database.CreateContext();
+        return await call(new EntityFrameworkEntitlementStore(context));
+    }
+}
+
+/// <summary>An <see cref="IEntitlementCatalogStore"/> with a new context for each call (see <see cref="PerCallEntitlementStore{TContext}"/>).</summary>
+internal sealed class PerCallCatalogStore<TContext>(TestDatabase<TContext> database, EntitlementCatalog? seed) : IEntitlementCatalogStore
+    where TContext : DbContext
+{
+    public async ValueTask<EntitlementCatalog> GetCatalogAsync(CancellationToken ct = default)
+    {
+        await using var context = database.CreateContext();
+        return await new EntityFrameworkEntitlementCatalogStore(context, seed).GetCatalogAsync(ct);
+    }
+
+    public async Task<bool> SaveCatalogAsync(EntitlementCatalog catalog, string expectedVersion, CancellationToken ct = default)
+    {
+        await using var context = database.CreateContext();
+        return await new EntityFrameworkEntitlementCatalogStore(context, seed).SaveCatalogAsync(catalog, expectedVersion, ct);
+    }
+}
