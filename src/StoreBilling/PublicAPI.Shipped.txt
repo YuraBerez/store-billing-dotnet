@@ -13,9 +13,13 @@ StoreBilling.ISubscriptionVerifier.VerifySubscriptionAsync(StoreBilling.Purchase
 StoreBilling.LineItem
 StoreBilling.LineItem.<Clone>$() -> StoreBilling.LineItem!
 StoreBilling.LineItem.Equals(StoreBilling.LineItem? other) -> bool
+StoreBilling.LineItem.ExpiresAt.get -> System.DateTimeOffset?
+StoreBilling.LineItem.ExpiresAt.init -> void
 StoreBilling.LineItem.LineItem() -> void
 StoreBilling.LineItem.OfferId.get -> string?
 StoreBilling.LineItem.OfferId.init -> void
+StoreBilling.LineItem.PlanId.get -> string?
+StoreBilling.LineItem.PlanId.init -> void
 StoreBilling.LineItem.ProductId.get -> string!
 StoreBilling.LineItem.ProductId.init -> void
 StoreBilling.LineItem.PurchaseOptionId.get -> string?
@@ -53,6 +57,7 @@ StoreBilling.NotificationKind.SubscriptionRenewalExtended = 14 -> StoreBilling.N
 StoreBilling.NotificationKind.SubscriptionRenewalFailed = 8 -> StoreBilling.NotificationKind
 StoreBilling.NotificationKind.SubscriptionRenewed = 3 -> StoreBilling.NotificationKind
 StoreBilling.NotificationKind.SubscriptionRevoked = 12 -> StoreBilling.NotificationKind
+StoreBilling.NotificationKind.SubscriptionUpdated = 32 -> StoreBilling.NotificationKind
 StoreBilling.NotificationKind.Test = 1 -> StoreBilling.NotificationKind
 StoreBilling.NotificationKind.Unknown = 0 -> StoreBilling.NotificationKind
 StoreBilling.OfferType
@@ -91,6 +96,8 @@ StoreBilling.PurchaseSnapshot.IsAcknowledged.get -> bool
 StoreBilling.PurchaseSnapshot.IsAcknowledged.init -> void
 StoreBilling.PurchaseSnapshot.LineItems.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.LineItem!>!
 StoreBilling.PurchaseSnapshot.LineItems.init -> void
+StoreBilling.PurchaseSnapshot.ObservedAt.get -> System.DateTimeOffset?
+StoreBilling.PurchaseSnapshot.ObservedAt.init -> void
 StoreBilling.PurchaseSnapshot.Ownership.get -> StoreBilling.Ownership
 StoreBilling.PurchaseSnapshot.Ownership.init -> void
 StoreBilling.PurchaseSnapshot.PurchaseSnapshot() -> void
@@ -121,6 +128,7 @@ StoreBilling.SignatureVerificationException.SignatureVerificationException(Store
 StoreBilling.Store
 StoreBilling.Store.AppStore = 0 -> StoreBilling.Store
 StoreBilling.Store.GooglePlay = 1 -> StoreBilling.Store
+StoreBilling.Store.Stripe = 2 -> StoreBilling.Store
 StoreBilling.StoreApiException
 StoreBilling.StoreApiException.ErrorCode.get -> string?
 StoreBilling.StoreApiException.IsTransient.get -> bool
@@ -183,8 +191,12 @@ StoreBilling.SubscriptionSnapshot.IsAcknowledged.get -> bool
 StoreBilling.SubscriptionSnapshot.IsAcknowledged.init -> void
 StoreBilling.SubscriptionSnapshot.LatestTransactionId.get -> string?
 StoreBilling.SubscriptionSnapshot.LatestTransactionId.init -> void
+StoreBilling.SubscriptionSnapshot.LineItems.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.LineItem!>!
+StoreBilling.SubscriptionSnapshot.LineItems.init -> void
 StoreBilling.SubscriptionSnapshot.LinkedPurchaseToken.get -> string?
 StoreBilling.SubscriptionSnapshot.LinkedPurchaseToken.init -> void
+StoreBilling.SubscriptionSnapshot.ObservedAt.get -> System.DateTimeOffset?
+StoreBilling.SubscriptionSnapshot.ObservedAt.init -> void
 StoreBilling.SubscriptionSnapshot.OfferType.get -> StoreBilling.OfferType
 StoreBilling.SubscriptionSnapshot.OfferType.init -> void
 StoreBilling.SubscriptionSnapshot.Ownership.get -> StoreBilling.Ownership
@@ -223,6 +235,7 @@ StoreBilling.VerificationFailure.InvalidCertificateChain = 3 -> StoreBilling.Ver
 StoreBilling.VerificationFailure.InvalidSignature = 4 -> StoreBilling.VerificationFailure
 StoreBilling.VerificationFailure.MalformedData = 1 -> StoreBilling.VerificationFailure
 StoreBilling.VerificationFailure.ProductMismatch = 7 -> StoreBilling.VerificationFailure
+StoreBilling.VerificationFailure.TimestampOutOfTolerance = 8 -> StoreBilling.VerificationFailure
 StoreBilling.VerificationFailure.Unknown = 0 -> StoreBilling.VerificationFailure
 StoreBilling.VerificationFailure.UnsupportedAlgorithm = 2 -> StoreBilling.VerificationFailure
 abstract StoreBilling.StoreNotification.<Clone>$() -> StoreBilling.StoreNotification!

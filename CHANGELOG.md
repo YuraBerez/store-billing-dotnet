@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+Adds the Stripe provider and the optional entitlements packages, and fixes the mapping of a
+timeout from a host handler. The package set grows from three to six packages. Before 1.0 a minor
+version can contain breaking changes; the list is under "Changed" (read it before you update).
+
 ### Added
 
 - `Store.Stripe`, `NotificationKind.SubscriptionUpdated` (the subscription changed and no more
@@ -73,8 +79,9 @@ All notable changes are listed here. The format follows
     `IStripeNotificationParser`, and `StripeVerifier` as itself, as `IStoreVerifier` and keyed
     `Store.Stripe`. Log events 2001, 2002, 3001 and 3002; none holds a key, a URI, a body,
     metadata or a customer value.
-- `StoreBilling.Stripe`, third part; the package is now packed and a release publishes six
-  packages:
+- `StoreBilling.Stripe`, third part. `StoreBilling.Entitlements`,
+  `StoreBilling.Entitlements.EntityFrameworkCore` and `StoreBilling.Stripe` are new packages in
+  this release, so a release publishes six packages:
   - `IStripeNotificationParser.GetEventAsync(eventId)` (the worker step): reads the event by ID
     (`GET /v1/events/{id}`, authenticated with the key, no signature), then the fresh state through
     `StripeVerifier` into the new `StripeNotification.Subscription` / `Purchase` fields (always
@@ -100,8 +107,6 @@ All notable changes are listed here. The format follows
   - `StripeApiClient.GetEventAsync`, `ListEventsAsync` and `FindInvoicePaymentAsync`; raw models
     `StripeInvoicePayment`, `StripeInvoiceParent`, `StripeInvoiceSubscriptionDetails` and
     `StripeInvoice.Parent`.
-  - Breaking for the unreleased package only: `StripeNotificationParser` takes the API client and
-    `StripeVerifier` too (`AddStripe` wires them).
   - Host integration guide: "Web purchases with Stripe" (Checkout, webhook endpoint, worker,
     recovery, access rules, restricted key permissions, store rules on links to web payments).
     README and architecture: Stripe.
@@ -168,17 +173,42 @@ All notable changes are listed here. The format follows
   - `UseEntityFrameworkCoreStore<TContext>(seedCatalogIfEmpty)` on the entitlements builder.
   - Startup check: another database provider, or a model without the tables, throws
     `StoreConfigurationException`.
-- `StoreBilling.Entitlements` and `StoreBilling.Entitlements.EntityFrameworkCore` are packed; a
-  release publishes five packages.
 - Host integration guide: "Access rules" has a part "With StoreBilling.Entitlements" (purchase
   endpoint, worker, reconciliation, acknowledge after a success). README: an entitlements section.
 
 ### Changed
 
+Breaking changes (a minor version before 1.0 can break; each item says what to do):
+
 - Record equality of `SubscriptionSnapshot` and `PurchaseSnapshot` now includes `ObservedAt`, and
   `SubscriptionSnapshot` equality includes `LineItems` (by reference, like `ProductIds`). Two
   reads of the same store state are not equal any more. Compare the fields that you need, or
-  compare with `ObservedAt` set to `null`.
+  compare with `ObservedAt` set to `null`. The same applies to `GetHashCode()`, so a snapshot as a
+  dictionary or hash set key behaves differently.
+- New enum values: `Store.Stripe`, `NotificationKind.SubscriptionUpdated` and
+  `VerificationFailure.TimestampOutOfTolerance`. They are appended, so the numeric values of the
+  existing members do not change. A `switch` expression on these enums without a `default` branch
+  compiles with a warning (CS8509), and an error when warnings are errors; code that lists all
+  `Store` values (for example `Enum.GetValues<Store>()`) now sees Stripe. Add a `default` branch.
+  `Store`, `NotificationKind` and `VerificationFailure` say in their remarks that a minor version
+  can add values.
+- Snapshots now carry data that 0.1.0 left empty or did not have: `SubscriptionSnapshot.LineItems`
+  (App Store: one item; Google Play: one item for each line item), `LineItem.PlanId` and
+  `LineItem.ExpiresAt` (Google Play), and `ObservedAt` on the snapshots that the verifiers and
+  notification parsers return. Code that built a comparison on the 0.1.0 shape (for example a
+  snapshot equality test in your tests) must account for it.
+- A timeout from a handler that the host added to the HTTP clients (`TimeoutException` or a Polly
+  `TimeoutRejectedException`) is now thrown as `StoreApiException` with `IsTransient = true`,
+  not as the raw exception (see "Fixed"). A `catch` for `TimeoutException` or
+  `TimeoutRejectedException` around a verifier call must catch `StoreApiException` instead.
+
+Other changes:
+
+- Public API additions of the existing packages are all in the lists above and under "Added":
+  `LineItem.PlanId`, `LineItem.ExpiresAt`, `SubscriptionSnapshot.LineItems`,
+  `SubscriptionSnapshot.ObservedAt` and `PurchaseSnapshot.ObservedAt`. No member of 0.1.0 is
+  removed or renamed; package validation compares `StoreBilling`, `StoreBilling.AppStore` and
+  `StoreBilling.GooglePlay` with 0.1.0 on pack.
 
 ### Fixed
 
@@ -307,5 +337,6 @@ First release.
   handler, body included, and fail with `HttpRequestException` (inner `TimeoutException`), so the
   OAuth token refresh of `Google.Apis.Auth` does not try a timed-out request three times.
 
-[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/YuraBerez/store-billing-dotnet/releases/tag/v0.1.0
