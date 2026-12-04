@@ -207,14 +207,37 @@ The SDK sets a timeout on each HTTP client. `AddAppStore` and `AddGooglePlay` ta
 resilience handler (for example `AddStandardResilienceHandler()` from
 `Microsoft.Extensions.Http.Resilience`).
 
+The SDK cuts every call at 30 seconds. That limit covers the whole handler pipeline, with all
+retries and back-off waits. A host that sets a longer total timeout still gets the 30 second
+cut. The cut gives a transient `StoreApiException`: its `InnerException` is an
+`OperationCanceledException` (API clients) or a `TimeoutException` inside an
+`HttpRequestException` (the Google token and key requests).
+
 Recommended setup:
 
-- Keep one total-request timeout and one retry strategy. Set the total timeout above the
-  per-attempt timeout times the number of attempts.
+- Keep one total-request timeout and one retry strategy. The total budget must fit inside
+  30 seconds: per-attempt timeout times the number of attempts, plus back-off, below 30 seconds.
+  For example: 3 attempts, 8 seconds each, 1 second of back-off between them.
+- To get a longer limit on the App Store and Google Play API clients, set it in the
+  `configureHttpClient` callback with `.ConfigureHttpClient(c => c.Timeout = ...)`. This runs
+  after the SDK default. The limit of the Google auth client is fixed at 30 seconds.
 - Retry only calls that are safe to repeat. Read and verify calls are. For any call that
   changes state at the store, check that the repeat is safe before you enable retries.
-- Put the handler on the client through `configureHttpClient`; the handler runs inside the
-  SDK call and the SDK sees its result.
+- Add the handler for the API clients through `configureHttpClient`. It reaches only the API
+  client (`AppStoreServerApiClient` or `PlayDeveloperApiClient`).
+- Google Play also makes token and signing-key requests. They use the named client
+  `StoreBilling.GooglePlay.Auth`, which `configureHttpClient` does not reach. Add a handler to
+  it the same way:
+
+  ```csharp
+  services.AddHttpClient("StoreBilling.GooglePlay.Auth")
+      .AddResilienceHandler("play-auth", builder => builder
+          .AddTimeout(TimeSpan.FromSeconds(8))
+          .AddRetry(new HttpRetryStrategyOptions { MaxRetryAttempts = 2 }));
+  ```
+
+  A retry here is safe: the OAuth token request and the key fetch do not change state at
+  Google.
 
 A timeout from such a handler is a transient error. The SDK maps `TimeoutException` and
 `Polly.Timeout.TimeoutRejectedException` to `StoreApiException` with `IsTransient` set to `true`

@@ -423,6 +423,18 @@ public sealed class PushTokenVerifierTests : IDisposable
     }
 
     [Fact]
+    public async Task Timeout_from_a_host_handler_is_transient_and_logged_as_a_timeout()
+    {
+        using var failing = new PushVerifierHarness();
+        failing.Handler.Route(failing.CertificatesUrl, _ => throw new Polly.Timeout.TimeoutRejectedException());
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(() => failing.Verifier.VerifyAsync(Bearer(key.Sign(PushClaims.Valid()))));
+
+        Assert.True(e.IsTransient);
+        Assert.Contains(failing.Logger.Entries, x => x.Message.Contains("timeout", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Caller_cancellation_propagates()
     {
         using var slow = new PushVerifierHarness();
