@@ -438,6 +438,34 @@ public sealed class AppStoreServerApiClientTests : IDisposable
         Assert.IsAssignableFrom<OperationCanceledException>(e.InnerException);
     }
 
+    [Theory]
+    [MemberData(nameof(HostTimeouts))]
+    public async Task Timeout_from_a_host_handler_is_transient(Exception thrown)
+    {
+        var handler = new FakeHttpMessageHandler((_, _) => throw thrown);
+        var client = ApiHarness.Client(handler, ApiHarness.Options(key));
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(() => client.GetTransactionInfoAsync(StoreEnvironment.Production, "1"));
+
+        Assert.True(e.IsTransient);
+        Assert.Same(thrown, e.InnerException);
+    }
+
+    [Fact]
+    public async Task Other_exception_from_a_host_handler_is_not_wrapped()
+    {
+        var handler = new FakeHttpMessageHandler((_, _) => throw new InvalidOperationException("synthetic"));
+        var client = ApiHarness.Client(handler, ApiHarness.Options(key));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetTransactionInfoAsync(StoreEnvironment.Production, "1"));
+    }
+
+    public static TheoryData<Exception> HostTimeouts => new()
+    {
+        new Polly.Timeout.TimeoutRejectedException(),
+        new TimeoutException("synthetic"),
+    };
+
     [Fact]
     public async Task Caller_cancellation_propagates()
     {

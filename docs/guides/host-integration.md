@@ -200,6 +200,28 @@ if (snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()))
 }
 ```
 
+## Resilience handlers
+
+The SDK sets a timeout on each HTTP client. `AddAppStore` and `AddGooglePlay` take an optional
+`configureHttpClient` callback that gets the `IHttpClientBuilder`, so the host can add a
+resilience handler (for example `AddStandardResilienceHandler()` from
+`Microsoft.Extensions.Http.Resilience`).
+
+Recommended setup:
+
+- Keep one total-request timeout and one retry strategy. Set the total timeout above the
+  per-attempt timeout times the number of attempts.
+- Retry only calls that are safe to repeat. Read and verify calls are. For any call that
+  changes state at the store, check that the repeat is safe before you enable retries.
+- Put the handler on the client through `configureHttpClient`; the handler runs inside the
+  SDK call and the SDK sees its result.
+
+A timeout from such a handler is a transient error. The SDK maps `TimeoutException` and
+`Polly.Timeout.TimeoutRejectedException` to `StoreApiException` with `IsTransient` set to `true`
+(the original exception is the `InnerException`). The SDK matches the Polly type by its full name
+and has no Polly dependency. A request that the caller cancels with its own token is not a
+timeout: it still throws `OperationCanceledException`.
+
 ## Monitoring
 
 Watch these signals. Each one points to a different fault.

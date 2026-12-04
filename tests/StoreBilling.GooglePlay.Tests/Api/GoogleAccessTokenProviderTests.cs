@@ -127,6 +127,18 @@ public sealed class GoogleAccessTokenProviderTests
         Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(20));
     }
 
+    [Theory]
+    [MemberData(nameof(PlayDeveloperApiClientTests.HostTimeouts), MemberType = typeof(PlayDeveloperApiClientTests))]
+    public async Task Timeout_from_a_host_handler_is_transient(Exception thrown)
+    {
+        var auth = new FakeHttpMessageHandler((_, _) => throw thrown);
+
+        var e = await Assert.ThrowsAsync<StoreApiException>(() => Provider(auth).GetAccessTokenAsync(CancellationToken.None));
+
+        Assert.True(e.IsTransient);
+        Assert.Single(auth.Requests);
+    }
+
     [Fact]
     public async Task Token_body_that_stalls_after_the_headers_is_transient_after_one_request()
     {

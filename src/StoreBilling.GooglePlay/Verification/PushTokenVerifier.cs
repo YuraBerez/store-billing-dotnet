@@ -105,6 +105,7 @@ public sealed class PushTokenVerifier
                 HttpRequestException { InnerException: TimeoutException } => "timeout",
                 HttpRequestException => "request failed",
                 OperationCanceledException => "timeout",
+                _ when StoreBilling.GooglePlay.Api.HostTimeout.Is(e) => "timeout",
                 _ => "invalid key document",
             };
             throw KeysUnavailable(reason, e);
