@@ -2,7 +2,7 @@
 
 Server-side .NET SDK for App Store and Google Play subscriptions.
 
-> Status: early development. The API is not stable before 1.0.
+> Status: 0.1.0, the first release. The API can change in a minor version before 1.0.
 
 ## Why
 
@@ -20,6 +20,17 @@ Targets .NET 8 and .NET 10.
 | `StoreBilling` | Store-neutral subscription model and abstractions |
 | `StoreBilling.AppStore` | Signed data (JWS) verification, App Store Server API, Server Notifications v2 |
 | `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
+
+## Install
+
+Install the package of each store you use. Each one brings `StoreBilling`.
+
+```bash
+dotnet add package StoreBilling.AppStore --version 0.1.0
+dotnet add package StoreBilling.GooglePlay --version 0.1.0
+```
+
+Install `StoreBilling` alone only for the model and the abstractions.
 
 ## Scope
 

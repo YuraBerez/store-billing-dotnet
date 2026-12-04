@@ -30,6 +30,8 @@ jobs:
         run: dotnet build StoreBilling.slnx --no-restore -c Release
       - name: Format
         run: dotnet format StoreBilling.slnx --no-restore --verify-no-changes --severity warn
+      - name: Pack (package validation)
+        run: dotnet pack StoreBilling.slnx --no-build -c Release -o ./artifacts
 
   test:
     name: test
