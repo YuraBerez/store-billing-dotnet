@@ -6,11 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-04
+
+First release.
+
 ### Added
 
 - Host integration guide: `docs/guides/host-integration.md`.
 - Targets `net8.0` and `net10.0`.
 - Solution, CI (lint, tests, content check) and release workflow.
+- Release workflow checks: the tag is on `main`, `CHANGELOG.md` has a section for the version,
+  content check, vulnerable packages, tests on Linux, Windows and macOS. Publishing uses nuget.org
+  trusted publishing (OIDC) and makes a GitHub release with the packages. Package validation runs
+  on pack.
 - Security checks: security analyzers as build errors, NuGetAudit, gitleaks and vulnerable-package scan in CI.
 - `SubscriptionSnapshot`, `SubscriptionStatus`, `Store` and `StoreEnvironment` in `StoreBilling`.
 - Core types: `StoreEnvironments`, `PurchaseProof`, `ISubscriptionVerifier`, `IStoreVerifier`,
@@ -117,3 +125,6 @@ All notable changes are listed here. The format follows
 - Requests through the named client `StoreBilling.GooglePlay.Auth` apply the time limit in the
   handler, body included, and fail with `HttpRequestException` (inner `TimeoutException`), so the
   OAuth token refresh of `Google.Apis.Auth` does not try a timed-out request three times.
+
+[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/YuraBerez/store-billing-dotnet/releases/tag/v0.1.0

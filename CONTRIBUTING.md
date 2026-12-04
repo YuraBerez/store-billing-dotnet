@@ -25,3 +25,19 @@ Thanks for your interest in StoreBilling.
   public API" in your IDE, or copy the symbol from the error message. A release moves the lines
   to `PublicAPI.Shipped.txt`.
 - Samples use neutral placeholders such as `com.example.app` and `premium_monthly`.
+
+## Releases
+
+Only a maintainer releases.
+
+1. A pull request moves the `PublicAPI.Unshipped.txt` lines to `PublicAPI.Shipped.txt` and
+   changes `## [Unreleased]` in `CHANGELOG.md` to `## [x.y.z] - YYYY-MM-DD`.
+2. After the merge, the maintainer pushes the tag `vx.y.z` on that commit of `main`.
+3. `release.yml` checks the tag (on `main`, a `CHANGELOG.md` section for the version, content,
+   vulnerable packages), runs the tests on Linux, Windows and macOS, and waits for the approval
+   of the `nuget` environment. Then it packs, publishes to nuget.org and makes a GitHub release
+   with the `CHANGELOG.md` section as notes.
+
+Publishing uses nuget.org trusted publishing (OIDC); the repository stores no NuGet API key. The
+nuget.org policy names this repository, the workflow `release.yml` and the environment `nuget`,
+and the repository variable `NUGET_USER` holds the nuget.org profile name.

@@ -1,6 +1,7 @@
 # Plan: Google Play package and release 0.1.0
 
-Status: APPROVED (7a50948). PR-A and PR-B implemented; the results of their checks are in section 12.2
+Status: DONE. PR-A, PR-B and PR-C (release 0.1.0 preparation) implemented; the results of their
+checks are in section 12.2. The tag `v0.1.0` is a maintainer action (section 9)
 Issues: #3 (Google Play), #4 (the parts that are not done yet: Google Play DI, README sample for
 both stores, release 0.1.0)
 Source of truth: [architecture](../architecture.md), [ADRs](../adr/README.md),
@@ -677,38 +678,41 @@ the token never appears in an exception message or a captured log.
 
 Before PR-C:
 
-- [ ] #2, #3 and all other tasks of #4 are closed; PR-A and PR-B merged.
-- [ ] `cross-platform.yml` run by hand on `main` is green (Linux, Windows, macOS × `net8.0`,
-      `net10.0`); this also closes App Store plan risk row 1 (Windows).
-- [ ] `dotnet pack` gives exactly `StoreBilling`, `StoreBilling.AppStore`, `StoreBilling.GooglePlay`
+- [x] #2, #3 and all other tasks of #4 are closed; PR-A and PR-B merged.
+- [x] `cross-platform.yml` run by hand on `main` is green (Linux, Windows, macOS × `net8.0`,
+      `net10.0`); this also closes App Store plan risk row 1 (Windows). Run 47288255081 on
+      2026-12-04: all six jobs green.
+- [x] `dotnet pack` gives exactly `StoreBilling`, `StoreBilling.AppStore`, `StoreBilling.GooglePlay`
       (+ `.snupkg`); each has `README.md`, license expression MIT, repository URL, Source Link, XML
       docs. Check with `dotnet pack` and an unzip of each package.
-- [ ] Package IDs are free on nuget.org (checked 2026-12-03: all three return 404). Optional: ask
+- [x] Package IDs are free on nuget.org (checked 2026-12-03 and 2026-12-04: all three return 404). Optional: ask
       for the ID prefix reservation `StoreBilling`.
 
 PR-C content:
 
-- [ ] Move every line of `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt` (three packages);
+- [x] Move every line of `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt` (three packages);
       Unshipped keeps only `#nullable enable`.
-- [ ] `CHANGELOG.md`: `## [0.1.0] - YYYY-MM-DD`, an empty `## [Unreleased]`, compare links.
-- [ ] `release.yml`:
+- [x] `CHANGELOG.md`: `## [0.1.0] - YYYY-MM-DD`, an empty `## [Unreleased]`, compare links.
+- [x] `release.yml`:
   - the 3-OS × 2-framework test matrix stays a `needs` of `publish` (already there);
   - add a step that fails when the tag version has no `## [x.y.z]` section in `CHANGELOG.md`;
   - add a step that fails when the tagged commit is not on `main`;
   - keep `check-content.sh` before `pack`; add `dotnet list package --vulnerable` as in CI;
-  - pin third-party actions to commit SHAs (as gitleaks in CI);
+  - pin the actions to commit SHAs (as gitleaks in CI; in `release.yml` all actions);
   - attach the `.nupkg` files to a GitHub release with the CHANGELOG section as notes
     (`permissions: contents: write` on that job only).
-- [ ] `EnablePackageValidation` in `Directory.Build.props` (no baseline for 0.1.0; 0.2.0 uses 0.1.0
+- [x] `EnablePackageValidation` in `Directory.Build.props` (no baseline for 0.1.0; 0.2.0 uses 0.1.0
       as the baseline).
 
 Repository settings (maintainer, not in a PR):
 
-- [ ] GitHub environment `nuget` with a required reviewer and the tag rule `v*`.
-- [ ] Secret `NUGET_API_KEY` in the `nuget` environment only, with required manual approval: a
-      nuget.org key with scope "Push new packages and package versions", scoped to the
-      `StoreBilling.*` package IDs, with an expiry (365 days; the maintainer renews it) (Q5).
-      Trusted publishing (OIDC) is a later option.
+- [x] GitHub environment `nuget` with a required reviewer and the tag rule `v*`.
+- [ ] nuget.org trusted publishing (OIDC) instead of a stored API key (owner decision, 2026-12-04;
+      replaces the first answer to Q5): a trusted-publishing policy on nuget.org for the
+      repository `YuraBerez/store-billing-dotnet`, workflow `release.yml`, environment `nuget`,
+      and the repository variable `NUGET_USER` (the nuget.org profile name). The publish job gets
+      `id-token: write` and a short-lived key from `NuGet/login`. A new policy can be active for 7
+      days only until the first publish.
 - [ ] Required checks on `main` stay `lint`, `test`, `content-check`, `security`.
 
 Release:
@@ -763,10 +767,9 @@ Release:
 - **Q4. Revoked and refunded subscriptions.** As recommended: the parser sets `Revoked` (RTDN 12)
   and `Refunded` (voided, full refund), and sets `RevocationReason` with `Status` (5.4). A direct
   `VerifySubscriptionAsync` returns `Expired`.
-- **Q5. NuGet publishing.** Publish with a `NUGET_API_KEY` scoped to the `StoreBilling.*` package
-  IDs, with an expiry, stored in the GitHub `nuget` environment with required manual approval. The
-  maintainer pushes the `v0.1.0` tag. nuget.org trusted publishing (OIDC) is a later option, after
-  its availability is confirmed.
+- **Q5. NuGet publishing.** nuget.org trusted publishing (OIDC) from `release.yml` in the GitHub
+  `nuget` environment with required manual approval; no long-lived API key (changed on 2026-12-04
+  from a stored `NUGET_API_KEY`). The maintainer pushes the `v0.1.0` tag.
 - **Q6. `PENDING_PURCHASE_CANCELED`.** A canceled pending purchase maps to `Expired` (no access was
   granted); the raw state stays on the raw model.
 
