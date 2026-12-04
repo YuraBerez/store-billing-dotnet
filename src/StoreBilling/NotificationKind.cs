@@ -81,4 +81,22 @@ public enum NotificationKind
 
     /// <summary>The seats of an organization purchase changed.</summary>
     SeatsChanged,
+
+    /// <summary>The subscription is on account hold: a renewal failed and the user has no access.</summary>
+    SubscriptionOnHold,
+
+    /// <summary>The subscription is paused.</summary>
+    SubscriptionPaused,
+
+    /// <summary>The user changed or removed a scheduled pause.</summary>
+    SubscriptionPauseScheduleChanged,
+
+    /// <summary>A pending subscription purchase was canceled before payment completed.</summary>
+    SubscriptionPendingPurchaseCanceled,
+
+    /// <summary>A pending one-time purchase was canceled.</summary>
+    PurchaseCanceled,
+
+    /// <summary>The store asks the developer to review a refund request, for example a chargeback.</summary>
+    RefundReviewRequested,
 }
