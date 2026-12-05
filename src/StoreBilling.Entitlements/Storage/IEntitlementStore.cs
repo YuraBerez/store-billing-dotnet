@@ -19,6 +19,8 @@ public enum StoreGrantWriteResult
 /// <summary>
 /// Storage of store grants and manual grants. The package ships
 /// <see cref="InMemoryEntitlementStore"/>; a host can write its own store. Each write must be atomic.
+/// A store can also implement <see cref="IEntitlementAdminQueries"/>. A member added in a later
+/// version has a default body, so a host store compiles without a change.
 /// </summary>
 public interface IEntitlementStore
 {
@@ -104,6 +106,40 @@ public interface IEntitlementStore
     /// <param name="take">The page size (1 or more).</param>
     /// <param name="ct">Cancels the read.</param>
     Task<IReadOnlyList<ManualGrant>> ListManualGrantsAsync(EntitlementSubject subject, int skip, int take, CancellationToken ct = default);
+
+    /// <summary>
+    /// Finds the manual grant with the identifier when it belongs to the subject, or returns
+    /// <see langword="null"/> (an unknown identifier or a grant of another subject).
+    /// </summary>
+    /// <remarks>
+    /// The default body reads <see cref="ListManualGrantsAsync"/> in pages of 100 until it finds the
+    /// grant or gets a short page, so its cost grows with the manual grant history of the subject. A
+    /// store overrides it with one query (the shipped stores do).
+    /// </remarks>
+    /// <param name="subject">The subject.</param>
+    /// <param name="id">The grant identifier.</param>
+    /// <param name="ct">Cancels the read.</param>
+    async Task<ManualGrant?> FindManualGrantAsync(EntitlementSubject subject, Guid id, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        const int pageSize = 100;
+        for (var skip = 0; ; skip += pageSize)
+        {
+            var page = await ListManualGrantsAsync(subject, skip, pageSize, ct).ConfigureAwait(false);
+            foreach (var grant in page)
+            {
+                if (grant.Id == id)
+                {
+                    return grant;
+                }
+            }
+
+            if (page.Count < pageSize)
+            {
+                return null;
+            }
+        }
+    }
 
     /// <summary>Removes the store grants and the manual grants of the subject, for example when the account is deleted.</summary>
     /// <param name="subject">The subject.</param>

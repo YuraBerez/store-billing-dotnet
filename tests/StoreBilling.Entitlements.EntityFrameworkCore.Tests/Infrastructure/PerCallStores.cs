@@ -7,7 +7,7 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
 /// host does with one scope for each request. The contract suites call one store in parallel, and a
 /// <see cref="DbContext"/> is not thread-safe.
 /// </summary>
-internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database) : IEntitlementStore
+internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database) : IEntitlementStore, IEntitlementAdminQueries
     where TContext : DbContext
 {
     public Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default) =>
@@ -40,7 +40,19 @@ internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> d
     public Task DeleteSubjectAsync(EntitlementSubject subject, CancellationToken ct = default) =>
         RunAsync(async s => { await s.DeleteSubjectAsync(subject, ct); return true; });
 
-    private async Task<T> RunAsync<T>(Func<IEntitlementStore, Task<T>> call)
+    public Task<ManualGrant?> FindManualGrantAsync(EntitlementSubject subject, Guid id, CancellationToken ct = default) =>
+        RunAsync(s => s.FindManualGrantAsync(subject, id, ct));
+
+    public Task<IReadOnlyList<ObservedProduct>> ListObservedProductsAsync(int limit, CancellationToken ct = default) =>
+        RunAsync(s => s.ListObservedProductsAsync(limit, ct));
+
+    public Task<int> CountManualGrantSubjectsAsync(string entitlementKey, DateTimeOffset now, CancellationToken ct = default) =>
+        RunAsync(s => s.CountManualGrantSubjectsAsync(entitlementKey, now, ct));
+
+    public Task<int> CountStoreGrantSubjectsAsync(IReadOnlyCollection<ProductRef> products, DateTimeOffset now, CancellationToken ct = default) =>
+        RunAsync(s => s.CountStoreGrantSubjectsAsync(products, now, ct));
+
+    private async Task<T> RunAsync<T>(Func<EntityFrameworkEntitlementStore, Task<T>> call)
     {
         await using var context = database.CreateContext();
         return await call(new EntityFrameworkEntitlementStore(context));

@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace StoreBilling.Entitlements.EntityFrameworkCore;
 
 /// <summary>
-/// The SQL of the writes that LINQ cannot express (<c>INSERT … ON CONFLICT</c>), built once for each
+/// The SQL that LINQ cannot express (<c>INSERT … ON CONFLICT</c>, JSON line items), built once for each
 /// model from its metadata: schema, table and column names are quoted by the provider, and every
 /// value is a parameter made by the type mapping of its column.
 /// </summary>
@@ -17,6 +17,9 @@ internal sealed class EntitlementsSql
     public const string NpgsqlProvider = "Npgsql.EntityFrameworkCore.PostgreSQL";
 
     private static readonly ConditionalWeakTable<IModel, EntitlementsSql> Cache = new();
+
+    private readonly string storeGrantsSelect;
+    private readonly string storeColumn;
 
     private EntitlementsSql(DbContext context)
     {
@@ -50,6 +53,23 @@ internal sealed class EntitlementsSql
             $"WITH m AS (DELETE FROM {manual.Name} WHERE {manual.Quoted("subject_type")} = {{0}} AND {manual.Quoted("subject_id")} = {{1}}) " +
             $"DELETE FROM {grants.Name} WHERE {grants.Quoted("subject_type")} = {{0}} AND {grants.Quoted("subject_id")} = {{1}}";
 
+        // Admin queries (IEntitlementAdminQueries): line items are read from the JSON text column.
+        // The keys are the camelCase names of LineItemDocument; a null value is not written, so ->> gives NULL.
+        var (store, items, observed) = ($"g.{grants.Quoted("store")}", $"g.{grants.Quoted("items")}", $"g.{grants.Quoted("observed_at")}");
+        string[] keys = [store, "(i.item ->> 'productId')", "(i.item ->> 'planId')", "(i.item ->> 'offerId')"];
+        ObservedProducts =
+            $"SELECT {keys[0]} AS {sql.DelimitIdentifier(nameof(ObservedProductRow.Store))}, " +
+            $"{keys[1]} AS {sql.DelimitIdentifier(nameof(ObservedProductRow.ProductId))}, " +
+            $"{keys[2]} AS {sql.DelimitIdentifier(nameof(ObservedProductRow.PlanId))}, " +
+            $"{keys[3]} AS {sql.DelimitIdentifier(nameof(ObservedProductRow.OfferId))}, " +
+            $"max({observed}) AS {sql.DelimitIdentifier(nameof(ObservedProductRow.LastObservedAt))} " +
+            $"FROM {grants.Name} AS g CROSS JOIN LATERAL jsonb_array_elements({items}::jsonb) AS i(item) " +
+            $"GROUP BY {string.Join(", ", keys)} " +
+            $"ORDER BY max({observed}) DESC, {string.Join(", ", keys.Select(k => $"{k} COLLATE \"C\" NULLS FIRST"))} " +
+            "LIMIT {0}";
+        storeGrantsSelect = $"SELECT * FROM {grants.Name} AS g WHERE EXISTS (SELECT 1 FROM jsonb_array_elements({items}::jsonb) AS i(item) WHERE ";
+        storeColumn = store;
+
         CatalogColumns = catalog.Properties;
         InsertCatalog =
             $"INSERT INTO {catalog.Name} ({catalog.ColumnList}) VALUES ({Placeholders(catalog.Properties.Count)}) " +
@@ -69,6 +89,42 @@ internal sealed class EntitlementsSql
     public IReadOnlyList<IProperty> DeleteSubjectProperties { get; }
 
     public string DeleteSubject { get; }
+
+    /// <summary>Distinct products of all line items, newest first; parameter <c>{0}</c> is the limit. Rows: <see cref="ObservedProductRow"/>.</summary>
+    public string ObservedProducts { get; }
+
+    /// <summary>
+    /// A composable query of the store grants rows with a line item that one of the products matches
+    /// (the same store, product, and the plan and offer when they are set), with its parameter values.
+    /// </summary>
+    public (string Sql, object[] Parameters) StoreGrantsWithProducts(IEnumerable<ProductRef> products)
+    {
+        var values = new List<object>();
+        var conditions = new List<string>();
+        foreach (var product in products)
+        {
+            var parts = new List<string> { $"{storeColumn} = {Next(product.Store.ToString())}", $"(i.item ->> 'productId') = {Next(product.ProductId)}" };
+            if (product.PlanId is not null)
+            {
+                parts.Add($"(i.item ->> 'planId') = {Next(product.PlanId)}");
+            }
+
+            if (product.OfferId is not null)
+            {
+                parts.Add($"(i.item ->> 'offerId') = {Next(product.OfferId)}");
+            }
+
+            conditions.Add("(" + string.Join(" AND ", parts) + ")");
+        }
+
+        return (storeGrantsSelect + string.Join(" OR ", conditions) + ")", values.ToArray());
+
+        string Next(string value)
+        {
+            values.Add(value);
+            return "{" + (values.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "}";
+        }
+    }
 
     /// <summary>The catalog properties in the order of the <see cref="InsertCatalog"/> parameters.</summary>
     public IReadOnlyList<IProperty> CatalogColumns { get; }
@@ -147,4 +203,18 @@ internal sealed class EntitlementsSql
 
         public string Quoted(string column) => Column(Property(column)).Quoted;
     }
+}
+
+/// <summary>A row of <see cref="EntitlementsSql.ObservedProducts"/>.</summary>
+internal sealed class ObservedProductRow
+{
+    public string Store { get; set; } = "";
+
+    public string ProductId { get; set; } = "";
+
+    public string? PlanId { get; set; }
+
+    public string? OfferId { get; set; }
+
+    public DateTimeOffset LastObservedAt { get; set; }
 }

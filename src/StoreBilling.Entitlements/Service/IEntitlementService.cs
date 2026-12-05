@@ -93,16 +93,39 @@ public interface IEntitlementService
     /// <returns>The stored grant.</returns>
     /// <exception cref="ArgumentException">
     /// The subject is empty, the key has a bad format or is not in the catalog, the reason is empty
-    /// or longer than 500 characters, <see cref="ManualGrantRequest.GrantedBy"/> is empty, or the end
-    /// is not after the start.
+    /// or longer than <see cref="ManualGrantRequest.MaxReasonLength"/> characters,
+    /// <see cref="ManualGrantRequest.GrantedBy"/> is empty, or the end is not after the start.
     /// </exception>
     Task<ManualGrant> GrantAsync(ManualGrantRequest request, CancellationToken ct = default);
 
     /// <summary>Revokes a manual grant now. Access ends at once.</summary>
     /// <param name="grantId">The grant identifier.</param>
     /// <param name="revokedBy">Who revokes it.</param>
-    /// <param name="reason">Why, at most 500 characters.</param>
+    /// <param name="reason">Why, at most <see cref="ManualGrantRequest.MaxReasonLength"/> characters.</param>
     /// <param name="ct">Cancels the write.</param>
     /// <returns><see langword="false"/> when the grant is not stored or is already revoked.</returns>
     Task<bool> RevokeGrantAsync(Guid grantId, string revokedBy, string? reason = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Revokes a manual grant now when it belongs to the subject. Access ends at once. Use it in an
+    /// admin tool that shows the grants of one subject: a grant identifier of another subject
+    /// changes nothing.
+    /// </summary>
+    /// <param name="subject">The subject that holds the grant.</param>
+    /// <param name="grantId">The grant identifier.</param>
+    /// <param name="revokedBy">Who revokes it.</param>
+    /// <param name="reason">Why, at most <see cref="ManualGrantRequest.MaxReasonLength"/> characters.</param>
+    /// <param name="ct">Cancels the write.</param>
+    /// <returns>
+    /// <see langword="false"/> when the grant is not stored, belongs to another subject or is already
+    /// revoked.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The subject is empty, <paramref name="revokedBy"/> is empty, or the reason is too long.
+    /// </exception>
+    // RS0026 warns about ambiguous calls of overloads with optional parameters. The first parameter
+    // types differ (EntitlementSubject, Guid), so no call can match both overloads.
+#pragma warning disable RS0026
+    Task<bool> RevokeGrantAsync(EntitlementSubject subject, Guid grantId, string revokedBy, string? reason = null, CancellationToken ct = default);
+#pragma warning restore RS0026
 }

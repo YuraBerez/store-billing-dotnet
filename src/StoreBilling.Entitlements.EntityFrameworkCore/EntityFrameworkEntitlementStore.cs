@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 
 namespace StoreBilling.Entitlements.EntityFrameworkCore;
@@ -15,8 +16,12 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore;
 /// same context returns the new state.
 /// </para>
 /// <para>Times are stored in UTC with microsecond precision and read with offset 0.</para>
+/// <para>
+/// The <see cref="IEntitlementAdminQueries"/> read the store grants table without an index on the
+/// line items; they are for an admin tool, not for a request path.
+/// </para>
 /// </summary>
-public sealed class EntityFrameworkEntitlementStore : IEntitlementStore
+public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitlementAdminQueries
 {
     private readonly DbContext context;
     private readonly EntitlementsSql sql;
@@ -113,13 +118,9 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore
         var (type, id) = (subject.Type, subject.Id);
         var at = now.ToUniversalTime();
 
-        // The same rule as AccessRules.SubscriptionGrantsAccess; the contract suite pins all of them.
         var storeGrants = await StoreGrants
-            .Where(g => g.SubjectType == type && g.SubjectId == id && g.SupersededBy == null
-                && ((g.Kind == GrantKind.Subscription
-                        && ((g.SubscriptionStatus == SubscriptionStatus.Active && (g.ExpiresAt == null || g.ExpiresAt > at))
-                            || (g.SubscriptionStatus == SubscriptionStatus.GracePeriod && (g.GracePeriodEndsAt == null || g.GracePeriodEndsAt > at))))
-                    || (g.Kind == GrantKind.Purchase && g.PurchaseState == PurchaseState.Purchased)))
+            .Where(g => g.SubjectType == type && g.SubjectId == id)
+            .Where(GrantsAccess(at))
             .ToListAsync(ct).ConfigureAwait(false);
         var manualGrants = await ManualGrants
             .Where(g => g.SubjectType == type && g.SubjectId == id && g.RevokedAt == null
@@ -223,6 +224,68 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore
     }
 
     /// <inheritdoc />
+    /// <remarks>One query by the primary key and the subject.</remarks>
+    public async Task<ManualGrant?> FindManualGrantAsync(EntitlementSubject subject, Guid id, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        var (type, subjectId) = (subject.Type, subject.Id);
+        var entity = await ManualGrants
+            .FirstOrDefaultAsync(g => g.Id == id && g.SubjectType == type && g.SubjectId == subjectId, ct).ConfigureAwait(false);
+        return entity?.ToGrant();
+    }
+
+    /// <inheritdoc />
+    /// <remarks>One <c>GROUP BY</c> query over the line items of all store grants (<c>jsonb_array_elements</c>).</remarks>
+    public async Task<IReadOnlyList<ObservedProduct>> ListObservedProductsAsync(int limit, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 1000);
+        var rows = await context.Database
+            .SqlQueryRaw<ObservedProductRow>(sql.ObservedProducts, limit)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return rows.Select(r => new ObservedProduct(
+            new ProductRef { Store = Enum.Parse<Store>(r.Store), ProductId = r.ProductId, PlanId = r.PlanId, OfferId = r.OfferId },
+            r.LastObservedAt.ToUniversalTime())).ToArray();
+    }
+
+    /// <inheritdoc />
+    public Task<int> CountManualGrantSubjectsAsync(string entitlementKey, DateTimeOffset now, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entitlementKey);
+        var at = now.ToUniversalTime();
+        return ManualGrants
+            .Where(g => g.EntitlementKey == entitlementKey && g.RevokedAt == null && (g.EndsAt == null || g.EndsAt > at))
+            .Select(g => new { g.SubjectType, g.SubjectId })
+            .Distinct()
+            .CountAsync(ct);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>One query: the access rule of <see cref="ListActiveGrantsAsync"/> and a match on the line items.</remarks>
+    public Task<int> CountStoreGrantSubjectsAsync(IReadOnlyCollection<ProductRef> products, DateTimeOffset now, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(products);
+        if (products.Count == 0)
+        {
+            throw new ArgumentException("Give at least one product.", nameof(products));
+        }
+
+        foreach (var product in products)
+        {
+            ArgumentNullException.ThrowIfNull(product, nameof(products));
+        }
+
+        var (query, parameters) = sql.StoreGrantsWithProducts(products);
+        return context.Set<StoreGrantEntity>()
+            .FromSqlRaw(query, parameters)
+            .AsNoTracking()
+            .Where(GrantsAccess(now.ToUniversalTime()))
+            .Select(g => new { g.SubjectType, g.SubjectId })
+            .Distinct()
+            .CountAsync(ct);
+    }
+
+    /// <inheritdoc />
     /// <remarks>One statement removes the rows of both tables.</remarks>
     public async Task DeleteSubjectAsync(EntitlementSubject subject, CancellationToken ct = default)
     {
@@ -231,6 +294,15 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore
             .ExecuteSqlRawAsync(sql.DeleteSubject, EntitlementsSql.Parameters(context, sql.DeleteSubjectProperties, subject.Type, subject.Id), ct)
             .ConfigureAwait(false);
     }
+
+    // The rule of StoreGrant.GrantsAccess (and AccessRules.SubscriptionGrantsAccess) as a query
+    // filter; the contract suite pins it against the rule for every row.
+    private static Expression<Func<StoreGrantEntity, bool>> GrantsAccess(DateTimeOffset at) =>
+        g => g.SupersededBy == null
+            && ((g.Kind == GrantKind.Subscription
+                    && ((g.SubscriptionStatus == SubscriptionStatus.Active && (g.ExpiresAt == null || g.ExpiresAt > at))
+                        || (g.SubscriptionStatus == SubscriptionStatus.GracePeriod && (g.GracePeriodEndsAt == null || g.GracePeriodEndsAt > at))))
+                || (g.Kind == GrantKind.Purchase && g.PurchaseState == PurchaseState.Purchased));
 
     private static void CheckPage(int skip, int take)
     {

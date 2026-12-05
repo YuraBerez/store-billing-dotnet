@@ -18,7 +18,7 @@ public sealed record ManualGrant
     /// <summary>The end of the window (exclusive). <see langword="null"/>: no end.</summary>
     public DateTimeOffset? EndsAt { get; init; }
 
-    /// <summary>Why the grant was given. Not empty, at most 500 characters.</summary>
+    /// <summary>Why the grant was given. Not empty, at most <see cref="ManualGrantRequest.MaxReasonLength"/> characters.</summary>
     public required string Reason { get; init; }
 
     /// <summary>Who gave the grant: an actor identifier that the host defines.</summary>
