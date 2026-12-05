@@ -35,4 +35,8 @@ internal static partial class EntitlementsLog
     [LoggerMessage(EventId = 6007, Level = LogLevel.Information,
         Message = "Manual grant {GrantId} revoked")]
     public static partial void ManualGrantRevoked(ILogger logger, Guid grantId);
+
+    [LoggerMessage(EventId = 6008, Level = LogLevel.Warning,
+        Message = "{Store} {Environment} linked grant of another subject not superseded")]
+    public static partial void LinkedGrantOfOtherSubject(ILogger logger, Store store, StoreEnvironment environment);
 }

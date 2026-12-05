@@ -43,7 +43,8 @@ public interface IEntitlementStore
 
     /// <summary>
     /// Sets <see cref="StoreGrant.SupersededBy"/> of the old grant if it is <see langword="null"/>.
-    /// Idempotent; does nothing when the old grant is not stored.
+    /// Idempotent; does nothing when the old grant is not stored. The service calls it only when the
+    /// old and the new grant have the same subject.
     /// </summary>
     /// <param name="store">The store.</param>
     /// <param name="oldStoreKey">The key of the replaced grant.</param>

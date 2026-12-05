@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Entitlements: a Google Play replacement no longer supersedes a linked grant of another subject.
+  In 0.2.0, `ApplyAsync` for subject A with a `LinkedPurchaseToken` of a grant of subject B marked
+  B's grant as superseded, so B lost access through a write for A. The service now supersedes only
+  when the linked grant has the same subject as the new grant (the same rule as the upsert); a
+  cross-subject link is skipped with the new log event 6008 (Warning, no token or subject in the
+  message), and the old grant ends through its own snapshots. `ApplyResult.SupersededLinked` is
+  `false` in that case. Applies to `ApplyAsync` and `RefreshAsync` and to every store; no public
+  API change.
+
 ## [0.2.0] - 2026-12-04
 
 Adds the Stripe provider and the optional entitlements packages, and fixes the mapping of a

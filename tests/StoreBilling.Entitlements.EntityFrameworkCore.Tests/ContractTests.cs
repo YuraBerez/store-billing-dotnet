@@ -1,4 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
 using StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
+using StoreBilling.Entitlements.Tests.Fakes;
+using StoreBilling.Entitlements.Tests.Service;
 using StoreBilling.Entitlements.Tests.Storage;
 
 namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests;
@@ -18,5 +21,20 @@ public class EntityFrameworkEntitlementCatalogStoreContractTests(PostgresFixture
         var store = new PerCallCatalogStore<TestDbContext>(await postgres.CreateDatabaseAsync(), initial);
         Assert.Equal(initial.Version, (await store.GetCatalogAsync()).Version);
         return store;
+    }
+}
+
+[Collection(PostgresTests.Name)]
+public class EntityFrameworkLinkedGrantSubjectTests(PostgresFixture postgres) : LinkedGrantSubjectContract
+{
+    protected override async Task<IServiceCollection> CreateServicesAsync()
+    {
+        var database = await postgres.CreateDatabaseAsync();
+        var services = new ServiceCollection();
+        services.AddScoped(_ => database.CreateContext());
+        services.AddStoreBilling().AddEntitlements(e => e
+            .AddCatalog(TestData.Catalog())
+            .UseEntityFrameworkCoreStore<TestDbContext>(seedCatalogIfEmpty: true));
+        return services;
     }
 }
