@@ -121,6 +121,10 @@ StoreBilling.Entitlements.FeatureDefinition.Key.init -> void
 StoreBilling.Entitlements.GrantKind
 StoreBilling.Entitlements.GrantKind.Purchase = 1 -> StoreBilling.Entitlements.GrantKind
 StoreBilling.Entitlements.GrantKind.Subscription = 0 -> StoreBilling.Entitlements.GrantKind
+StoreBilling.Entitlements.IEntitlementAdminQueries
+StoreBilling.Entitlements.IEntitlementAdminQueries.CountManualGrantSubjectsAsync(string! entitlementKey, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+StoreBilling.Entitlements.IEntitlementAdminQueries.CountStoreGrantSubjectsAsync(System.Collections.Generic.IReadOnlyCollection<StoreBilling.Entitlements.ProductRef!>! products, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+StoreBilling.Entitlements.IEntitlementAdminQueries.ListObservedProductsAsync(int limit, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.ObservedProduct!>!>!
 StoreBilling.Entitlements.IEntitlementCatalogProvider
 StoreBilling.Entitlements.IEntitlementCatalogProvider.GetCatalogAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<StoreBilling.Entitlements.EntitlementCatalog!>
 StoreBilling.Entitlements.IEntitlementCatalogStore
@@ -134,10 +138,12 @@ StoreBilling.Entitlements.IEntitlementService.HasEntitlementAsync(StoreBilling.E
 StoreBilling.Entitlements.IEntitlementService.HasFeatureAsync(StoreBilling.Entitlements.EntitlementSubject! subject, string! featureKey, System.DateTimeOffset? now = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 StoreBilling.Entitlements.IEntitlementService.RefreshAsync(StoreBilling.PurchaseSnapshot! snapshot, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ApplyResult!>!
 StoreBilling.Entitlements.IEntitlementService.RefreshAsync(StoreBilling.SubscriptionSnapshot! snapshot, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ApplyResult!>!
+StoreBilling.Entitlements.IEntitlementService.RevokeGrantAsync(StoreBilling.Entitlements.EntitlementSubject! subject, System.Guid grantId, string! revokedBy, string? reason = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 StoreBilling.Entitlements.IEntitlementService.RevokeGrantAsync(System.Guid grantId, string! revokedBy, string? reason = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 StoreBilling.Entitlements.IEntitlementStore
 StoreBilling.Entitlements.IEntitlementStore.AddManualGrantAsync(StoreBilling.Entitlements.ManualGrant! grant, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 StoreBilling.Entitlements.IEntitlementStore.DeleteSubjectAsync(StoreBilling.Entitlements.EntitlementSubject! subject, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.Entitlements.IEntitlementStore.FindManualGrantAsync(StoreBilling.Entitlements.EntitlementSubject! subject, System.Guid id, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ManualGrant?>!
 StoreBilling.Entitlements.IEntitlementStore.FindStoreGrantAsync(StoreBilling.Store store, string! storeKey, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.StoreGrant?>!
 StoreBilling.Entitlements.IEntitlementStore.ListActiveGrantsAsync(StoreBilling.Entitlements.EntitlementSubject! subject, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ActiveGrants!>!
 StoreBilling.Entitlements.IEntitlementStore.ListManualGrantsAsync(StoreBilling.Entitlements.EntitlementSubject! subject, int skip, int take, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.ManualGrant!>!>!
@@ -154,11 +160,15 @@ StoreBilling.Entitlements.InMemoryEntitlementCatalogStore.InMemoryEntitlementCat
 StoreBilling.Entitlements.InMemoryEntitlementCatalogStore.SaveCatalogAsync(StoreBilling.Entitlements.EntitlementCatalog! catalog, string! expectedVersion, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 StoreBilling.Entitlements.InMemoryEntitlementStore
 StoreBilling.Entitlements.InMemoryEntitlementStore.AddManualGrantAsync(StoreBilling.Entitlements.ManualGrant! grant, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.Entitlements.InMemoryEntitlementStore.CountManualGrantSubjectsAsync(string! entitlementKey, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.CountStoreGrantSubjectsAsync(System.Collections.Generic.IReadOnlyCollection<StoreBilling.Entitlements.ProductRef!>! products, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 StoreBilling.Entitlements.InMemoryEntitlementStore.DeleteSubjectAsync(StoreBilling.Entitlements.EntitlementSubject! subject, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.Entitlements.InMemoryEntitlementStore.FindManualGrantAsync(StoreBilling.Entitlements.EntitlementSubject! subject, System.Guid id, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ManualGrant?>!
 StoreBilling.Entitlements.InMemoryEntitlementStore.FindStoreGrantAsync(StoreBilling.Store store, string! storeKey, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.StoreGrant?>!
 StoreBilling.Entitlements.InMemoryEntitlementStore.InMemoryEntitlementStore() -> void
 StoreBilling.Entitlements.InMemoryEntitlementStore.ListActiveGrantsAsync(StoreBilling.Entitlements.EntitlementSubject! subject, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ActiveGrants!>!
 StoreBilling.Entitlements.InMemoryEntitlementStore.ListManualGrantsAsync(StoreBilling.Entitlements.EntitlementSubject! subject, int skip, int take, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.ManualGrant!>!>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.ListObservedProductsAsync(int limit, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.ObservedProduct!>!>!
 StoreBilling.Entitlements.InMemoryEntitlementStore.ListStoreGrantsAsync(StoreBilling.Entitlements.EntitlementSubject! subject, int skip, int take, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.StoreGrant!>!>!
 StoreBilling.Entitlements.InMemoryEntitlementStore.ListStoreGrantsToRefreshAsync(System.DateTimeOffset expiresBefore, System.DateTimeOffset observedBefore, int limit, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.StoreGrant!>!>!
 StoreBilling.Entitlements.InMemoryEntitlementStore.MarkSupersededAsync(StoreBilling.Store store, string! oldStoreKey, string! newStoreKey, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
@@ -208,6 +218,15 @@ StoreBilling.Entitlements.ManualGrantRequest.StartsAt.get -> System.DateTimeOffs
 StoreBilling.Entitlements.ManualGrantRequest.StartsAt.init -> void
 StoreBilling.Entitlements.ManualGrantRequest.Subject.get -> StoreBilling.Entitlements.EntitlementSubject!
 StoreBilling.Entitlements.ManualGrantRequest.Subject.init -> void
+StoreBilling.Entitlements.ObservedProduct
+StoreBilling.Entitlements.ObservedProduct.<Clone>$() -> StoreBilling.Entitlements.ObservedProduct!
+StoreBilling.Entitlements.ObservedProduct.Deconstruct(out StoreBilling.Entitlements.ProductRef! Product, out System.DateTimeOffset LastObservedAt) -> void
+StoreBilling.Entitlements.ObservedProduct.Equals(StoreBilling.Entitlements.ObservedProduct? other) -> bool
+StoreBilling.Entitlements.ObservedProduct.LastObservedAt.get -> System.DateTimeOffset
+StoreBilling.Entitlements.ObservedProduct.LastObservedAt.init -> void
+StoreBilling.Entitlements.ObservedProduct.ObservedProduct(StoreBilling.Entitlements.ProductRef! Product, System.DateTimeOffset LastObservedAt) -> void
+StoreBilling.Entitlements.ObservedProduct.Product.get -> StoreBilling.Entitlements.ProductRef!
+StoreBilling.Entitlements.ObservedProduct.Product.init -> void
 StoreBilling.Entitlements.ProductMapping
 StoreBilling.Entitlements.ProductMapping.<Clone>$() -> StoreBilling.Entitlements.ProductMapping!
 StoreBilling.Entitlements.ProductMapping.Deconstruct(out StoreBilling.Entitlements.ProductRef! Product) -> void
@@ -273,6 +292,7 @@ StoreBilling.Entitlements.StoreGrantWriteResult.Inserted = 0 -> StoreBilling.Ent
 StoreBilling.Entitlements.StoreGrantWriteResult.Stale = 2 -> StoreBilling.Entitlements.StoreGrantWriteResult
 StoreBilling.Entitlements.StoreGrantWriteResult.Updated = 1 -> StoreBilling.Entitlements.StoreGrantWriteResult
 const StoreBilling.Entitlements.EntitlementSubject.DefaultType = "user" -> string!
+const StoreBilling.Entitlements.ManualGrantRequest.MaxReasonLength = 500 -> int
 override StoreBilling.Entitlements.AccessSet.Equals(object? obj) -> bool
 override StoreBilling.Entitlements.AccessSet.GetHashCode() -> int
 override StoreBilling.Entitlements.AccessSet.ToString() -> string!
@@ -300,6 +320,9 @@ override StoreBilling.Entitlements.ManualGrant.ToString() -> string!
 override StoreBilling.Entitlements.ManualGrantRequest.Equals(object? obj) -> bool
 override StoreBilling.Entitlements.ManualGrantRequest.GetHashCode() -> int
 override StoreBilling.Entitlements.ManualGrantRequest.ToString() -> string!
+override StoreBilling.Entitlements.ObservedProduct.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.ObservedProduct.GetHashCode() -> int
+override StoreBilling.Entitlements.ObservedProduct.ToString() -> string!
 override StoreBilling.Entitlements.ProductMapping.Equals(object? obj) -> bool
 override StoreBilling.Entitlements.ProductMapping.GetHashCode() -> int
 override StoreBilling.Entitlements.ProductMapping.ToString() -> string!
@@ -331,6 +354,8 @@ static StoreBilling.Entitlements.ManualGrant.operator !=(StoreBilling.Entitlemen
 static StoreBilling.Entitlements.ManualGrant.operator ==(StoreBilling.Entitlements.ManualGrant? left, StoreBilling.Entitlements.ManualGrant? right) -> bool
 static StoreBilling.Entitlements.ManualGrantRequest.operator !=(StoreBilling.Entitlements.ManualGrantRequest? left, StoreBilling.Entitlements.ManualGrantRequest? right) -> bool
 static StoreBilling.Entitlements.ManualGrantRequest.operator ==(StoreBilling.Entitlements.ManualGrantRequest? left, StoreBilling.Entitlements.ManualGrantRequest? right) -> bool
+static StoreBilling.Entitlements.ObservedProduct.operator !=(StoreBilling.Entitlements.ObservedProduct? left, StoreBilling.Entitlements.ObservedProduct? right) -> bool
+static StoreBilling.Entitlements.ObservedProduct.operator ==(StoreBilling.Entitlements.ObservedProduct? left, StoreBilling.Entitlements.ObservedProduct? right) -> bool
 static StoreBilling.Entitlements.ProductMapping.operator !=(StoreBilling.Entitlements.ProductMapping? left, StoreBilling.Entitlements.ProductMapping? right) -> bool
 static StoreBilling.Entitlements.ProductMapping.operator ==(StoreBilling.Entitlements.ProductMapping? left, StoreBilling.Entitlements.ProductMapping? right) -> bool
 static StoreBilling.Entitlements.ProductRef.operator !=(StoreBilling.Entitlements.ProductRef? left, StoreBilling.Entitlements.ProductRef? right) -> bool
