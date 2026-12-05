@@ -26,6 +26,43 @@ public class InMemoryEntitlementStoreTests : EntitlementStoreContract
 
         await Assert.ThrowsAsync<ArgumentException>(() => store.AddManualGrantAsync(grant));
     }
+
+    [Fact]
+    public async Task The_default_FindManualGrant_pages_the_history_until_it_finds_the_grant()
+    {
+        var store = new PageCountingStore();
+        var grants = Enumerable.Range(0, 250)
+            .Select(i => Fakes.TestData.Manual() with { GrantedAt = Fakes.TestData.T0.AddMinutes(250 - i) })
+            .ToList();
+        foreach (var grant in grants)
+        {
+            await store.AddManualGrantAsync(grant);
+        }
+
+        IEntitlementStore contract = store;
+        var found = await contract.FindManualGrantAsync(Fakes.TestData.Alice, grants[^1].Id);
+
+        Assert.Equal(grants[^1], found);
+        Assert.Equal([0, 100, 200], store.Skips);
+        store.Skips.Clear();
+        Assert.Null(await contract.FindManualGrantAsync(Fakes.TestData.Alice, Guid.NewGuid()));
+        Assert.Equal([0, 100, 200], store.Skips);
+        Assert.Null(await contract.FindManualGrantAsync(Fakes.TestData.Bob, grants[0].Id));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => contract.FindManualGrantAsync(null!, grants[0].Id));
+    }
+
+    /// <summary>A store without its own FindManualGrantAsync, so the default body runs.</summary>
+    private sealed class PageCountingStore : Fakes.InMemoryEntitlementStoreDecorator
+    {
+        public List<int> Skips { get; } = [];
+
+        public override Task<IReadOnlyList<ManualGrant>> ListManualGrantsAsync(EntitlementSubject subject, int skip, int take, CancellationToken ct = default)
+        {
+            Assert.Equal(100, take);
+            Skips.Add(skip);
+            return base.ListManualGrantsAsync(subject, skip, take, ct);
+        }
+    }
 }
 
 public class InMemoryEntitlementCatalogStoreTests : EntitlementCatalogStoreContract

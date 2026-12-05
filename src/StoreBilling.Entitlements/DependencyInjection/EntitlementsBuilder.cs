@@ -91,20 +91,30 @@ public sealed class EntitlementsBuilder
     /// Registers <see cref="InMemoryEntitlementStore"/> as <see cref="IEntitlementStore"/> and
     /// <see cref="InMemoryEntitlementCatalogStore"/> (with the in-code catalog) as
     /// <see cref="IEntitlementCatalogStore"/> and <see cref="IEntitlementCatalogProvider"/>, all
-    /// singletons. Services that are already registered are kept. The data is lost on restart; do not
-    /// use it with more than one instance.
+    /// singletons, and <see cref="IEntitlementAdminQueries"/> (scoped) as the registered
+    /// <see cref="IEntitlementStore"/>. Services that are already registered are kept. The data is lost on restart; do not use it with
+    /// more than one instance.
     /// </summary>
     /// <returns>This builder.</returns>
     public EntitlementsBuilder UseInMemoryStore()
     {
         Services.TryAddSingleton<InMemoryEntitlementStore>();
         Services.TryAddSingleton<IEntitlementStore>(provider => provider.GetRequiredService<InMemoryEntitlementStore>());
+        AddAdminQueries(Services);
         Services.TryAddSingleton(provider => new InMemoryEntitlementCatalogStore(
             provider.GetRequiredService<InCodeEntitlementCatalog>().Catalog,
             provider.GetRequiredService<EntitlementCatalogCache>()));
         Services.TryAddSingleton<IEntitlementCatalogStore>(provider => provider.GetRequiredService<InMemoryEntitlementCatalogStore>());
         Services.TryAddSingleton<IEntitlementCatalogProvider>(provider => provider.GetRequiredService<InMemoryEntitlementCatalogStore>());
         return this;
+    }
+
+    // The queries resolve the registered store, so they read the same store as the service (a host
+    // store registered first is kept). A store without the interface gives null from GetService.
+    private static void AddAdminQueries(IServiceCollection services)
+    {
+        services.TryAddScoped<IEntitlementAdminQueries>(provider =>
+            (provider.GetRequiredService<IEntitlementStore>() as IEntitlementAdminQueries)!);
     }
 
     internal EntitlementCatalog BuildCatalog() => EntitlementCatalog.Create(features, entitlements, products);

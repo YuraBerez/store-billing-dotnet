@@ -55,7 +55,7 @@ public class ManualGrantServiceTests
         [
             good with { Reason = "" },
             good with { Reason = "  " },
-            good with { Reason = new string('r', 501) },
+            good with { Reason = new string('r', ManualGrantRequest.MaxReasonLength + 1) },
             good with { GrantedBy = "" },
             good with { EntitlementKey = "Pro" },
             good with { EntitlementKey = "" },
@@ -81,13 +81,14 @@ public class ManualGrantServiceTests
     }
 
     [Fact]
-    public async Task GrantAsync_accepts_a_reason_of_500_characters()
+    public async Task GrantAsync_accepts_a_reason_of_the_maximum_length()
     {
         var harness = new ServiceHarness();
 
-        var grant = await harness.Service.GrantAsync(new ManualGrantRequest(TestData.Alice, "pro", new string('r', 500), "admin-0001"));
+        var grant = await harness.Service.GrantAsync(new ManualGrantRequest(TestData.Alice, "pro", new string('r', ManualGrantRequest.MaxReasonLength), "admin-0001"));
 
-        Assert.Equal(500, grant.Reason.Length);
+        Assert.Equal(500, ManualGrantRequest.MaxReasonLength);
+        Assert.Equal(ManualGrantRequest.MaxReasonLength, grant.Reason.Length);
         await Assert.ThrowsAsync<ArgumentNullException>(() => harness.Service.GrantAsync(null!));
     }
 
@@ -117,7 +118,44 @@ public class ManualGrantServiceTests
 
         Assert.False(await harness.Service.RevokeGrantAsync(Guid.NewGuid(), "admin-0001"));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(Guid.NewGuid(), " "));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(Guid.NewGuid(), "admin-0001", new string('r', 501)));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(Guid.NewGuid(), "admin-0001", new string('r', ManualGrantRequest.MaxReasonLength + 1)));
+    }
+
+    [Fact]
+    public async Task RevokeGrantAsync_for_a_subject_revokes_only_a_grant_of_that_subject()
+    {
+        var harness = new ServiceHarness();
+        var grant = await harness.Service.GrantAsync(new ManualGrantRequest(TestData.Alice, "pro", "promo", "admin-0001"));
+
+        var otherSubject = await harness.Service.RevokeGrantAsync(TestData.Bob, grant.Id, "admin-0002", "wrong user");
+
+        Assert.False(otherSubject);
+        Assert.Equal(grant, Assert.Single(await harness.Store.ListManualGrantsAsync(TestData.Alice, 0, 10)));
+        Assert.DoesNotContain(harness.Logs.Entries, e => e.EventId.Id == 6007);
+
+        harness.Clock.Advance(TimeSpan.FromMinutes(5));
+        var first = await harness.Service.RevokeGrantAsync(TestData.Alice, grant.Id, "admin-0002", "abuse");
+        var second = await harness.Service.RevokeGrantAsync(TestData.Alice, grant.Id, "admin-0002");
+
+        Assert.True(first);
+        Assert.False(second);
+        Assert.False(await harness.Service.HasEntitlementAsync(TestData.Alice, "pro"));
+        var stored = Assert.Single(await harness.Store.ListManualGrantsAsync(TestData.Alice, 0, 10));
+        Assert.Equal(grant with { RevokedAt = harness.Clock.GetUtcNow(), RevokedBy = "admin-0002", RevokeReason = "abuse" }, stored);
+        Assert.Single(harness.Logs.Entries, e => e.EventId.Id == 6007);
+    }
+
+    [Fact]
+    public async Task RevokeGrantAsync_for_a_subject_returns_false_for_an_unknown_grant_and_checks_its_arguments()
+    {
+        var harness = new ServiceHarness();
+        var tooLong = new string('r', ManualGrantRequest.MaxReasonLength + 1);
+
+        Assert.False(await harness.Service.RevokeGrantAsync(TestData.Alice, Guid.NewGuid(), "admin-0001"));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(null!, Guid.NewGuid(), "admin-0001"));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(new EntitlementSubject("user", " "), Guid.NewGuid(), "admin-0001"));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(TestData.Alice, Guid.NewGuid(), " "));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(TestData.Alice, Guid.NewGuid(), "admin-0001", tooLong));
     }
 
     [Fact]

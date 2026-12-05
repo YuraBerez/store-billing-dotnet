@@ -472,6 +472,111 @@ public abstract class EntitlementStoreContract
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.FindStoreGrantAsync(Store.AppStore, null!));
     }
 
+    [Fact]
+    public async Task FindManualGrant_returns_the_grant_only_for_its_subject()
+    {
+        var store = await CreateStoreAsync();
+        var grant = TestData.Manual();
+        await store.AddManualGrantAsync(grant);
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob });
+
+        Assert.Equal(grant, await store.FindManualGrantAsync(TestData.Alice, grant.Id));
+        Assert.Null(await store.FindManualGrantAsync(TestData.Bob, grant.Id));
+        Assert.Null(await store.FindManualGrantAsync(new EntitlementSubject("team", TestData.Alice.Id), grant.Id));
+        Assert.Null(await store.FindManualGrantAsync(TestData.Alice, Guid.NewGuid()));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.FindManualGrantAsync(null!, grant.Id));
+    }
+
+    [Fact]
+    public async Task ListObservedProducts_returns_distinct_products_newest_first()
+    {
+        var store = await CreateStoreAsync();
+        var queries = AdminQueries(store);
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-1"));
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-2") with { Subject = TestData.Bob, ObservedAt = TestData.T0.AddHours(2) });
+        await store.MarkSupersededAsync(Store.AppStore, "s-2", "s-3");
+        await store.UpsertStoreGrantAsync(TestData.Subscription("g-1") with
+        {
+            Store = Store.GooglePlay,
+            Items =
+            [
+                new LineItem { ProductId = "premium", PlanId = "yearly" },
+                new LineItem { ProductId = "premium", PlanId = "monthly", OfferId = "intro" },
+            ],
+            ObservedAt = TestData.T0.AddHours(1),
+        });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("a-1") with { Items = [new LineItem { ProductId = "premium" }], ObservedAt = TestData.T0.AddHours(3) });
+        await store.UpsertStoreGrantAsync(TestData.Purchase());
+
+        var products = await queries.ListObservedProductsAsync(10);
+
+        Assert.Equal(
+            [
+                new ObservedProduct(new ProductRef { Store = Store.AppStore, ProductId = "premium" }, TestData.T0.AddHours(3)),
+                new ObservedProduct(new ProductRef { Store = Store.AppStore, ProductId = "premium_monthly" }, TestData.T0.AddHours(2)),
+                new ObservedProduct(new ProductRef { Store = Store.GooglePlay, ProductId = "premium", PlanId = "monthly", OfferId = "intro" }, TestData.T0.AddHours(1)),
+                new ObservedProduct(new ProductRef { Store = Store.GooglePlay, ProductId = "premium", PlanId = "yearly" }, TestData.T0.AddHours(1)),
+                new ObservedProduct(new ProductRef { Store = Store.GooglePlay, ProductId = "lifetime_unlock", PlanId = "buy" }, TestData.T0),
+            ],
+            products);
+        Assert.Equal(products.Take(2), await queries.ListObservedProductsAsync(2));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => queries.ListObservedProductsAsync(0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => queries.ListObservedProductsAsync(1001));
+        Assert.Single(await queries.ListObservedProductsAsync(1));
+    }
+
+    [Fact]
+    public async Task CountManualGrantSubjects_counts_subjects_with_a_grant_that_has_not_ended()
+    {
+        var store = await CreateStoreAsync();
+        var queries = AdminQueries(store);
+        await store.AddManualGrantAsync(TestData.Manual());
+        await store.AddManualGrantAsync(TestData.Manual() with { EndsAt = Now.AddDays(1) });
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob, StartsAt = Now.AddDays(1) });
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = new EntitlementSubject("team", TestData.Alice.Id), EndsAt = Now.AddTicks(10) });
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = EntitlementSubject.User("user-0003"), RevokedAt = TestData.T0, RevokedBy = "admin-0002" });
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = EntitlementSubject.User("user-0004"), EndsAt = Now });
+        await store.AddManualGrantAsync(TestData.Manual("pro") with { Subject = EntitlementSubject.User("user-0005") });
+
+        Assert.Equal(3, await queries.CountManualGrantSubjectsAsync("premium", Now));
+        Assert.Equal(1, await queries.CountManualGrantSubjectsAsync("pro", Now));
+        Assert.Equal(0, await queries.CountManualGrantSubjectsAsync("export", Now));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => queries.CountManualGrantSubjectsAsync(null!, Now));
+    }
+
+    [Fact]
+    public async Task CountStoreGrantSubjects_counts_subjects_with_access_through_the_products()
+    {
+        var store = await CreateStoreAsync();
+        var queries = AdminQueries(store);
+        var googleMonthly = new LineItem { ProductId = "premium", PlanId = "monthly", OfferId = "intro" };
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-alice"));
+        await store.UpsertStoreGrantAsync(TestData.Subscription("g-alice") with { Store = Store.GooglePlay, Items = [googleMonthly] });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("g-bob") with { Store = Store.GooglePlay, Subject = TestData.Bob, Items = [new LineItem { ProductId = "premium", PlanId = "yearly" }] });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-carol") with { Subject = EntitlementSubject.User("user-0003") });
+        await store.MarkSupersededAsync(Store.AppStore, "s-carol", "s-carol-2");
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-dave") with { Subject = EntitlementSubject.User("user-0004"), ExpiresAt = Now });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("s-erin") with { Subject = EntitlementSubject.User("user-0005"), SubscriptionStatus = SubscriptionStatus.Refunded });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("g-frank") with { Store = Store.GooglePlay, Subject = EntitlementSubject.User("user-0006") });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("a-grace") with { Subject = EntitlementSubject.User("user-0007"), Items = [new LineItem { ProductId = "premium" }] });
+        await store.UpsertStoreGrantAsync(TestData.Purchase());
+        ProductRef appStoreMonthly = new() { Store = Store.AppStore, ProductId = "premium_monthly" };
+        ProductRef googlePremium = new() { Store = Store.GooglePlay, ProductId = "premium" };
+
+        Assert.Equal(2, await queries.CountStoreGrantSubjectsAsync([appStoreMonthly, googlePremium], Now));
+        Assert.Equal(1, await queries.CountStoreGrantSubjectsAsync([appStoreMonthly], Now));
+        Assert.Equal(1, await queries.CountStoreGrantSubjectsAsync([googlePremium with { PlanId = "monthly" }], Now));
+        Assert.Equal(1, await queries.CountStoreGrantSubjectsAsync([googlePremium with { PlanId = "monthly", OfferId = "intro" }], Now));
+        Assert.Equal(0, await queries.CountStoreGrantSubjectsAsync([googlePremium with { OfferId = "winback" }], Now));
+        Assert.Equal(1, await queries.CountStoreGrantSubjectsAsync([new ProductRef { Store = Store.GooglePlay, ProductId = "lifetime_unlock" }], Now));
+        Assert.Equal(0, await queries.CountStoreGrantSubjectsAsync([new ProductRef { Store = Store.Stripe, ProductId = "premium" }], Now));
+        await Assert.ThrowsAsync<ArgumentException>(() => queries.CountStoreGrantSubjectsAsync([], Now));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => queries.CountStoreGrantSubjectsAsync(null!, Now));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => queries.CountStoreGrantSubjectsAsync([null!], Now));
+    }
+
+    private static IEntitlementAdminQueries AdminQueries(IEntitlementStore store) => Assert.IsAssignableFrom<IEntitlementAdminQueries>(store);
+
     private static async Task AddAsync(IEntitlementStore store, StoreGrant grant, bool isSuperseded, bool coreRule, HashSet<string> expected, List<string> superseded)
     {
         Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(grant));

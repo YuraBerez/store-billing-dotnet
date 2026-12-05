@@ -24,6 +24,7 @@ public class DependencyInjectionTests(PostgresFixture postgres)
             var service = scope.ServiceProvider.GetRequiredService<IEntitlementService>();
 
             Assert.IsType<EntityFrameworkEntitlementStore>(store);
+            Assert.Same(store, scope.ServiceProvider.GetRequiredService<IEntitlementAdminQueries>());
             Assert.Same(catalogStore, scope.ServiceProvider.GetRequiredService<IEntitlementCatalogProvider>());
             var result = await service.ApplyAsync(TestData.AppStoreSnapshot(), TestData.Alice, TestData.AliceToken, CancellationToken.None);
             Assert.Equal(ApplyOutcome.Applied, result.Outcome);
@@ -33,7 +34,7 @@ public class DependencyInjectionTests(PostgresFixture postgres)
         await using var context = database.CreateContext();
         var stored = await new EntityFrameworkEntitlementCatalogStore(context).GetCatalogAsync();
         Assert.Equal(3, stored.Features.Count);
-        foreach (var type in new[] { typeof(IEntitlementStore), typeof(IEntitlementCatalogStore), typeof(IEntitlementCatalogProvider), typeof(IEntitlementService) })
+        foreach (var type in new[] { typeof(IEntitlementStore), typeof(IEntitlementAdminQueries), typeof(IEntitlementCatalogStore), typeof(IEntitlementCatalogProvider), typeof(IEntitlementService) })
         {
             Assert.Equal(ServiceLifetime.Scoped, services.Single(d => d.ServiceType == type).Lifetime);
         }

@@ -1,10 +1,11 @@
 namespace StoreBilling.Entitlements;
 
 /// <summary>
-/// An <see cref="IEntitlementStore"/> in process memory, for tests, samples and hosts with one
-/// instance. The data is lost on restart; do not use it with more than one instance. Thread-safe.
+/// An <see cref="IEntitlementStore"/> (and <see cref="IEntitlementAdminQueries"/>) in process memory,
+/// for tests, samples and hosts with one instance. The data is lost on restart; do not use it with
+/// more than one instance. Thread-safe.
 /// </summary>
-public sealed class InMemoryEntitlementStore : IEntitlementStore
+public sealed class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAdminQueries
 {
     private readonly object sync = new();
     private readonly Dictionary<(Store Store, string StoreKey), StoreGrant> storeGrants = [];
@@ -168,6 +169,70 @@ public sealed class InMemoryEntitlementStore : IEntitlementStore
                 .Take(take)
                 .ToArray();
             return Task.FromResult(page);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<ManualGrant?> FindManualGrantAsync(EntitlementSubject subject, Guid id, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ct.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            return Task.FromResult(manualGrants.TryGetValue(id, out var grant) && grant.Subject == subject ? grant : null);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ObservedProduct>> ListObservedProductsAsync(int limit, CancellationToken ct = default)
+    {
+        AdminQueryArguments.CheckLimit(limit);
+        ct.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            IReadOnlyList<ObservedProduct> products = storeGrants.Values
+                .SelectMany(g => g.Items.Select(i => (Product: new ProductRef { Store = g.Store, ProductId = i.ProductId, PlanId = i.PlanId, OfferId = i.OfferId }, g.ObservedAt)))
+                .GroupBy(p => p.Product)
+                .Select(p => new ObservedProduct(p.Key, p.Max(x => x.ObservedAt)))
+                .OrderByDescending(p => p.LastObservedAt)
+                .ThenBy(p => p.Product.Store.ToString(), StringComparer.Ordinal)
+                .ThenBy(p => p.Product.ProductId, StringComparer.Ordinal)
+                .ThenBy(p => p.Product.PlanId, StringComparer.Ordinal)
+                .ThenBy(p => p.Product.OfferId, StringComparer.Ordinal)
+                .Take(limit)
+                .ToArray();
+            return Task.FromResult(products);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<int> CountManualGrantSubjectsAsync(string entitlementKey, DateTimeOffset now, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entitlementKey);
+        ct.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            return Task.FromResult(manualGrants.Values
+                .Where(g => string.Equals(g.EntitlementKey, entitlementKey, StringComparison.Ordinal)
+                    && g.RevokedAt is null && (g.EndsAt is null || g.EndsAt > now))
+                .Select(g => g.Subject)
+                .Distinct()
+                .Count());
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<int> CountStoreGrantSubjectsAsync(IReadOnlyCollection<ProductRef> products, DateTimeOffset now, CancellationToken ct = default)
+    {
+        AdminQueryArguments.CheckProducts(products);
+        ct.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            return Task.FromResult(storeGrants.Values
+                .Where(g => g.GrantsAccess(now) && g.Items.Any(i => products.Any(p => p.Store == g.Store && p.Matches(i))))
+                .Select(g => g.Subject)
+                .Distinct()
+                .Count());
         }
     }
 

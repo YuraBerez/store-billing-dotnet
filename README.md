@@ -399,6 +399,10 @@ await entitlements.RefreshAsync(snapshot, ct);
 var allowed = await entitlements.HasFeatureAsync(EntitlementSubject.User(user.Id), "offline_maps");
 ```
 
+For an admin tool: `RevokeGrantAsync(subject, grantId, revokedBy)` revokes a manual grant only for
+its subject, and `IEntitlementAdminQueries` (registered by both shipped stores) lists the products
+in the store grants and counts the subjects that a catalog change touches.
+
 `ApplyAsync` grants only when the account token matches and the purchase is not bound to another
 user. A refund, revoke or expiry of a stored grant always lands, also when the token is missing.
 The newest snapshot (`ObservedAt`) wins. A Google Play replacement supersedes the old purchase only
@@ -442,6 +446,10 @@ Then add a migration (`dotnet ef migrations add AddEntitlements`). The package s
   `IEntitlementCatalogStore.SaveCatalogAsync` with the version that you read. A save inside your
   transaction does not clear the catalog cache: call `EntitlementCatalogCache.Invalidate()` after
   your commit.
+- After such an edit, a stored catalog that differs from the in-code catalog logs the Warning event
+  6011 (once for each version pair in a process). It is expected when you edit the catalog at run
+  time; filter the log category
+  `StoreBilling.Entitlements.EntityFrameworkCore.EntityFrameworkEntitlementCatalogStore` to hide it.
 
 Decision: [ADR-0007](docs/adr/0007-ef-core-storage-in-host-dbcontext.md).
 

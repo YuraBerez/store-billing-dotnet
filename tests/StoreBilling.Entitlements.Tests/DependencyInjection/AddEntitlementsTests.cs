@@ -71,6 +71,38 @@ public class AddEntitlementsTests
     }
 
     [Fact]
+    public async Task Admin_queries_resolve_to_the_registered_store_when_it_implements_them()
+    {
+        var services = new ServiceCollection();
+        services.AddStoreBilling().AddEntitlements(e => e.AddCatalog(TestData.Catalog()).UseInMemoryStore());
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        await using var scope = provider.CreateAsyncScope();
+
+        Assert.Same(provider.GetRequiredService<IEntitlementStore>(), scope.ServiceProvider.GetRequiredService<IEntitlementAdminQueries>());
+        Assert.Equal(ServiceLifetime.Scoped, services.Single(d => d.ServiceType == typeof(IEntitlementAdminQueries)).Lifetime);
+    }
+
+    [Fact]
+    public async Task Admin_queries_are_null_for_a_host_store_without_them()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IEntitlementStore>(new InMemoryEntitlementStoreDecorator());
+        services.AddStoreBilling().AddEntitlements(e => e.AddCatalog(TestData.Catalog()).UseInMemoryStore());
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+
+        Assert.Null(scope.ServiceProvider.GetService<IEntitlementAdminQueries>());
+
+        var withoutStore = new ServiceCollection();
+        withoutStore.AddSingleton<IEntitlementStore>(new InMemoryEntitlementStore());
+        withoutStore.AddStoreBilling().AddEntitlements(e => e.AddCatalog(TestData.Catalog()));
+        await using var hostProvider = withoutStore.BuildServiceProvider();
+        await using var hostScope = hostProvider.CreateAsyncScope();
+
+        Assert.Null(hostScope.ServiceProvider.GetService<IEntitlementAdminQueries>());
+    }
+
+    [Fact]
     public void A_bad_catalog_fails_at_registration()
     {
         var services = new ServiceCollection();

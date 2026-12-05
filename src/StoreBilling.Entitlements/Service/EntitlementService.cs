@@ -16,8 +16,6 @@ internal sealed partial class EntitlementService(
     TimeProvider timeProvider,
     ILogger logger) : IEntitlementService
 {
-    internal const int MaxReasonLength = 500;
-
     public async Task<bool> HasFeatureAsync(EntitlementSubject subject, string featureKey, DateTimeOffset? now = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(featureKey);
@@ -161,6 +159,21 @@ internal sealed partial class EntitlementService(
         return revoked;
     }
 
+    public async Task<bool> RevokeGrantAsync(EntitlementSubject subject, Guid grantId, string revokedBy, string? reason = null, CancellationToken ct = default)
+    {
+        CheckSubject(subject);
+        ArgumentException.ThrowIfNullOrWhiteSpace(revokedBy);
+        CheckReason(reason, required: false);
+
+        // The subject of a manual grant never changes, so the check and the revoke need no transaction.
+        if (await store.FindManualGrantAsync(subject, grantId, ct).ConfigureAwait(false) is null)
+        {
+            return false;
+        }
+
+        return await RevokeGrantAsync(grantId, revokedBy, reason, ct).ConfigureAwait(false);
+    }
+
     private static void CheckSubject(EntitlementSubject? subject)
     {
         if (subject is null || string.IsNullOrWhiteSpace(subject.Type) || string.IsNullOrWhiteSpace(subject.Id))
@@ -176,9 +189,9 @@ internal sealed partial class EntitlementService(
             throw new ArgumentException("The reason must not be empty.", nameof(reason));
         }
 
-        if (reason?.Length > MaxReasonLength)
+        if (reason?.Length > ManualGrantRequest.MaxReasonLength)
         {
-            throw new ArgumentException($"The reason must have at most {MaxReasonLength} characters.", nameof(reason));
+            throw new ArgumentException($"The reason must have at most {ManualGrantRequest.MaxReasonLength} characters.", nameof(reason));
         }
     }
 

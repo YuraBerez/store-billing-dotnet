@@ -299,6 +299,34 @@ With the PostgreSQL store (`StoreBilling.Entitlements.EntityFrameworkCore`):
 - Do not read or change the entitlements tables with your own queries. The entity types are
   internal; a row that your code saves can overwrite a newer state.
 - Run the migration that adds the tables before the first deploy that calls the stores.
+- With `seedCatalogIfEmpty: true`, a stored catalog with other definitions than the in-code catalog
+  logs the Warning event 6011, once for each stored version and seed version in a process. If you
+  edit the catalog at run time (for example in an admin tool) and keep the seed for an empty
+  database, the stored catalog is the newer one and the Warning is expected. Filter it out by its
+  log category, which has no other events:
+
+  ```csharp
+  builder.Logging.AddFilter(
+      "StoreBilling.Entitlements.EntityFrameworkCore.EntityFrameworkEntitlementCatalogStore",
+      LogLevel.Error);
+  ```
+
+#### Admin tools
+
+An admin tool that shows the grants of one user and edits the catalog uses these calls:
+
+| Task | Call |
+|---|---|
+| Revoke a manual grant on the page of one user | `IEntitlementService.RevokeGrantAsync(subject, grantId, revokedBy, reason)`: `false` when the grant belongs to another subject |
+| Limit a reason field | `ManualGrantRequest.MaxReasonLength` (a constant, for `[StringLength]`) |
+| Import products into the catalog | `IEntitlementAdminQueries.ListObservedProductsAsync(limit)`: the products that the store grants show, newest first |
+| Warn before an entitlement or a product is removed | `CountManualGrantSubjectsAsync(key, now)` and `CountStoreGrantSubjectsAsync(products, now)`: distinct subjects |
+
+Get `IEntitlementAdminQueries` from the service provider (scoped). It is `null` when your own
+`IEntitlementStore` does not implement it; hide the feature in that case. The queries read all
+grants; do not call them on a request path. The manual count includes grants that start later; the
+store count includes only grants that give access now. Pass all products of an entitlement in one
+call, so a subject with two products counts once.
 
 ## Web purchases with Stripe
 

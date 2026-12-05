@@ -59,10 +59,16 @@ public sealed record AccessSet(EntitlementSubject Subject, DateTimeOffset Evalua
 /// <summary>A request for a manual grant.</summary>
 /// <param name="Subject">Who gets the entitlement.</param>
 /// <param name="EntitlementKey">The entitlement key; it must be in the catalog.</param>
-/// <param name="Reason">Why. Not empty, at most 500 characters.</param>
+/// <param name="Reason">Why. Not empty, at most <see cref="MaxReasonLength"/> characters.</param>
 /// <param name="GrantedBy">Who gives it: an actor identifier that the host defines.</param>
 public sealed record ManualGrantRequest(EntitlementSubject Subject, string EntitlementKey, string Reason, string GrantedBy)
 {
+    /// <summary>
+    /// The most characters of a grant reason and a revoke reason (500). A constant, so a form model can
+    /// use it, for example in <c>[StringLength(ManualGrantRequest.MaxReasonLength)]</c>.
+    /// </summary>
+    public const int MaxReasonLength = 500;
+
     /// <summary>The start of the window; <see langword="null"/> is now.</summary>
     public DateTimeOffset? StartsAt { get; init; }
 

@@ -6,6 +6,34 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Entitlements: `IEntitlementService.RevokeGrantAsync(subject, grantId, revokedBy, reason, ct)`
+  revokes a manual grant only when it belongs to the subject; a grant of another subject gives
+  `false` and changes nothing. For an admin tool that shows the grants of one user.
+- Entitlements: `IEntitlementStore.FindManualGrantAsync(subject, id, ct)` with a default body that
+  pages `ListManualGrantsAsync` (100 for each page), so a host store compiles and works without a
+  change. The in-memory and EF Core stores override it with one query.
+- Entitlements: the optional interface `IEntitlementAdminQueries` with `ObservedProduct`:
+  `ListObservedProductsAsync(limit)` (the distinct products of the line items of all store grants,
+  newest first, 1 to 1000), `CountManualGrantSubjectsAsync(key, now)` (subjects with a manual grant
+  that is not revoked and has not ended; a grant that starts later counts) and
+  `CountStoreGrantSubjectsAsync(products, now)` (subjects with a store grant that gives access now
+  through one of the products). `InMemoryEntitlementStore` and `EntityFrameworkEntitlementStore`
+  implement it. `UseInMemoryStore()` and `UseEntityFrameworkCoreStore<TContext>()` register it
+  (scoped) as the registered `IEntitlementStore`; for a host store without it,
+  `GetService<IEntitlementAdminQueries>()` returns `null`.
+- Entitlements: the constant `ManualGrantRequest.MaxReasonLength` (500), for a form model.
+- Docs: event 6011 (the stored catalog differs from the in-code seed) and how a host that edits the
+  catalog at run time filters it; ADR-0004 "Extending interfaces".
+
+### Changed
+
+- Entitlements: `IEntitlementService` has a new member (the `RevokeGrantAsync` overload above). The
+  package implements the interface, so only a hand-written implementation, for example a test
+  fake, must add the member. No change for a host `IEntitlementStore`.
+- Package validation compares with 0.2.1.
+
 ## [0.2.1] - 2026-12-05
 
 ### Fixed

@@ -219,6 +219,7 @@ Model:
 | `StoreGrant` | One store subscription or purchase bound to one subject, unique on (`Store`, `StoreKey`); keeps line items, not entitlement keys |
 | `ManualGrant` | An entitlement given by hand for a window (`StartsAt` inclusive, `EndsAt` exclusive), with who and why; revoked once |
 | `IEntitlementStore`, `IEntitlementCatalogStore` | Storage contracts; in-memory implementations ship in the package (one instance only, data lost on restart) |
+| `IEntitlementAdminQueries`, `ObservedProduct` | Optional queries over all subjects for an admin tool: the products in the store grants, and the number of subjects with a manual grant of a key or with access through a set of products. Both shipped stores implement it |
 
 Read-time rule (`GetAccessAsync`, `HasFeatureAsync`, `HasEntitlementAsync`):
 
@@ -269,6 +270,18 @@ host registers its own `IEntitlementStore`, and the in-code catalog is a read-on
 `IEntitlementCatalogProvider`. Log events 6001–6011 never contain a token, an account token or a
 subject identifier.
 
+Admin calls: `RevokeGrantAsync(subject, grantId, …)` revokes a manual grant only when it belongs to
+the subject (it reads the grant with `IEntitlementStore.FindManualGrantAsync` first; the subject of
+a manual grant never changes, so no transaction is necessary). `ManualGrantRequest.MaxReasonLength`
+(500) is the limit of a grant reason and a revoke reason. Both `Use…Store` methods register
+`IEntitlementAdminQueries` (scoped) as the registered `IEntitlementStore`; when a host store
+registered first does not implement it, `GetService<IEntitlementAdminQueries>()` returns `null`.
+
+Interface growth (ADR-0004): a new `IEntitlementStore` member has a default body, so a host store
+compiles without a change (`FindManualGrantAsync` pages `ListManualGrantsAsync`; the shipped stores
+use one query). A query that has no correct default body goes into an optional interface, such as
+`IEntitlementAdminQueries`.
+
 ### EF Core store (ADR-0007)
 
 `StoreBilling.Entitlements.EntityFrameworkCore` is PostgreSQL only. The host calls
@@ -287,6 +300,18 @@ conditional `UPDATE`s for supersede, revoke and catalog save, `INSERT … ON CON
 manual grants and the catalog seed. The SQL is built from the EF model with all values as
 parameters. The stores never call `SaveChanges`; their statements join
 `Database.CurrentTransaction`. Reads are not tracked. Times are UTC. The entity types are internal.
+
+The admin queries read the line items with `jsonb_array_elements(items::jsonb)`: the observed
+products are one `GROUP BY` over all store grants, and the store grant count is
+`count(DISTINCT subject)` with the access rule of the read path. No index covers them; they are for
+an admin tool, not for a request path.
+
+Event 6011 (Warning, log category
+`StoreBilling.Entitlements.EntityFrameworkCore.EntityFrameworkEntitlementCatalogStore`): with
+`seedCatalogIfEmpty: true`, a stored catalog with other definitions than the in-code catalog. It is
+written once for each stored version and seed version in a process. A host that edits the catalog
+at run time and keeps the seed for an empty database gets it after each edit; 6011 is the only
+event of that category, so a log filter on the category hides it.
 
 ## Dependency injection
 

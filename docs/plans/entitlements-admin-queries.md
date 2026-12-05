@@ -1,6 +1,6 @@
 # Plan: entitlements admin queries (#51, #52, #53)
 
-Status: PLAN, round 1. No production code until the plan is approved.
+Status: IMPLEMENTED (plan approved at round 1; deviations at the end).
 Issues: #51 (revoke a manual grant only for its subject), #52 (list the products seen in store
 grants), #53 (counts for a catalog change, public reason limit, event 6011).
 Consumer: an admin tool on top of `StoreBilling.Entitlements` (for example AdminKit). It shows the
@@ -132,3 +132,15 @@ Host stores need no change.
   no registration (the caller casts the store).
 - Risk: a host store with many manual grants per subject pays a paged scan in the default
   `FindManualGrantAsync` until it overrides it. The XML docs say so.
+
+## Deviations from the plan
+
+- Manual grant count: the predicate is `revoked_at IS NULL AND (ends_at IS NULL OR ends_at > now)`,
+  not the read-path predicate (that one has `starts_at <= now`), so a grant that starts later
+  counts (plan review).
+- DI: `IEntitlementAdminQueries` is registered scoped in both `Use…Store` methods and resolves the
+  registered `IEntitlementStore` with a cast (plan review). It is not the concrete store type, so a
+  host store that was registered first is the one that the queries read. Scoped for the in-memory
+  store too: a scoped registration is valid over a singleton and over a scoped host store.
+- The new `IEntitlementService.RevokeGrantAsync` overload has a narrow `#pragma` for RS0026
+  (overloads with optional parameters): the first parameter types differ, so no call matches both.
