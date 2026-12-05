@@ -26,8 +26,9 @@ Added 2026-12-06. An interface grows in one of three ways, by who implements it:
   internal implementation) can get an abstract member. Only a hand-written test fake breaks. Before
   1.0 this is a minor version change: list it under "Changed" in `CHANGELOG.md` and add a narrow
   `CP0006` entry to the package's `CompatibilitySuppressions.xml`. Raise
-  `PackageValidationBaselineVersion` after each release, so the suppressions apply only to the
-  changes since the last release.
+  `PackageValidationBaselineVersion` after each release and, in the same change, delete the
+  `CP0006` entries of that release: the SDK reports a suppression that matches nothing as an
+  error, so `dotnet pack` fails while an old entry stays.
 
 ## Consequences
 
