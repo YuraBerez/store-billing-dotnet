@@ -14,6 +14,10 @@ It has no dependency on, and no knowledge of, any application that uses it. It t
   messages, pull request and issue text, and package metadata must not mention any application,
   company project, private repository, internal ticket, cloud resource name or business detail.
   Use neutral placeholders (`com.example.app`, `premium_monthly`). CI rejects forbidden content.
+- **Commit identity.** Every commit uses the maintainer's configured `user.name` and
+  `user.email` (no `user@host.local` address made from the machine name). No commit or pull
+  request names an AI assistant as a co-author (`Co-Authored-By: Claude ...`) or adds a
+  "Generated with" line. CI (`scripts/check-commits.sh`) rejects both.
 - **No secrets.** Never commit store keys, certificates with private keys, real receipts or
   purchase tokens. Generate synthetic test data in the tests.
 - **Public API is a contract.** Every public member has XML docs. Breaking changes go in
