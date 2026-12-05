@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
 ### Fixed
 
 - Entitlements: a Google Play replacement no longer supersedes a linked grant of another subject.
@@ -348,6 +350,7 @@ First release.
   handler, body included, and fail with `HttpRequestException` (inner `TimeoutException`), so the
   OAuth token refresh of `Google.Apis.Auth` does not try a timed-out request three times.
 
-[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/YuraBerez/store-billing-dotnet/releases/tag/v0.1.0
