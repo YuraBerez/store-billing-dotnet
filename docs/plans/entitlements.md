@@ -539,8 +539,10 @@ Write rules:
 5. `UpsertStoreGrantAsync` → `Inserted`/`Updated` → `Applied`; `Stale` → `Stale`;
    `BoundToOtherSubject` → `BoundToOtherSubject` (R7).
 6. **Supersede only a paid replacement (R9).** If `LinkedStoreKey` is set and the result is
-   `Applied` or `Stale`, read the stored grant. Only if it `GrantsAccess(now)`, call
-   `MarkSupersededAsync(store, LinkedStoreKey, StoreKey)`. It is idempotent, so it is tried again on
+   `Applied` or `Stale`, read the stored grant. Only if it `GrantsAccess(now)` and the linked
+   grant has the same `Subject` (no write for another owner, as in step 5), call
+   `MarkSupersededAsync(store, LinkedStoreKey, StoreKey)`. A linked grant of another subject is
+   skipped (log event 6008); it ends through its own snapshots. It is idempotent, so it is tried again on
    every later apply until the new purchase is paid. A `Pending`, `OnHold`, `Paused` or `Expired`
    new token never supersedes: the old purchase keeps the access it still pays for.
    Scenario: an upgrade is bought with a slow payment method. Token B (linked to A) is
@@ -622,7 +624,8 @@ The admin view uses `ListStoreGrantsAsync` / `ListManualGrantsAsync` (paged, ful
 
 Event IDs 6001–6011: apply outcome other than `Applied`/`Stale` (Warning, with store,
 environment and outcome, never the token or the account token), a removal stored with a binding
-issue (6003, Warning), superseded grant (Information), catalog reload (Debug), in-code catalog
+issue (6003, Warning), superseded grant (Information), linked grant of another subject not
+superseded (6008, Warning), catalog reload (Debug), in-code catalog
 differs from the stored one (6011, Warning). No subject ID at Information or higher (it can be personal data).
 
 ## 6. Multi-app

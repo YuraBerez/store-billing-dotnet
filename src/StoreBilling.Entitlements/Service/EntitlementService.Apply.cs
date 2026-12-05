@@ -8,8 +8,8 @@ namespace StoreBilling.Entitlements;
 ///    a failed binding check is only reported (<see cref="ApplyResult.BindingIssue"/>).
 /// 3. Otherwise the environment, the account token and the owner are checked before the write.
 /// 4. The store writes only a newer <see cref="StoreGrant.ObservedAt"/> (compare-and-set).
-/// 5. A linked old purchase is superseded only when the stored new grant gives access; this runs on
-///    every later apply until it does.
+/// 5. A linked old purchase is superseded only when the stored new grant gives access and both
+///    grants have the same subject; this runs on every later apply until it does.
 /// </summary>
 internal sealed partial class EntitlementService
 {
@@ -196,7 +196,9 @@ internal sealed partial class EntitlementService
     /// <summary>
     /// Marks the linked old purchase as superseded, only when the stored new grant gives access: an
     /// unpaid, held, paused or expired replacement leaves the old purchase the access it still pays for.
-    /// Runs after a stale write too, so a later apply retries it.
+    /// A linked grant of another subject is never changed (the same rule as the upsert: no write for
+    /// another owner); it ends through its own snapshots. Runs after a stale write too, so a later
+    /// apply retries it.
     /// </summary>
     private async Task<bool> SupersedeLinkedAsync(StoreGrant saved, DateTimeOffset now, CancellationToken ct)
     {
@@ -210,6 +212,12 @@ internal sealed partial class EntitlementService
         var linked = await store.FindStoreGrantAsync(saved.Store, linkedKey, ct).ConfigureAwait(false);
         if (linked is null || linked.SupersededBy is not null)
         {
+            return false;
+        }
+
+        if (linked.Subject != saved.Subject)
+        {
+            EntitlementsLog.LinkedGrantOfOtherSubject(logger, saved.Store, saved.Environment);
             return false;
         }
 

@@ -246,7 +246,11 @@ Apply rules (`ApplyAsync` with a subject and its account token, `RefreshAsync` w
 the stored or linked grant): a snapshot that removes access from a stored grant always lands under
 the stored owner, and a failed binding check is only reported (`BindingIssue`). A snapshot that
 grants needs an accepted environment, a matching account token (UUIDs as UUIDs, else ordinal) and no
-other owner. A Google Play replacement supersedes the linked purchase only once it gives access.
+other owner. A Google Play replacement supersedes the linked purchase only once it gives access,
+and only when the linked grant has the same subject as the new grant: the same "no write for
+another owner" rule as the upsert. A link to a grant of another subject (two app accounts on one
+store account) is skipped with log event 6008 (Warning, no token or subject in the message); the
+old grant then ends through its own snapshots (cancel, expiry, refund).
 Details: [host integration guide](guides/host-integration.md#with-storebillingentitlements).
 
 ```csharp

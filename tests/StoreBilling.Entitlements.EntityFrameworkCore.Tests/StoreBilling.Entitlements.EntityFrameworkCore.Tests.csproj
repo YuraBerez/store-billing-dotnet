@@ -26,9 +26,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The store contract suites and their data, shared with the in-memory store tests. -->
+    <!-- The store contract suites, the linked-grant service suite and their data, shared with the in-memory store tests. -->
     <Compile Include="..\StoreBilling.Entitlements.Tests\Storage\EntitlementStoreContract.cs" Link="Contract\EntitlementStoreContract.cs" />
     <Compile Include="..\StoreBilling.Entitlements.Tests\Storage\EntitlementCatalogStoreContract.cs" Link="Contract\EntitlementCatalogStoreContract.cs" />
+    <Compile Include="..\StoreBilling.Entitlements.Tests\Service\LinkedGrantSubjectContract.cs" Link="Contract\LinkedGrantSubjectContract.cs" />
     <Compile Include="..\StoreBilling.Entitlements.Tests\Fakes\TestData.cs" Link="Contract\TestData.cs" />
     <Compile Include="..\StoreBilling.Entitlements.Tests\Fakes\ListLoggerFactory.cs" Link="Contract\ListLoggerFactory.cs" />
   </ItemGroup>

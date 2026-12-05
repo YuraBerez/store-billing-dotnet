@@ -57,6 +57,9 @@ public sealed record ApplyResult(ApplyOutcome Outcome, StoreGrant? Grant)
     /// </summary>
     public ApplyOutcome? BindingIssue { get; init; }
 
-    /// <summary><see langword="true"/> when this call marked the linked old purchase as superseded.</summary>
+    /// <summary>
+    /// <see langword="true"/> when this call marked the linked old purchase as superseded. A linked
+    /// purchase of another subject is never superseded (log event 6008).
+    /// </summary>
     public bool SupersededLinked { get; init; }
 }

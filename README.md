@@ -402,7 +402,7 @@ var allowed = await entitlements.HasFeatureAsync(EntitlementSubject.User(user.Id
 `ApplyAsync` grants only when the account token matches and the purchase is not bound to another
 user. A refund, revoke or expiry of a stored grant always lands, also when the token is missing.
 The newest snapshot (`ObservedAt`) wins. A Google Play replacement supersedes the old purchase only
-after it is paid. `UseInMemoryStore()` is for tests and one instance. For production, use the
+after it is paid, and only when the old purchase has the same owner. `UseInMemoryStore()` is for tests and one instance. For production, use the
 PostgreSQL store below, or implement `IEntitlementStore`. Rules:
 [host integration guide](docs/guides/host-integration.md#with-storebillingentitlements).
 

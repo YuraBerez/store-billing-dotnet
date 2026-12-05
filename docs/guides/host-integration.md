@@ -244,6 +244,9 @@ The rules of `ApplyAsync` and `RefreshAsync`:
 - A Google Play replacement (`LinkedPurchaseToken`) supersedes the old purchase only when the new
   purchase gives access. A pending, on-hold, paused or expired replacement leaves the old purchase
   its access. Each later apply of the new purchase tries again.
+- A replacement never supersedes a linked purchase of another subject (for example, two app
+  accounts that use one store account). The old purchase keeps its owner and ends through its own
+  snapshots; log event 6008 (Warning) records the skip.
 
 ```csharp
 // Purchase endpoint.
