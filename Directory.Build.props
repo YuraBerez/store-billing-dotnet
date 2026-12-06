@@ -37,10 +37,10 @@
   </PropertyGroup>
 
   <!-- Compare the public API with the last release. A package has a baseline from the release after its first one.
-       All packages shipped in 0.2.1 compare with 0.2.1 (a baseline version that does not exist fails restore).
+       All packages shipped in 0.3.0 compare with 0.3.0 (a baseline version that does not exist fails restore).
        After each release, raise the version and add the new packages to the list. -->
   <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
-    <PackageValidationBaselineVersion>0.2.1</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.3.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'StoreBilling' Or '$(MSBuildProjectName)' == 'StoreBilling.AppStore' Or '$(MSBuildProjectName)' == 'StoreBilling.Entitlements' Or '$(MSBuildProjectName)' == 'StoreBilling.Stripe'">
