@@ -290,10 +290,10 @@ The DI methods keep the registrations of today: `IEntitlementStore`, `IEntitleme
 resolves it still works), `IEntitlementCatalogStore` and `IEntitlementCatalogProvider`, all scoped.
 One internal core helper does it for the three packages.
 
-### 6. Breaking change and migration (0.3.x → 0.4.0)
+### 6. Breaking change and migration (0.3.x → 1.0.0)
 
 This is a break for every user of `StoreBilling.Entitlements.EntityFrameworkCore`. The library is
-0.x, so it goes into the next minor, 0.4.0. The CHANGELOG ("Changed", marked as breaking) and the
+0.x, so it first went into the next minor, 0.4.0. The release became 1.0.0, the first stable version. The CHANGELOG ("Changed", marked as breaking) and the
 README give these steps for a PostgreSQL host:
 
 1. Add the package `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` (the same version as

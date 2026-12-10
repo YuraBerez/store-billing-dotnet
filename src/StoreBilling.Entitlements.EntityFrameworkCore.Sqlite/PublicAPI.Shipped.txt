@@ -1,1 +1,9 @@
 #nullable enable
+StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementCatalogStore
+StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementCatalogStore.SqliteEntitlementCatalogStore(Microsoft.EntityFrameworkCore.DbContext! context, StoreBilling.Entitlements.EntitlementCatalog? seed = null, StoreBilling.Entitlements.EntitlementCatalogCache? cache = null, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
+StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementStore
+StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementStore.SqliteEntitlementStore(Microsoft.EntityFrameworkCore.DbContext! context) -> void
+StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementsBuilderExtensions
+StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementsModelBuilderExtensions
+static StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementsBuilderExtensions.UseSqliteStore<TContext>(this StoreBilling.Entitlements.EntitlementsBuilder! builder, bool seedCatalogIfEmpty = true) -> StoreBilling.Entitlements.EntitlementsBuilder!
+static StoreBilling.Entitlements.EntityFrameworkCore.SqliteEntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlementsForSqlite(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! tablePrefix = "") -> Microsoft.EntityFrameworkCore.ModelBuilder!

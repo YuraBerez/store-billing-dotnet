@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-10
+
 ### Changed (breaking)
 
 - Entitlements EF Core: the PostgreSQL store moved into the new package
@@ -420,7 +422,8 @@ First release.
   handler, body included, and fail with `HttpRequestException` (inner `TimeoutException`), so the
   OAuth token refresh of `Google.Apis.Auth` does not try a timed-out request three times.
 
-[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.1.0...v0.2.0

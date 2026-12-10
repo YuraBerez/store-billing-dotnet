@@ -1,9 +1,1 @@
 #nullable enable
-StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementCatalogStore
-StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementCatalogStore.SqlServerEntitlementCatalogStore(Microsoft.EntityFrameworkCore.DbContext! context, StoreBilling.Entitlements.EntitlementCatalog? seed = null, StoreBilling.Entitlements.EntitlementCatalogCache? cache = null, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
-StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementStore
-StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementStore.SqlServerEntitlementStore(Microsoft.EntityFrameworkCore.DbContext! context) -> void
-StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementsBuilderExtensions
-StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementsModelBuilderExtensions
-static StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementsBuilderExtensions.UseSqlServerStore<TContext>(this StoreBilling.Entitlements.EntitlementsBuilder! builder, bool seedCatalogIfEmpty = true) -> StoreBilling.Entitlements.EntitlementsBuilder!
-static StoreBilling.Entitlements.EntityFrameworkCore.SqlServerEntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlementsForSqlServer(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? schema = null, string! tablePrefix = "") -> Microsoft.EntityFrameworkCore.ModelBuilder!

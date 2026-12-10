@@ -1,9 +1,1 @@
 #nullable enable
-StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementCatalogStore
-StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementCatalogStore.PostgreSqlEntitlementCatalogStore(Microsoft.EntityFrameworkCore.DbContext! context, StoreBilling.Entitlements.EntitlementCatalog? seed = null, StoreBilling.Entitlements.EntitlementCatalogCache? cache = null, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
-StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementStore
-StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementStore.PostgreSqlEntitlementStore(Microsoft.EntityFrameworkCore.DbContext! context) -> void
-StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementsBuilderExtensions
-StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementsModelBuilderExtensions
-static StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementsBuilderExtensions.UsePostgreSqlStore<TContext>(this StoreBilling.Entitlements.EntitlementsBuilder! builder, bool seedCatalogIfEmpty = true) -> StoreBilling.Entitlements.EntitlementsBuilder!
-static StoreBilling.Entitlements.EntityFrameworkCore.PostgreSqlEntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlementsForPostgreSql(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string? schema = null, string! tablePrefix = "") -> Microsoft.EntityFrameworkCore.ModelBuilder!
