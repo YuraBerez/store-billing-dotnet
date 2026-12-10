@@ -1,6 +1,6 @@
 # ADR-0007: EF Core storage as a model in the host's DbContext
 
-Status: ACCEPTED
+Status: ACCEPTED; amended by [ADR-0009](0009-ef-core-provider-packages.md) (provider packages: PostgreSQL, SQL Server, SQLite)
 Date: 2026-12-04
 
 ## Context

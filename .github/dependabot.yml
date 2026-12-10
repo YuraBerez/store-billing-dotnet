@@ -10,9 +10,10 @@ updates:
       # major. NuGetAudit in CI still fails on a vulnerable version.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
-      # The same rule for EF Core: the net8.0 slot keeps EF Core 8 and the net10.0 slot
-      # keeps EF Core 10. A major bump moves one package only, so the EF packages and
-      # the provider no longer match (MissingMethodException at run time).
+      # The same rule for EF Core and its providers (also SqlServer and Sqlite in the tests):
+      # the net8.0 slot keeps EF Core 8 and the net10.0 slot keeps EF Core 10. A major bump
+      # moves one package only, so the EF packages and the provider no longer match
+      # (MissingMethodException at run time).
       - dependency-name: "Microsoft.EntityFrameworkCore*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Npgsql.EntityFrameworkCore.PostgreSQL"

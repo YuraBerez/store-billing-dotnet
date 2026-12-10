@@ -285,9 +285,10 @@ Map the result of the purchase endpoint to a response:
 Acknowledge a Google Play purchase only after `Succeeded` (`Applied` or `Stale`). Both mean that the
 store holds this state or a newer one. Treat the grants table as sensitive: it holds purchase tokens.
 
-With the PostgreSQL store (`StoreBilling.Entitlements.EntityFrameworkCore`):
+With an EF Core store (`StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql`, `.SqlServer` or
+`.Sqlite`):
 
-- Each store write is one statement that commits at once, also in the middle of your own unit of
+- Each store write is atomic and commits at once, also in the middle of your own unit of
   work. The store never calls `SaveChanges`. To make a grant and your own rows one unit (for
   example a manual grant and its audit entry), call `Database.BeginTransactionAsync()` first: the
   store joins `Database.CurrentTransaction`, and your commit or rollback covers both.
@@ -299,6 +300,9 @@ With the PostgreSQL store (`StoreBilling.Entitlements.EntityFrameworkCore`):
 - Do not read or change the entitlements tables with your own queries. The entity types are
   internal; a row that your code saves can overwrite a newer state.
 - Run the migration that adds the tables before the first deploy that calls the stores.
+- On SQLite, a host transaction holds the write lock of the database file until its end, and other
+  writers wait. Keep such transactions short. On SQL Server, use `EnableRetryOnFailure` for your
+  own transactions; the store already runs its own batches again after a deadlock.
 - With `seedCatalogIfEmpty: true`, a stored catalog with other definitions than the in-code catalog
   logs the Warning event 6011, once for each stored version and seed version in a process. If you
   edit the catalog at run time (for example in an admin tool) and keep the seed for an empty

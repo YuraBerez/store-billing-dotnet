@@ -1,6 +1,6 @@
 # ADR-0009: EF Core store in provider packages with an internal SQL dialect
 
-Status: PROPOSED
+Status: ACCEPTED
 Date: 2026-12-10
 
 ## Context
@@ -33,13 +33,18 @@ Option 2.
   contain one dialect, a model method, the sealed store classes and a DI method. They reference
   only the core. The host brings the EF Core provider, as in ADR-0007.
 - The PostgreSQL SQL and model do not change. A test keeps the 0.3.0 statements as literals.
-- SQL Server: a binary collation on all string columns, `nvarchar(450)` index keys,
-  `datetimeoffset(6)`, `OPENJSON`, and an insert-then-update batch with `UPDLOCK, HOLDLOCK`
-  instead of `ON CONFLICT`.
+- SQL Server: a binary collation on all string columns, length limits on the index keys (store
+  key 800, subject type 64, subject ID 768 characters, so each index key is 1700 bytes or less),
+  `datetimeoffset(6)`, `OPENJSON`, and batches instead of `ON CONFLICT`: an `INSERT` in `TRY`, and
+  on a duplicate key the conditional `UPDATE`. The batches lock only the rows that they write, as on
+  PostgreSQL. A key-range lock (`UPDLOCK, HOLDLOCK`) was tested and rejected: inside host
+  transactions, it made a write of one new grant wait for the write of another new grant.
+- A key that ends with a space is rejected on every database, because SQL Server ignores trailing
+  spaces when it compares text.
 - SQLite: `json_each`, `ON CONFLICT … RETURNING`, times as `INTEGER` microseconds, and one
   writer for each database file.
-- All packages have the same version. A provider package checks the core version when a store is
-  made.
+- All packages have the same version. A provider package depends on the core with an exact
+  version (`[x.y.z]`), so restore reports a partial update.
 - The core API break goes into 0.4.0, with migration steps in the CHANGELOG and the README.
 
 Details: [plan](../plans/ef-core-providers.md).

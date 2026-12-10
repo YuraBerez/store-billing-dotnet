@@ -6,12 +6,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace StoreBilling.Entitlements.EntityFrameworkCore;
 
 /// <summary>
-/// An <see cref="IEntitlementCatalogStore"/> on PostgreSQL through the host's <see cref="DbContext"/>:
-/// one row with a version and the definitions as JSON. A save is one statement with a version check.
+/// An <see cref="IEntitlementCatalogStore"/> through the host's <see cref="DbContext"/>: one row with a
+/// version and the definitions as JSON. Use the catalog store class of the package for your database,
+/// for example <c>PostgreSqlEntitlementCatalogStore</c>. A save is one statement with a version check.
 /// Like <see cref="EntityFrameworkEntitlementStore"/>, it never calls
 /// <see cref="DbContext.SaveChanges()"/> and joins <c>Database.CurrentTransaction</c> when there is one.
 /// </summary>
-public sealed class EntityFrameworkEntitlementCatalogStore : IEntitlementCatalogStore
+public abstract class EntityFrameworkEntitlementCatalogStore : IEntitlementCatalogStore
 {
     // Stored version + seed version pairs that were logged, so event 6011 is written once for each pair in a process.
     private static readonly ConcurrentDictionary<string, bool> Warned = new(StringComparer.Ordinal);
@@ -22,22 +23,12 @@ public sealed class EntityFrameworkEntitlementCatalogStore : IEntitlementCatalog
     private readonly EntitlementCatalogCache? cache;
     private readonly ILogger logger;
 
-    /// <summary>Creates the store.</summary>
-    /// <param name="context">The host's context with the entitlements model.</param>
-    /// <param name="seed">
-    /// The catalog to write when the database has none (for example the in-code catalog); it never
-    /// replaces a stored catalog. When the stored catalog has other definitions, the first load logs a
-    /// Warning (event 6011). <see langword="null"/>: an empty database gives <see cref="EntitlementCatalog.Empty"/>.
-    /// </param>
-    /// <param name="cache">
-    /// The cache that the entitlement service reads; a save outside a host transaction calls
-    /// <see cref="EntitlementCatalogCache.Invalidate"/> (see <see cref="SaveCatalogAsync"/>).
-    /// </param>
-    /// <param name="logger">The logger; <see langword="null"/> writes nothing.</param>
-    /// <exception cref="StoreConfigurationException">The provider is not PostgreSQL, or the model has no entitlements tables.</exception>
-    public EntityFrameworkEntitlementCatalogStore(DbContext context, EntitlementCatalog? seed = null, EntitlementCatalogCache? cache = null, ILogger? logger = null)
+    /// <summary>Creates the store for the dialect of a provider package.</summary>
+    /// <exception cref="StoreConfigurationException">The provider is not the one of the dialect, or the model has no entitlements tables of that dialect.</exception>
+    private protected EntityFrameworkEntitlementCatalogStore(DbContext context, EntitlementsDialect dialect, EntitlementCatalog? seed, EntitlementCatalogCache? cache, ILogger? logger)
     {
-        sql = EntitlementsSql.For(context);
+        ArgumentNullException.ThrowIfNull(dialect);
+        sql = dialect.For(context);
         this.context = context;
         this.seed = seed;
         this.cache = cache;
@@ -56,7 +47,7 @@ public sealed class EntityFrameworkEntitlementCatalogStore : IEntitlementCatalog
                 return EntitlementCatalog.Empty;
             }
 
-            // Parallel seeds: ON CONFLICT DO NOTHING keeps the first; every caller reads that one.
+            // Parallel seeds: the insert skips a stored row, so the first one stays; every caller reads that one.
             await InsertAsync(seed.Version, EntitlementsJson.WriteCatalog(seed), ct).ConfigureAwait(false);
             row = await ReadAsync(ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("The entitlement catalog row was removed during the seed.");

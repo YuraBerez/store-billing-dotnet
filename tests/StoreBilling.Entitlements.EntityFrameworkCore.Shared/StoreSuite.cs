@@ -9,17 +9,16 @@ using StoreBilling.Entitlements.Tests.Fakes;
 
 namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests;
 
-[Collection(PostgresTests.Name)]
-public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
+public abstract class StoreSuite(EntitlementsDatabase db)
 {
     private static readonly DateTimeOffset Now = TestData.T0.AddDays(1);
 
     [Fact]
     public async Task Read_upsert_read_in_one_context_returns_the_new_state()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         await store.UpsertStoreGrantAsync(TestData.Subscription());
         var before = await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001");
         var activeBefore = await store.ListActiveGrantsAsync(TestData.Alice, Now);
@@ -40,9 +39,9 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     [Fact]
     public async Task Manual_grant_read_revoke_read_in_one_context_returns_the_new_state()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         var grant = TestData.Manual();
         await store.AddManualGrantAsync(grant);
         Assert.Single((await store.ListActiveGrantsAsync(TestData.Alice, Now)).ManualGrants);
@@ -56,55 +55,26 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     [Fact]
     public async Task Parallel_first_inserts_of_one_key_store_one_row_without_an_error()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
 
         var results = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => Task.Run(async () =>
         {
             await using var context = database.CreateContext();
-            return await new EntityFrameworkEntitlementStore(context).UpsertStoreGrantAsync(TestData.Subscription());
+            return await db.CreateStore(context).UpsertStoreGrantAsync(TestData.Subscription());
         })));
 
         Assert.Equal(1, results.Count(r => r == StoreGrantWriteResult.Inserted));
         Assert.Equal(49, results.Count(r => r == StoreGrantWriteResult.Stale));
         await using var check = database.CreateContext();
-        Assert.Equal(1, await CountAsync(check, "SELECT count(*) AS \"Value\" FROM billing.sb_store_grants"));
-    }
-
-    [Fact]
-    public async Task An_insert_race_inside_a_host_transaction_does_not_abort_it()
-    {
-        var database = await postgres.CreateDatabaseAsync();
-        await using var first = database.CreateContext();
-        await using var second = database.CreateContext();
-        await using var firstTransaction = await first.Database.BeginTransactionAsync();
-        await using var secondTransaction = await second.Database.BeginTransactionAsync();
-        var firstStore = new EntityFrameworkEntitlementStore(first);
-        var secondStore = new EntityFrameworkEntitlementStore(second);
-
-        Assert.Equal(StoreGrantWriteResult.Inserted, await firstStore.UpsertStoreGrantAsync(TestData.Subscription()));
-        var racing = secondStore.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(1) });
-        await Task.Delay(200);
-        Assert.False(racing.IsCompleted);
-        await firstTransaction.CommitAsync();
-        var raced = await racing;
-        var stale = await secondStore.UpsertStoreGrantAsync(TestData.Subscription());
-        await secondStore.AddManualGrantAsync(TestData.Manual());
-        await secondTransaction.CommitAsync();
-
-        Assert.Equal(StoreGrantWriteResult.Updated, raced);
-        Assert.Equal(StoreGrantWriteResult.Stale, stale);
-        await using var check = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(check);
-        Assert.Equal(TestData.T0.AddMinutes(1), (await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"))!.ObservedAt);
-        Assert.Single(await store.ListManualGrantsAsync(TestData.Alice, 0, 10));
+        Assert.Equal(1, await EntitlementsDatabase.CountAsync(check, "sb_store_grants"));
     }
 
     [Fact]
     public async Task A_duplicate_manual_grant_is_rejected_and_the_host_transaction_goes_on()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         var grant = TestData.Manual();
         await store.AddManualGrantAsync(grant);
         await using var transaction = await context.Database.BeginTransactionAsync();
@@ -119,16 +89,16 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     [Fact]
     public async Task Writes_inside_the_host_transaction_roll_back_with_it()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using (var setup = database.CreateContext())
         {
-            var setupStore = new EntityFrameworkEntitlementStore(setup);
+            var setupStore = db.CreateStore(setup);
             await setupStore.UpsertStoreGrantAsync(TestData.Subscription("s-old"));
             await setupStore.AddManualGrantAsync(TestData.Manual() with { Id = Guid.Parse("00000000-0000-4000-8000-000000000001") });
         }
 
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         await using (var transaction = await context.Database.BeginTransactionAsync())
         {
             await store.UpsertStoreGrantAsync(TestData.Subscription("s-new"));
@@ -142,7 +112,7 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
         }
 
         await using var check = database.CreateContext();
-        var checkStore = new EntityFrameworkEntitlementStore(check);
+        var checkStore = db.CreateStore(check);
         Assert.Null(await checkStore.FindStoreGrantAsync(Store.AppStore, "s-new"));
         var old = await checkStore.FindStoreGrantAsync(Store.AppStore, "s-old");
         Assert.Equal(SubscriptionStatus.Active, old!.SubscriptionStatus);
@@ -153,9 +123,9 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     [Fact]
     public async Task The_store_does_not_save_the_host_tracked_changes()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         context.Notes.Add(new Note { Text = "not saved yet" });
 
         await store.UpsertStoreGrantAsync(TestData.Subscription());
@@ -177,9 +147,9 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     [Fact]
     public async Task A_grant_and_the_host_data_commit_in_one_host_transaction()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         await using var transaction = await context.Database.BeginTransactionAsync();
 
         context.Notes.Add(new Note { Text = "audit entry" });
@@ -189,15 +159,15 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
 
         await using var check = database.CreateContext();
         Assert.Equal(1, await check.Notes.CountAsync());
-        Assert.Single(await new EntityFrameworkEntitlementStore(check).ListManualGrantsAsync(TestData.Alice, 0, 10));
+        Assert.Single(await db.CreateStore(check).ListManualGrantsAsync(TestData.Alice, 0, 10));
     }
 
     [Fact]
     public async Task Times_with_an_offset_are_stored_as_utc()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         var plus3 = TimeSpan.FromHours(3);
         var grant = TestData.Subscription() with
         {
@@ -231,9 +201,9 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     [Fact]
     public async Task Line_items_keep_every_field()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         LineItem[] items =
         [
             new() { ProductId = "premium", Quantity = 3, PurchaseOptionId = "buy", OfferId = "intro", PlanId = "monthly", ExpiresAt = TestData.T0.AddDays(30) },
@@ -248,14 +218,14 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     [Fact]
     public async Task The_default_schema_and_no_prefix_work()
     {
-        var database = await postgres.CreateDatabaseAsync<DefaultSchemaDbContext>(o => new DefaultSchemaDbContext(o));
+        var database = await db.CreateDatabaseAsync<DefaultSchemaDbContext>(o => new DefaultSchemaDbContext(o));
         await using var context = database.CreateContext();
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
 
         Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription()));
         await store.AddManualGrantAsync(TestData.Manual());
 
-        Assert.Equal(1, await CountAsync(context, "SELECT count(*) AS \"Value\" FROM public.store_grants"));
+        Assert.Equal(1, await EntitlementsDatabase.CountAsync(context, "store_grants", schema: null));
         Assert.Single((await store.ListActiveGrantsAsync(TestData.Alice, Now)).ManualGrants);
     }
 
@@ -264,7 +234,7 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
     {
         // The operations that "dotnet ef migrations add" generates for an empty model history, run
         // through the migration SQL generator and executor instead of EnsureCreated.
-        var database = await postgres.CreateDatabaseAsync<TestDbContext>(o => new TestDbContext(o), createTables: false);
+        var database = await db.CreateDatabaseAsync<TestDbContext>(o => new TestDbContext(o), createTables: false);
         await using var context = database.CreateContext();
         var model = context.GetService<IDesignTimeModel>().Model;
         var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
@@ -272,14 +242,14 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
         await context.GetService<IMigrationCommandExecutor>().ExecuteNonQueryAsync(commands, context.GetService<IRelationalConnection>());
 
         Assert.Contains(operations, o => o is CreateIndexOperation { Filter: "\"superseded_by\" IS NULL" });
-        var store = new EntityFrameworkEntitlementStore(context);
+        var store = db.CreateStore(context);
         Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription()));
         Assert.Equal(StoreGrantWriteResult.Stale, await store.UpsertStoreGrantAsync(TestData.Subscription()));
         await store.AddManualGrantAsync(TestData.Manual());
         var active = await store.ListActiveGrantsAsync(TestData.Alice, Now);
         Assert.Single(active.StoreGrants);
         Assert.Single(active.ManualGrants);
-        Assert.Equal("v1", (await new EntityFrameworkEntitlementCatalogStore(context, TestData.Catalog("v1")).GetCatalogAsync()).Version);
+        Assert.Equal("v1", (await db.CreateCatalogStore(context, TestData.Catalog("v1")).GetCatalogAsync()).Version);
     }
 
     [Fact]
@@ -288,25 +258,157 @@ public class EntityFrameworkEntitlementStoreTests(PostgresFixture postgres)
         var options = new DbContextOptionsBuilder<TestDbContext>().UseInMemoryDatabase("other-provider").Options;
         await using var context = new TestDbContext(options);
 
-        var store = Assert.Throws<StoreConfigurationException>(() => new EntityFrameworkEntitlementStore(context));
-        var catalog = Assert.Throws<StoreConfigurationException>(() => new EntityFrameworkEntitlementCatalogStore(context));
+        var store = Assert.Throws<StoreConfigurationException>(() => db.CreateStore(context));
+        var catalog = Assert.Throws<StoreConfigurationException>(() => db.CreateCatalogStore(context));
 
-        Assert.Contains("PostgreSQL", store.Message, StringComparison.Ordinal);
-        Assert.Contains("PostgreSQL", catalog.Message, StringComparison.Ordinal);
+        Assert.Contains(db.DisplayName, store.Message, StringComparison.Ordinal);
+        Assert.Contains(db.DisplayName, catalog.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task A_context_without_the_model_is_rejected()
     {
-        var options = new DbContextOptionsBuilder<NoModelDbContext>().UseNpgsql("Host=localhost").Options;
-        await using var context = new NoModelDbContext(options);
+        await using var context = new NoModelDbContext(db.OptionsWithoutDatabase<NoModelDbContext>());
 
-        var error = Assert.Throws<StoreConfigurationException>(() => new EntityFrameworkEntitlementStore(context));
+        var error = Assert.Throws<StoreConfigurationException>(() => db.CreateStore(context));
 
-        Assert.Contains(nameof(EntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlements), error.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentNullException>(() => new EntityFrameworkEntitlementStore(null!));
+        Assert.Contains(db.ModelMethodName, error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>(() => db.CreateStore(null!));
     }
 
-    private static async Task<long> CountAsync(DbContext context, string countSql) =>
-        (await context.Database.SqlQueryRaw<long>(countSql).ToListAsync())[0];
+    [Fact]
+    public async Task A_model_of_another_database_is_rejected()
+    {
+        await using var context = new OtherDialectDbContext(db.OptionsWithoutDatabase<OtherDialectDbContext>());
+
+        var store = Assert.Throws<StoreConfigurationException>(() => db.CreateStore(context));
+        var catalog = Assert.Throws<StoreConfigurationException>(() => db.CreateCatalogStore(context));
+
+        Assert.Contains(db.ModelMethodName, store.Message, StringComparison.Ordinal);
+        Assert.Contains($"not for {db.DisplayName}", catalog.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Times_below_one_microsecond_are_cut_on_every_database()
+    {
+        var database = await db.CreateDatabaseAsync();
+        await using var context = database.CreateContext();
+        var store = db.CreateStore(context);
+
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(5) }));
+        var same = await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(9), SubscriptionStatus = SubscriptionStatus.Expired });
+        var newer = await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(10), SubscriptionStatus = SubscriptionStatus.Expired });
+
+        Assert.Equal(StoreGrantWriteResult.Stale, same);
+        Assert.Equal(StoreGrantWriteResult.Updated, newer);
+        Assert.Equal(TestData.T0.AddTicks(10), (await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"))!.ObservedAt);
+    }
+
+    [Fact]
+    public async Task Keys_are_case_sensitive_and_ordered_ordinal()
+    {
+        var database = await db.CreateDatabaseAsync();
+        await using var context = database.CreateContext();
+        var store = db.CreateStore(context);
+        var upper = new EntitlementSubject("user", "Alice");
+        var lower = new EntitlementSubject("user", "alice");
+
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription("key-a") with { Subject = upper }));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription("KEY-A") with { Subject = upper }));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription("Key-B") with { Subject = lower }));
+        await store.AddManualGrantAsync(TestData.Manual() with { Subject = lower });
+
+        Assert.Equal(["KEY-A", "key-a"], (await store.ListStoreGrantsAsync(upper, 0, 10)).Select(g => g.StoreKey));
+        Assert.Equal("Key-B", Assert.Single(await store.ListStoreGrantsAsync(lower, 0, 10)).StoreKey);
+        Assert.Null(await store.FindStoreGrantAsync(Store.AppStore, "key-b"));
+        Assert.Empty(await store.ListManualGrantsAsync(upper, 0, 10));
+        Assert.Single(await store.ListManualGrantsAsync(lower, 0, 10));
+        await store.DeleteSubjectAsync(upper);
+        Assert.Single(await store.ListStoreGrantsAsync(lower, 0, 10));
+    }
+
+    [Fact]
+    public async Task Line_item_values_are_compared_and_grouped_case_sensitive()
+    {
+        var database = await db.CreateDatabaseAsync();
+        await using var context = database.CreateContext();
+        var store = db.CreateStore(context);
+        await store.UpsertStoreGrantAsync(TestData.Subscription("k1") with { Items = [new LineItem { ProductId = "premium" }] });
+        await store.UpsertStoreGrantAsync(TestData.Subscription("k2") with { Subject = TestData.Bob, Items = [new LineItem { ProductId = "Premium" }] });
+
+        var products = await store.ListObservedProductsAsync(10);
+        var lowerCount = await store.CountStoreGrantSubjectsAsync([new ProductRef { Store = Store.AppStore, ProductId = "premium" }], Now);
+        var noneCount = await store.CountStoreGrantSubjectsAsync([new ProductRef { Store = Store.AppStore, ProductId = "PREMIUM" }], Now);
+
+        Assert.Equal(["Premium", "premium"], products.Select(p => p.Product.ProductId).Order(StringComparer.Ordinal));
+        Assert.Equal(1, lowerCount);
+        Assert.Equal(0, noneCount);
+    }
+
+    [Fact]
+    public async Task Keys_that_end_with_a_space_are_rejected()
+    {
+        var database = await db.CreateDatabaseAsync();
+        await using var context = database.CreateContext();
+        var store = db.CreateStore(context);
+        var spaced = new EntitlementSubject("user", "alice ");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => store.UpsertStoreGrantAsync(TestData.Subscription("key ")));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.UpsertStoreGrantAsync(TestData.Subscription() with { Subject = spaced }));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.AddManualGrantAsync(TestData.Manual() with { Subject = new EntitlementSubject("user ", "alice") }));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.FindStoreGrantAsync(Store.AppStore, "key "));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.MarkSupersededAsync(Store.AppStore, "a", "b "));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ListActiveGrantsAsync(spaced, Now));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ListStoreGrantsAsync(spaced, 0, 10));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ListManualGrantsAsync(spaced, 0, 10));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.FindManualGrantAsync(spaced, Guid.NewGuid()));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.DeleteSubjectAsync(spaced));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription(" key") with { Subject = new EntitlementSubject("user", " alice") }));
+    }
+
+    [Fact]
+    public async Task Parallel_upserts_and_subject_deletions_never_fail()
+    {
+        var database = await db.CreateDatabaseAsync();
+
+        var work = Enumerable.Range(0, 40).Select(i => Task.Run(async () =>
+        {
+            await using var context = database.CreateContext();
+            var store = db.CreateStore(context);
+            if (i % 4 == 3)
+            {
+                await store.DeleteSubjectAsync(TestData.Alice);
+            }
+            else
+            {
+                await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddSeconds(i) });
+            }
+        }));
+        await Task.WhenAll(work);
+
+        await using var check = database.CreateContext();
+        Assert.InRange(await EntitlementsDatabase.CountAsync(check, "sb_store_grants"), 0, 1);
+    }
+
+    [Fact]
+    public async Task A_subject_deletion_removes_both_tables_and_rolls_back_with_the_host_transaction()
+    {
+        var database = await db.CreateDatabaseAsync();
+        await using var context = database.CreateContext();
+        var store = db.CreateStore(context);
+        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.AddManualGrantAsync(TestData.Manual());
+
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            await store.DeleteSubjectAsync(TestData.Alice);
+            Assert.Empty(await store.ListStoreGrantsAsync(TestData.Alice, 0, 10));
+            await transaction.RollbackAsync();
+        }
+
+        Assert.Single(await store.ListStoreGrantsAsync(TestData.Alice, 0, 10));
+        await store.DeleteSubjectAsync(TestData.Alice);
+        Assert.Empty(await store.ListStoreGrantsAsync(TestData.Alice, 0, 10));
+        Assert.Empty(await store.ListManualGrantsAsync(TestData.Alice, 0, 10));
+    }
 }

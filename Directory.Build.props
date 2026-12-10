@@ -38,8 +38,9 @@
 
   <!-- Compare the public API with the last release. A package has a baseline from the release after its first one.
        All packages shipped in 0.3.0 compare with 0.3.0 (a baseline version that does not exist fails restore).
-       After each release, raise the version and add the new packages to the list. -->
-  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+       After each release, raise the version and add the new packages to the list.
+       The EF Core provider packages (PostgreSql, SqlServer, Sqlite) are new after 0.3.0, so they have no baseline yet. -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests')) And '$(MSBuildProjectName)' != 'StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql' And '$(MSBuildProjectName)' != 'StoreBilling.Entitlements.EntityFrameworkCore.SqlServer' And '$(MSBuildProjectName)' != 'StoreBilling.Entitlements.EntityFrameworkCore.Sqlite'">
     <PackageValidationBaselineVersion>0.3.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 

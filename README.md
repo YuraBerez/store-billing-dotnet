@@ -22,7 +22,10 @@ Targets .NET 8 and .NET 10.
 | `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
 | `StoreBilling.Stripe` | Stripe subscriptions and one-time payments (web), webhook signature verification, refunds and disputes, event recovery. No Stripe SDK dependency |
 | `StoreBilling.Entitlements` | Optional: a catalog of products, entitlements and features, store and manual grants, access computed at read time. It keeps state only in a store that you select |
-| `StoreBilling.Entitlements.EntityFrameworkCore` | Optional: PostgreSQL storage for `StoreBilling.Entitlements`, as a model in your own EF Core `DbContext` |
+| `StoreBilling.Entitlements.EntityFrameworkCore` | The provider-neutral EF Core storage for `StoreBilling.Entitlements` (a model in your own `DbContext`). The package of your database brings it |
+| `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` | Optional: the EF Core store on PostgreSQL (Npgsql provider) |
+| `StoreBilling.Entitlements.EntityFrameworkCore.SqlServer` | Optional: the EF Core store on SQL Server 2019+ and Azure SQL Database |
+| `StoreBilling.Entitlements.EntityFrameworkCore.Sqlite` | Optional: the EF Core store on SQLite |
 
 ## Install
 
@@ -38,7 +41,7 @@ Add the optional entitlements layer when you want access rules and grants:
 
 ```bash
 dotnet add package StoreBilling.Entitlements --version 0.2.0
-dotnet add package StoreBilling.Entitlements.EntityFrameworkCore --version 0.2.0 # PostgreSQL store
+dotnet add package StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql # or .SqlServer, .Sqlite
 ```
 
 Install `StoreBilling` alone only for the model and the abstractions.
@@ -406,22 +409,29 @@ in the store grants and counts the subjects that a catalog change touches.
 `ApplyAsync` grants only when the account token matches and the purchase is not bound to another
 user. A refund, revoke or expiry of a stored grant always lands, also when the token is missing.
 The newest snapshot (`ObservedAt`) wins. A Google Play replacement supersedes the old purchase only
-after it is paid, and only when the old purchase has the same owner. `UseInMemoryStore()` is for tests and one instance. For production, use the
-PostgreSQL store below, or implement `IEntitlementStore`. Rules:
+after it is paid, and only when the old purchase has the same owner. `UseInMemoryStore()` is for tests and one instance. For production, use an
+EF Core store below, or implement `IEntitlementStore`. Rules:
 [host integration guide](docs/guides/host-integration.md#with-storebillingentitlements).
 
-### PostgreSQL store (EF Core)
+### EF Core stores (PostgreSQL, SQL Server, SQLite)
 
-`StoreBilling.Entitlements.EntityFrameworkCore` puts three tables into your own `DbContext`. You
-own the migrations, the schema and the transaction. PostgreSQL only (Npgsql provider); the package
-is not AOT-compatible.
+The EF Core store puts three tables into your own `DbContext`. You own the migrations, the schema
+and the transaction. Install the package of your database. It brings the provider-neutral core
+`StoreBilling.Entitlements.EntityFrameworkCore`, but not the EF Core provider: you add that one
+(for example `Npgsql.EntityFrameworkCore.PostgreSQL`). The packages are not AOT-compatible.
+
+| Database | Package | Model method | Registration |
+|---|---|---|---|
+| PostgreSQL | `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` | `ApplyStoreBillingEntitlementsForPostgreSql(schema, tablePrefix)` | `UsePostgreSqlStore<TContext>()` |
+| SQL Server 2019+, Azure SQL Database | `StoreBilling.Entitlements.EntityFrameworkCore.SqlServer` | `ApplyStoreBillingEntitlementsForSqlServer(schema, tablePrefix)` | `UseSqlServerStore<TContext>()` |
+| SQLite | `StoreBilling.Entitlements.EntityFrameworkCore.Sqlite` | `ApplyStoreBillingEntitlementsForSqlite(tablePrefix)` | `UseSqliteStore<TContext>()` |
 
 ```csharp
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.ApplyStoreBillingEntitlements(schema: "billing");
+        modelBuilder.ApplyStoreBillingEntitlementsForPostgreSql(schema: "billing");
     }
 }
 
@@ -431,17 +441,21 @@ services.AddStoreBilling()
         .AddFeature("offline_maps")
         .AddEntitlement("premium", "offline_maps")
         .MapProduct(Store.AppStore, "premium_monthly", "premium")
-        .UseEntityFrameworkCoreStore<AppDbContext>(seedCatalogIfEmpty: true));
+        .UsePostgreSqlStore<AppDbContext>(seedCatalogIfEmpty: true));
 ```
 
-Then add a migration (`dotnet ef migrations add AddEntitlements`). The package ships none.
+Then add a migration (`dotnet ef migrations add AddEntitlements`). The packages ship none. Install
+the same version of all `StoreBilling.Entitlements.EntityFrameworkCore*` packages: a provider
+package needs the core of its own version.
 
-- Each write is one SQL statement that runs at once. The store never calls `SaveChanges`, so it
-  does not save your tracked changes.
+- Each write is atomic and runs at once. The store never calls `SaveChanges`, so it does not save
+  your tracked changes.
 - Each statement joins `Database.CurrentTransaction`. To commit a grant together with your own
   data (for example an audit entry), start the transaction before the call. Without a
-  transaction, each statement commits alone.
+  transaction, each write commits alone.
 - The tables are read-only for your code: the entity types are internal. Use the stores.
+- A store key, a subject type or a subject ID that ends with a space is rejected with an
+  `ArgumentException`, on every database (SQL Server ignores trailing spaces when it compares text).
 - The in-code catalog is written only to an empty database. Later edits go through
   `IEntitlementCatalogStore.SaveCatalogAsync` with the version that you read. A save inside your
   transaction does not clear the catalog cache: call `EntitlementCatalogCache.Invalidate()` after
@@ -451,7 +465,40 @@ Then add a migration (`dotnet ef migrations add AddEntitlements`). The package s
   time; filter the log category
   `StoreBilling.Entitlements.EntityFrameworkCore.EntityFrameworkEntitlementCatalogStore` to hide it.
 
-Decision: [ADR-0007](docs/adr/0007-ef-core-storage-in-host-dbcontext.md).
+The public behavior is the same on the three databases, with these differences:
+
+| Topic | PostgreSQL | SQL Server | SQLite |
+|---|---|---|---|
+| Key length | no limit | store key 800, subject type 64, subject ID 768 characters; a longer value gives `ArgumentException` (the index key limit is 1700 bytes) | no limit |
+| Text comparison | ordinal, case-sensitive | the same, with the collation `Latin1_General_100_BIN2` on every text column | the same (`BINARY`) |
+| Parallel writers | row locks | row locks; outside your transaction, the store runs a write again after a deadlock (at most 5 times) | one writer for each database file; other writers wait up to the command timeout, then fail with `SQLITE_BUSY` |
+| Your transactions | in parallel | in parallel | one at a time (`BEGIN IMMEDIATE`) |
+| Several processes | yes | yes | on a local disk only (not a network share); WAL mode recommended; not for several servers |
+| Schema | yes | yes | no |
+| Time columns | `timestamptz` | `datetimeoffset(6)` | `INTEGER`: UTC microseconds since 1970-01-01; your own SQL must convert them |
+| Minimum version | the versions of the Npgsql provider | SQL Server 2019, Azure SQL Database (compatibility level 130 or higher for `OPENJSON`) | SQLite 3.38 (the library of `Microsoft.EntityFrameworkCore.Sqlite` 8 and 10 is newer) |
+
+All three keep times in UTC with microsecond precision, and read them with offset 0. Two of your
+transactions that write the same grants in the opposite order can deadlock on PostgreSQL and on
+SQL Server; keep such transactions short, or use a retry strategy around them
+(`EnableRetryOnFailure` on SQL Server).
+
+#### Update from 0.3 (breaking)
+
+In 0.4.0 the PostgreSQL store moved into its own package. The tables, the columns and the SQL do
+not change.
+
+1. Add the package `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` (the same version as the core).
+2. Change `modelBuilder.ApplyStoreBillingEntitlements(…)` to
+   `modelBuilder.ApplyStoreBillingEntitlementsForPostgreSql(…)`. The arguments do not change.
+3. Change `UseEntityFrameworkCoreStore<TContext>()` to `UsePostgreSqlStore<TContext>()`.
+4. If you make the stores yourself, change `new EntityFrameworkEntitlementStore(context)` to
+   `new PostgreSqlEntitlementStore(context)`, and `new EntityFrameworkEntitlementCatalogStore(…)` to
+   `new PostgreSqlEntitlementCatalogStore(…)`.
+5. Run `dotnet ef migrations add`. The migration is empty.
+
+Decisions: [ADR-0007](docs/adr/0007-ef-core-storage-in-host-dbcontext.md),
+[ADR-0009](docs/adr/0009-ef-core-provider-packages.md).
 
 ## Guides
 
@@ -465,8 +512,10 @@ dotnet build StoreBilling.slnx
 dotnet test StoreBilling.slnx
 ```
 
-The tests of `StoreBilling.Entitlements.EntityFrameworkCore` start PostgreSQL in a container
-(Testcontainers), so they need Docker.
+The PostgreSQL and SQL Server store tests start the database in a container (Testcontainers), so
+they need Docker. The SQL Server image `mcr.microsoft.com/mssql/server:2019-latest` is linux/amd64
+only. On an arm64 computer, set `STOREBILLING_TEST_MSSQL_IMAGE` to another image if it does not
+start. The SQLite store tests run in process.
 
 ## License
 

@@ -60,9 +60,15 @@ selects (ADR-0006, section "Entitlements").
 ┌────────────────────────────────┴─────────────────────────────────┐
 │ StoreBilling.Entitlements.EntityFrameworkCore — deps:            │
 │ Microsoft.EntityFrameworkCore.Relational (8.0.x / 10.0.x);       │
-│ PostgreSQL only, model in the host's DbContext (ADR-0007)        │
-│  ApplyStoreBillingEntitlements · EntityFrameworkEntitlementStore │
-│  EntityFrameworkEntitlementCatalogStore                          │
+│ no provider; model in the host's DbContext (ADR-0007, ADR-0009)  │
+│  EntityFrameworkEntitlementStore (abstract) · internal dialect   │
+│  EntityFrameworkEntitlementCatalogStore (abstract)               │
+└────────────────────────────────┬─────────────────────────────────┘
+┌────────────────────────────────┴─────────────────────────────────┐
+│ ….EntityFrameworkCore.PostgreSql · .SqlServer · .Sqlite — deps:  │
+│ the core of the same version only; the host brings the provider  │
+│  ApplyStoreBillingEntitlementsFor<Db> · <Db>EntitlementStore     │
+│  <Db>EntitlementCatalogStore · Use<Db>Store<TContext>            │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -265,7 +271,7 @@ services.AddStoreBilling()
         .UseInMemoryStore());
 ```
 
-`IEntitlementService` is scoped. Without `UseInMemoryStore()` or `UseEntityFrameworkCoreStore`, the
+`IEntitlementService` is scoped. Without `UseInMemoryStore()` or an EF Core `Use…Store` method, the
 host registers its own `IEntitlementStore`, and the in-code catalog is a read-only
 `IEntitlementCatalogProvider`. Log events 6001–6011 never contain a token, an account token or a
 subject identifier.
@@ -282,12 +288,21 @@ compiles without a change (`FindManualGrantAsync` pages `ListManualGrantsAsync`;
 use one query). A query that has no correct default body goes into an optional interface, such as
 `IEntitlementAdminQueries`.
 
-### EF Core store (ADR-0007)
+### EF Core store (ADR-0007, ADR-0009)
 
-`StoreBilling.Entitlements.EntityFrameworkCore` is PostgreSQL only. The host calls
-`modelBuilder.ApplyStoreBillingEntitlements(schema, tablePrefix)` in its own `DbContext` and owns
-the migrations. `UseEntityFrameworkCoreStore<TContext>(seedCatalogIfEmpty)` registers both stores
-scoped over that context.
+`StoreBilling.Entitlements.EntityFrameworkCore` is provider-neutral. A provider package adds one
+database: `.PostgreSql`, `.SqlServer` (SQL Server 2019+, Azure SQL Database) or `.Sqlite`. The
+host calls `modelBuilder.ApplyStoreBillingEntitlementsFor<Db>(…)` in its own `DbContext` and owns
+the migrations. `Use<Db>Store<TContext>(seedCatalogIfEmpty)` registers both stores scoped over that
+context.
+
+The provider packages plug in through the internal abstract class `EntitlementsDialect` of the
+core (`InternalsVisibleTo`). The public store classes of the core are abstract with a
+`private protected` constructor, and each provider package has sealed subclasses. A dialect gives
+the model settings (time converter, text collation and key lengths, JSON column), the SQL that
+LINQ cannot express, and how that SQL runs. A store checks the provider name and that the model
+came from the same dialect. A provider package depends on the core with an exact version
+(`[x.y.z]`, `ExactProjectReferenceVersions` in `Directory.Build.targets`).
 
 | Table | Content |
 |---|---|
@@ -295,13 +310,23 @@ scoped over that context.
 | `manual_grants` | One row for each `ManualGrant`; index on the subject |
 | `catalog` | One row (`id = 1`): `version` and the definitions as JSON |
 
-Each write is one statement: `INSERT … ON CONFLICT … DO UPDATE … WHERE` for the compare-and-set,
-conditional `UPDATE`s for supersede, revoke and catalog save, `INSERT … ON CONFLICT DO NOTHING` for
-manual grants and the catalog seed. The SQL is built from the EF model with all values as
-parameters. The stores never call `SaveChanges`; their statements join
-`Database.CurrentTransaction`. Reads are not tracked. Times are UTC. The entity types are internal.
+| Write | PostgreSQL | SQL Server | SQLite |
+|---|---|---|---|
+| Store grant compare-and-set | `INSERT … ON CONFLICT … DO UPDATE … WHERE … RETURNING (xmax = 0)` | batch: `INSERT` in `TRY`; on a duplicate key (2601, 2627) the conditional `UPDATE`; result in an output parameter | `INSERT … ON CONFLICT … DO UPDATE … WHERE … RETURNING (id = new id)` |
+| Manual grant, catalog seed | `INSERT … ON CONFLICT DO NOTHING` | `INSERT` in `TRY`, duplicate caught | `INSERT … ON CONFLICT DO NOTHING` |
+| Subject deletion | one statement (writable CTE) | batch with its own transaction when `@@TRANCOUNT = 0` (`XACT_ABORT ON`); grants deleted through the unique key | two statements in a transaction of the store when the host has none |
+| Supersede, revoke, catalog save | conditional `UPDATE` (LINQ `ExecuteUpdate`) | the same | the same |
 
-The admin queries read the line items with `jsonb_array_elements(items::jsonb)`: the observed
+SQL Server batches set `XACT_ABORT OFF` for their own scope, so a caught duplicate does not end the
+host's transaction. Outside a host transaction, a batch that SQL Server ends as a deadlock victim
+(1205) runs again, at most 5 times. The SQL is built from the EF model with all values as
+parameters. The stores never call `SaveChanges`; their statements join
+`Database.CurrentTransaction`. Reads are not tracked. Times are UTC with microsecond precision. The
+entity types are internal. A store key, subject type or subject ID that ends with a space is
+rejected on every database.
+
+The admin queries read the line items with the JSON functions of the database
+(`jsonb_array_elements`, `OPENJSON … WITH` with a binary collation, `json_each`): the observed
 products are one `GROUP BY` over all store grants, and the store grant count is
 `count(DISTINCT subject)` with the access rule of the read path. No index covers them; they are for
 an admin tool, not for a request path.

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>SQL Server 2019+ and Azure SQL Database storage for StoreBilling.Entitlements through Entity Framework Core (with the SQL Server provider of the host): a model that the host applies to its own DbContext (the host owns the migrations and the transaction), atomic locked writes, and a catalog with a version check.</Description>
+    <PackageTags>$(PackageTags);entitlements;entity-framework-core;sqlserver;azure-sql</PackageTags>
+    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
+  </PropertyGroup>
+
+  <!-- ADR-0009: the core only; the host brings Microsoft.EntityFrameworkCore.SqlServer. The dependency on
+       the core is an exact version (ExactProjectReferenceVersions, Directory.Build.targets), because this package uses its internal dialect seam. -->
+  <ItemGroup>
+    <ProjectReference Include="..\StoreBilling.Entitlements.EntityFrameworkCore\StoreBilling.Entitlements.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+</Project>

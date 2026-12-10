@@ -45,8 +45,10 @@ src/StoreBilling.AppStore/    App Store implementation
 src/StoreBilling.GooglePlay/  Google Play implementation
 src/StoreBilling.Stripe/      Stripe implementation (web payments; own REST client, webhook HMAC)
 src/StoreBilling.Entitlements/ optional entitlements layer (catalog, grants, access checks; state only in a host-selected store)
-src/StoreBilling.Entitlements.EntityFrameworkCore/ PostgreSQL store for the entitlements layer (model in the host's DbContext)
-tests/                        xUnit tests, one project per package (the EF Core tests need Docker)
+src/StoreBilling.Entitlements.EntityFrameworkCore/ EF Core store for the entitlements layer, provider-neutral (model in the host's DbContext, internal SQL dialect)
+src/StoreBilling.Entitlements.EntityFrameworkCore.{PostgreSql,SqlServer,Sqlite}/ one database each (dialect, model method, stores, DI)
+tests/                        xUnit tests, one project per package (PostgreSQL and SQL Server tests need Docker; SQLite runs in process)
+tests/StoreBilling.Entitlements.EntityFrameworkCore.Shared/ EF Core suites compiled into each provider test project
 scripts/check-content.sh      forbidden-content check used by CI
 ```
 

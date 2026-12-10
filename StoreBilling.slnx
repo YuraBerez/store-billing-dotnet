@@ -2,6 +2,9 @@
   <Folder Name="/src/">
     <Project Path="src/StoreBilling.AppStore/StoreBilling.AppStore.csproj" />
     <Project Path="src/StoreBilling.Entitlements.EntityFrameworkCore/StoreBilling.Entitlements.EntityFrameworkCore.csproj" />
+    <Project Path="src/StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql/StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.csproj" />
+    <Project Path="src/StoreBilling.Entitlements.EntityFrameworkCore.SqlServer/StoreBilling.Entitlements.EntityFrameworkCore.SqlServer.csproj" />
+    <Project Path="src/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite.csproj" />
     <Project Path="src/StoreBilling.Entitlements/StoreBilling.Entitlements.csproj" />
     <Project Path="src/StoreBilling.GooglePlay/StoreBilling.GooglePlay.csproj" />
     <Project Path="src/StoreBilling.Stripe/StoreBilling.Stripe.csproj" />
@@ -9,7 +12,9 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/StoreBilling.AppStore.Tests/StoreBilling.AppStore.Tests.csproj" />
-    <Project Path="tests/StoreBilling.Entitlements.EntityFrameworkCore.Tests/StoreBilling.Entitlements.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="tests/StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.Tests/StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.Tests.csproj" />
+    <Project Path="tests/StoreBilling.Entitlements.EntityFrameworkCore.SqlServer.Tests/StoreBilling.Entitlements.EntityFrameworkCore.SqlServer.Tests.csproj" />
+    <Project Path="tests/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite.Tests/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite.Tests.csproj" />
     <Project Path="tests/StoreBilling.Entitlements.Tests/StoreBilling.Entitlements.Tests.csproj" />
     <Project Path="tests/StoreBilling.GooglePlay.Tests/StoreBilling.GooglePlay.Tests.csproj" />
     <Project Path="tests/StoreBilling.Stripe.Tests/StoreBilling.Stripe.Tests.csproj" />

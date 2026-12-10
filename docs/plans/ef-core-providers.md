@@ -1,9 +1,9 @@
 # Plan: EF Core entitlements store for PostgreSQL, SQL Server and SQLite (#66)
 
-Status: PLAN (waits for review). No code yet.
+Status: IMPLEMENTED (plan approved with changes at round 1; deviations at the end).
 Issue: #66 (SQL Server support for the EF Core entitlements store), extended by maintainer
 decisions: PostgreSQL also moves to its own package, and SQLite is a third provider.
-Decision record: [ADR-0009](../adr/0009-ef-core-provider-packages.md) (PROPOSED).
+Decision record: [ADR-0009](../adr/0009-ef-core-provider-packages.md).
 
 ## Implementation plan
 
@@ -482,3 +482,37 @@ The public behaviour is the same on the three databases, with these exceptions:
   why each order of events gives the PostgreSQL result; T2 and T3 test it.
 - Risk: SQL Server error 2628 or `SQLITE_BUSY` inside a host transaction. SQL Server keeps the
   transaction open (no `XACT_ABORT`); the host decides. The store does not catch database errors.
+
+## Deviations from the plan
+
+- SQL Server writes (4.2): no `UPDLOCK, HOLDLOCK`. A test showed that, inside host transactions,
+  the key-range lock made a write of one new grant wait for the commit of another host transaction
+  that wrote a different new grant. The batches now run the `INSERT` in `TRY` and catch a duplicate
+  key (2601, 2627); then the conditional `UPDATE` runs. Only the written rows are locked, as on
+  PostgreSQL. `SET XACT_ABORT OFF` (for the batch only) keeps the host's transaction usable after the
+  caught duplicate, also when the host connection has `XACT_ABORT ON` (tested). The manual grant and
+  catalog inserts use the same pattern.
+- SQL Server deadlocks: a test with parallel upserts and subject deletions of one subject gave error
+  1205, because a deletion locked the subject index before the unique key and a write did the
+  reverse. The deletion now reads the keys of the subject, then deletes through the unique key
+  (`FORCESEEK`), in the lock order of the writes. As a second guard, the upsert and delete batches
+  run again after a 1205 when the host has no transaction (at most 5 times). Inside a host
+  transaction, SQL Server has rolled back the host's transaction, so the error goes to the host.
+  Two host transactions that write the same two grants in opposite order still deadlock, on SQL
+  Server and on PostgreSQL alike (measured: 10 of 10 on SQL Server); the README says so.
+- SQL Server key lengths (review item 1, Q6 changed): store 32, store key 800, subject type 64,
+  subject ID 768 characters, so each index key is 1700 bytes or less. A model test pins the limits.
+- Version check (review item 2): no run-time check. Each provider package depends on the core with
+  an exact version (`[x.y.z]`, `ExactProjectReferenceVersions` in `Directory.Build.targets`). A
+  run-time check in the provider constructor cannot run before the JIT resolves the internal members.
+- Trailing spaces (review item 5, Q8 changed): rejected with `ArgumentException` on every database,
+  for writes and reads, not only documented.
+- Model check (section 2): the read-optimized EF model keeps no collations, so `IsModelFor` reads
+  the type mappings: PostgreSQL = no size on `subject_id` and a `DateTimeOffset` provider type;
+  SQL Server = size 768 on `subject_id`; SQLite = a `long` provider type on `observed_at`.
+- PostgreSQL proof: `GoldenSqlTests` compares the sent commands with the 0.3.0 text, and
+  `ModelTests` compares `GenerateCreateScript()` with the script of 0.3.0 (taken from `main`), on
+  net8.0 and net10.0.
+- The SQL Server tests also cover a retry execution strategy (`EnableRetryOnFailure`) and a
+  database with `READ_COMMITTED_SNAPSHOT OFF`. The SQLite tests confirm `BEGIN IMMEDIATE` (a second
+  host transaction waits) and `SQLITE_BUSY` after the timeout.
