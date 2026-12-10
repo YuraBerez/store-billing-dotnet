@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Runs on SQL Server in a Testcontainers container (mcr.microsoft.com/mssql/server:2019-latest, or STOREBILLING_TEST_MSSQL_IMAGE): Docker must be running. -->
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="10.1.1" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.34" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.34" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <Import Project="..\StoreBilling.Entitlements.EntityFrameworkCore.Shared\Shared.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StoreBilling.Entitlements.EntityFrameworkCore.SqlServer\StoreBilling.Entitlements.EntityFrameworkCore.SqlServer.csproj" />
+    <!-- Only for the test of a model of another database (no PostgreSQL provider). -->
+    <ProjectReference Include="..\..\src\StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql\StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -4,9 +4,10 @@ using Microsoft.EntityFrameworkCore;
 namespace StoreBilling.Entitlements.EntityFrameworkCore;
 
 /// <summary>
-/// An <see cref="IEntitlementStore"/> on PostgreSQL through the host's <see cref="DbContext"/>
-/// (one store for each context, so register it scoped). The model must contain the tables of
-/// <see cref="EntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlements"/>.
+/// An <see cref="IEntitlementStore"/> through the host's <see cref="DbContext"/> (one store for each
+/// context, so register it scoped). Use the store class of the package for your database, for example
+/// <c>PostgreSqlEntitlementStore</c>, <c>SqlServerEntitlementStore</c> or <c>SqliteEntitlementStore</c>.
+/// The model must contain the tables of the model method of that package.
 /// <para>
 /// Each write is one SQL statement that runs at once on the context's connection. The store never
 /// calls <see cref="DbContext.SaveChanges()"/>, so it does not save the host's tracked changes. When
@@ -17,21 +18,27 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore;
 /// </para>
 /// <para>Times are stored in UTC with microsecond precision and read with offset 0.</para>
 /// <para>
+/// A store key, a subject type or a subject ID that ends with a space is rejected with an
+/// <see cref="ArgumentException"/>, because some databases ignore trailing spaces in a comparison.
+/// </para>
+/// <para>
 /// The <see cref="IEntitlementAdminQueries"/> read the store grants table without an index on the
 /// line items; they are for an admin tool, not for a request path.
 /// </para>
 /// </summary>
-public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitlementAdminQueries
+public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitlementAdminQueries
 {
     private readonly DbContext context;
+    private readonly EntitlementsDialect dialect;
     private readonly EntitlementsSql sql;
 
-    /// <summary>Creates the store.</summary>
-    /// <param name="context">The host's context with the entitlements model.</param>
-    /// <exception cref="StoreConfigurationException">The provider is not PostgreSQL, or the model has no entitlements tables.</exception>
-    public EntityFrameworkEntitlementStore(DbContext context)
+    /// <summary>Creates the store for the dialect of a provider package.</summary>
+    /// <exception cref="StoreConfigurationException">The provider is not the one of the dialect, or the model has no entitlements tables of that dialect.</exception>
+    private protected EntityFrameworkEntitlementStore(DbContext context, EntitlementsDialect dialect)
     {
-        sql = EntitlementsSql.For(context);
+        ArgumentNullException.ThrowIfNull(dialect);
+        sql = dialect.For(context);
+        this.dialect = dialect;
         this.context = context;
     }
 
@@ -42,15 +49,16 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     /// <inheritdoc />
     public async Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(storeKey);
+        EntitlementsKeys.Check(storeKey);
         var entity = await StoreGrants.FirstOrDefaultAsync(g => g.Store == store && g.StoreKey == storeKey, ct).ConfigureAwait(false);
         return entity?.ToGrant();
     }
 
     /// <inheritdoc />
     /// <remarks>
-    /// One <c>INSERT … ON CONFLICT … DO UPDATE … WHERE</c> statement. Parallel first inserts of one key
-    /// do not fail on the unique index: the later ones become the conditional update. When nothing is
+    /// One atomic write (PostgreSQL and SQLite: <c>INSERT … ON CONFLICT … DO UPDATE … WHERE</c>; SQL
+    /// Server: an insert, and on a duplicate key the conditional update). Parallel first inserts of one
+    /// key do not give an error to the caller: the later ones become the conditional update. When nothing is
     /// written, one read tells <see cref="StoreGrantWriteResult.BoundToOtherSubject"/> from
     /// <see cref="StoreGrantWriteResult.Stale"/>.
     /// </remarks>
@@ -58,7 +66,9 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     {
         ArgumentNullException.ThrowIfNull(grant);
         ArgumentNullException.ThrowIfNull(grant.Items);
-        ArgumentNullException.ThrowIfNull(grant.Subject);
+        EntitlementsKeys.Check(grant.StoreKey, nameof(grant));
+        EntitlementsKeys.Check(grant.Subject, nameof(grant));
+        dialect.CheckKeyLengths(grant.StoreKey, grant.Subject, nameof(grant));
         var row = new StoreGrantEntity
         {
             Id = Guid.NewGuid(),
@@ -80,12 +90,10 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
             UpdatedAt = grant.UpdatedAt.ToUniversalTime(),
         };
 
-        var written = await context.Database
-            .SqlQueryRaw<bool>(sql.UpsertStoreGrant, EntitlementsSql.Parameters(context, sql.UpsertColumns, row))
-            .ToListAsync(ct).ConfigureAwait(false);
-        if (written.Count > 0)
+        var written = await dialect.UpsertStoreGrantAsync(context, sql, row, ct).ConfigureAwait(false);
+        if (written is { } inserted)
         {
-            return written[0] ? StoreGrantWriteResult.Inserted : StoreGrantWriteResult.Updated;
+            return inserted ? StoreGrantWriteResult.Inserted : StoreGrantWriteResult.Updated;
         }
 
         var stored = await StoreGrants
@@ -100,8 +108,8 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     /// <inheritdoc />
     public async Task MarkSupersededAsync(Store store, string oldStoreKey, string newStoreKey, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(oldStoreKey);
-        ArgumentNullException.ThrowIfNull(newStoreKey);
+        EntitlementsKeys.Check(oldStoreKey);
+        EntitlementsKeys.Check(newStoreKey);
         await context.Set<StoreGrantEntity>()
             .Where(g => g.Store == store && g.StoreKey == oldStoreKey && g.SupersededBy == null)
             .ExecuteUpdateAsync(s => s.SetProperty(g => g.SupersededBy, newStoreKey), ct).ConfigureAwait(false);
@@ -114,7 +122,7 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     /// </remarks>
     public async Task<ActiveGrants> ListActiveGrantsAsync(EntitlementSubject subject, DateTimeOffset now, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(subject);
+        EntitlementsKeys.Check(subject);
         var (type, id) = (subject.Type, subject.Id);
         var at = now.ToUniversalTime();
 
@@ -135,13 +143,13 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     /// <inheritdoc />
     public async Task<IReadOnlyList<StoreGrant>> ListStoreGrantsAsync(EntitlementSubject subject, int skip, int take, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(subject);
+        EntitlementsKeys.Check(subject);
         CheckPage(skip, take);
         var (type, id) = (subject.Type, subject.Id);
         var page = await StoreGrants
             .Where(g => g.SubjectType == type && g.SubjectId == id)
             .OrderByDescending(g => g.ObservedAt)
-            .ThenBy(g => EF.Functions.Collate(g.StoreKey, "C"))
+            .ThenBy(g => EF.Functions.Collate(g.StoreKey, dialect.OrdinalCollation))
             .Skip(skip)
             .Take(take)
             .ToListAsync(ct).ConfigureAwait(false);
@@ -156,7 +164,7 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
         var due = await StoreGrants
             .Where(g => g.SupersededBy == null && g.ExpiresAt < expires && g.ObservedAt < observed)
             .OrderBy(g => g.ObservedAt)
-            .ThenBy(g => EF.Functions.Collate(g.StoreKey, "C"))
+            .ThenBy(g => EF.Functions.Collate(g.StoreKey, dialect.OrdinalCollation))
             .Take(limit)
             .ToListAsync(ct).ConfigureAwait(false);
         return due.Select(g => g.ToGrant()).ToArray();
@@ -164,11 +172,12 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
 
     /// <inheritdoc />
     /// <exception cref="ArgumentException">A grant with the same identifier is stored.</exception>
-    /// <remarks>An <c>INSERT … ON CONFLICT DO NOTHING</c>: a duplicate does not abort the host's transaction.</remarks>
+    /// <remarks>An insert that skips a stored identifier: a duplicate does not abort the host's transaction.</remarks>
     public async Task AddManualGrantAsync(ManualGrant grant, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(grant);
-        ArgumentNullException.ThrowIfNull(grant.Subject);
+        EntitlementsKeys.Check(grant.Subject, nameof(grant));
+        dialect.CheckKeyLengths(null, grant.Subject, nameof(grant));
         var row = new ManualGrantEntity
         {
             Id = grant.Id,
@@ -210,7 +219,7 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     /// <inheritdoc />
     public async Task<IReadOnlyList<ManualGrant>> ListManualGrantsAsync(EntitlementSubject subject, int skip, int take, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(subject);
+        EntitlementsKeys.Check(subject);
         CheckPage(skip, take);
         var (type, id) = (subject.Type, subject.Id);
         var page = await ManualGrants
@@ -227,7 +236,7 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     /// <remarks>One query by the primary key and the subject.</remarks>
     public async Task<ManualGrant?> FindManualGrantAsync(EntitlementSubject subject, Guid id, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(subject);
+        EntitlementsKeys.Check(subject);
         var (type, subjectId) = (subject.Type, subject.Id);
         var entity = await ManualGrants
             .FirstOrDefaultAsync(g => g.Id == id && g.SubjectType == type && g.SubjectId == subjectId, ct).ConfigureAwait(false);
@@ -235,14 +244,12 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     }
 
     /// <inheritdoc />
-    /// <remarks>One <c>GROUP BY</c> query over the line items of all store grants (<c>jsonb_array_elements</c>).</remarks>
+    /// <remarks>One <c>GROUP BY</c> query over the line items of all store grants (the JSON functions of the database).</remarks>
     public async Task<IReadOnlyList<ObservedProduct>> ListObservedProductsAsync(int limit, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 1000);
-        var rows = await context.Database
-            .SqlQueryRaw<ObservedProductRow>(sql.ObservedProducts, limit)
-            .ToListAsync(ct).ConfigureAwait(false);
+        var rows = await dialect.ReadObservedProductsAsync(context, sql, limit, ct).ConfigureAwait(false);
         return rows.Select(r => new ObservedProduct(
             new ProductRef { Store = Enum.Parse<Store>(r.Store), ProductId = r.ProductId, PlanId = r.PlanId, OfferId = r.OfferId },
             r.LastObservedAt.ToUniversalTime())).ToArray();
@@ -286,13 +293,14 @@ public sealed class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitl
     }
 
     /// <inheritdoc />
-    /// <remarks>One statement removes the rows of both tables.</remarks>
-    public async Task DeleteSubjectAsync(EntitlementSubject subject, CancellationToken ct = default)
+    /// <remarks>
+    /// The rows of both tables go in one atomic step: one statement, or a transaction of the store when
+    /// the host has none. Inside the host's transaction, they commit or roll back with it.
+    /// </remarks>
+    public Task DeleteSubjectAsync(EntitlementSubject subject, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(subject);
-        await context.Database
-            .ExecuteSqlRawAsync(sql.DeleteSubject, EntitlementsSql.Parameters(context, sql.DeleteSubjectProperties, subject.Type, subject.Id), ct)
-            .ConfigureAwait(false);
+        EntitlementsKeys.Check(subject);
+        return dialect.DeleteSubjectAsync(context, sql, subject, ct);
     }
 
     // The rule of StoreGrant.GrantsAccess (and AccessRules.SubscriptionGrantsAccess) as a query

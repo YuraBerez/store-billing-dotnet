@@ -7,7 +7,7 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
 /// host does with one scope for each request. The contract suites call one store in parallel, and a
 /// <see cref="DbContext"/> is not thread-safe.
 /// </summary>
-internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database) : IEntitlementStore, IEntitlementAdminQueries
+internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database, EntitlementsDatabase provider) : IEntitlementStore, IEntitlementAdminQueries
     where TContext : DbContext
 {
     public Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default) =>
@@ -55,23 +55,23 @@ internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> d
     private async Task<T> RunAsync<T>(Func<EntityFrameworkEntitlementStore, Task<T>> call)
     {
         await using var context = database.CreateContext();
-        return await call(new EntityFrameworkEntitlementStore(context));
+        return await call(provider.CreateStore(context));
     }
 }
 
 /// <summary>An <see cref="IEntitlementCatalogStore"/> with a new context for each call (see <see cref="PerCallEntitlementStore{TContext}"/>).</summary>
-internal sealed class PerCallCatalogStore<TContext>(TestDatabase<TContext> database, EntitlementCatalog? seed) : IEntitlementCatalogStore
+internal sealed class PerCallCatalogStore<TContext>(TestDatabase<TContext> database, EntitlementsDatabase provider, EntitlementCatalog? seed) : IEntitlementCatalogStore
     where TContext : DbContext
 {
     public async ValueTask<EntitlementCatalog> GetCatalogAsync(CancellationToken ct = default)
     {
         await using var context = database.CreateContext();
-        return await new EntityFrameworkEntitlementCatalogStore(context, seed).GetCatalogAsync(ct);
+        return await provider.CreateCatalogStore(context, seed).GetCatalogAsync(ct);
     }
 
     public async Task<bool> SaveCatalogAsync(EntitlementCatalog catalog, string expectedVersion, CancellationToken ct = default)
     {
         await using var context = database.CreateContext();
-        return await new EntityFrameworkEntitlementCatalogStore(context, seed).SaveCatalogAsync(catalog, expectedVersion, ct);
+        return await provider.CreateCatalogStore(context, seed).SaveCatalogAsync(catalog, expectedVersion, ct);
     }
 }

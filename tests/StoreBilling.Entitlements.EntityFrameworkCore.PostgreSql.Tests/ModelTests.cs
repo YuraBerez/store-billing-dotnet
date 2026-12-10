@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
 
-namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests;
+namespace StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.Tests;
 
 public class ModelTests
 {
@@ -50,13 +50,23 @@ public class ModelTests
     }
 
     [Fact]
+    public void The_create_script_is_the_one_of_version_0_3_0()
+    {
+        // A host that updates from 0.3 gets an empty migration: the tables, columns, types and indexes do not change.
+        using var context = Context();
+        var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Golden", "create-script-0.3.0.sql"));
+
+        Assert.Equal(expected.ReplaceLineEndings(), context.Database.GenerateCreateScript().ReplaceLineEndings());
+    }
+
+    [Fact]
     public void Bad_arguments_are_rejected()
     {
         var builder = new ModelBuilder();
 
-        Assert.Throws<ArgumentNullException>(() => EntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlements(null!));
-        Assert.Throws<ArgumentNullException>(() => builder.ApplyStoreBillingEntitlements(tablePrefix: null!));
-        Assert.Throws<ArgumentException>(() => builder.ApplyStoreBillingEntitlements(schema: " "));
+        Assert.Throws<ArgumentNullException>(() => PostgreSqlEntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlementsForPostgreSql(null!));
+        Assert.Throws<ArgumentNullException>(() => builder.ApplyStoreBillingEntitlementsForPostgreSql(tablePrefix: null!));
+        Assert.Throws<ArgumentException>(() => builder.ApplyStoreBillingEntitlementsForPostgreSql(schema: " "));
     }
 
     private static TestDbContext Context() =>

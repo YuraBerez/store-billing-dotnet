@@ -36,13 +36,14 @@ jobs:
         with:
           dotnet-version: 8.0.x
           global-json-file: global.json
-      # The EF Core store tests need Docker with Linux containers (Testcontainers PostgreSQL); only
-      # the Linux runner has it, so the other runners skip that project.
+      # The PostgreSQL and SQL Server store tests need Docker with Linux containers (Testcontainers); only
+      # the Linux runner has it, so the other runners skip those projects. The SQLite store tests run
+      # in process on every OS.
       - name: Test
         shell: bash
         run: |
           filter=()
           if [[ "$RUNNER_OS" != "Linux" ]]; then
-            filter=(--filter "FullyQualifiedName!~StoreBilling.Entitlements.EntityFrameworkCore.Tests")
+            filter=(--filter "FullyQualifiedName!~StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.Tests&FullyQualifiedName!~StoreBilling.Entitlements.EntityFrameworkCore.SqlServer.Tests")
           fi
           dotnet test StoreBilling.slnx -c Release -f ${{ matrix.framework }} "${filter[@]}"

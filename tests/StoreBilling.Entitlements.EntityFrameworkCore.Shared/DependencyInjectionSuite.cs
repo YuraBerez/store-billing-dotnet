@@ -5,15 +5,14 @@ using StoreBilling.Entitlements.Tests.Fakes;
 
 namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests;
 
-[Collection(PostgresTests.Name)]
-public class DependencyInjectionTests(PostgresFixture postgres)
+public abstract class DependencyInjectionSuite(EntitlementsDatabase db)
 {
     private static readonly DateTimeOffset Now = TestData.T0.AddDays(1);
 
     [Fact]
     public async Task Registers_scoped_stores_over_the_host_context_and_seeds_the_in_code_catalog()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         var services = Services(database, seed: true);
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
@@ -23,7 +22,8 @@ public class DependencyInjectionTests(PostgresFixture postgres)
             var catalogStore = scope.ServiceProvider.GetRequiredService<IEntitlementCatalogStore>();
             var service = scope.ServiceProvider.GetRequiredService<IEntitlementService>();
 
-            Assert.IsType<EntityFrameworkEntitlementStore>(store);
+            Assert.IsAssignableFrom<EntityFrameworkEntitlementStore>(store);
+            Assert.IsAssignableFrom<EntityFrameworkEntitlementCatalogStore>(scope.ServiceProvider.GetRequiredService<EntityFrameworkEntitlementCatalogStore>());
             Assert.Same(store, scope.ServiceProvider.GetRequiredService<IEntitlementAdminQueries>());
             Assert.Same(catalogStore, scope.ServiceProvider.GetRequiredService<IEntitlementCatalogProvider>());
             var result = await service.ApplyAsync(TestData.AppStoreSnapshot(), TestData.Alice, TestData.AliceToken, CancellationToken.None);
@@ -32,7 +32,7 @@ public class DependencyInjectionTests(PostgresFixture postgres)
         }
 
         await using var context = database.CreateContext();
-        var stored = await new EntityFrameworkEntitlementCatalogStore(context).GetCatalogAsync();
+        var stored = await db.CreateCatalogStore(context).GetCatalogAsync();
         Assert.Equal(3, stored.Features.Count);
         foreach (var type in new[] { typeof(IEntitlementStore), typeof(IEntitlementAdminQueries), typeof(IEntitlementCatalogStore), typeof(IEntitlementCatalogProvider), typeof(IEntitlementService) })
         {
@@ -43,7 +43,7 @@ public class DependencyInjectionTests(PostgresFixture postgres)
     [Fact]
     public async Task Without_the_seed_an_empty_database_has_an_empty_catalog()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var provider = Services(database, seed: false).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
 
@@ -55,7 +55,7 @@ public class DependencyInjectionTests(PostgresFixture postgres)
     [Fact]
     public async Task A_catalog_save_is_seen_at_once_in_this_process()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         var services = Services(database, seed: true);
         services.Configure<EntitlementOptions>(o => o.CatalogCacheDuration = TimeSpan.FromHours(1));
         await using var provider = services.BuildServiceProvider();
@@ -82,7 +82,7 @@ public class DependencyInjectionTests(PostgresFixture postgres)
     [Fact]
     public async Task A_catalog_save_inside_a_host_transaction_leaves_the_cache_to_the_host()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         var services = Services(database, seed: true);
         services.Configure<EntitlementOptions>(o => o.CatalogCacheDuration = TimeSpan.FromHours(1));
         await using var provider = services.BuildServiceProvider();
@@ -124,7 +124,7 @@ public class DependencyInjectionTests(PostgresFixture postgres)
     [Fact]
     public async Task Parallel_applies_in_random_order_end_with_the_newest_snapshot()
     {
-        var database = await postgres.CreateDatabaseAsync();
+        var database = await db.CreateDatabaseAsync();
         await using var provider = Services(database, seed: true).BuildServiceProvider();
         var snapshots = Enumerable.Range(1, 50)
             .Select(i => TestData.AppStoreSnapshot(i == 50 ? SubscriptionStatus.Expired : SubscriptionStatus.Active, observedAt: TestData.T0.AddSeconds(i)))
@@ -150,10 +150,10 @@ public class DependencyInjectionTests(PostgresFixture postgres)
         var services = new ServiceCollection();
         var hostStore = new InMemoryEntitlementStore();
         services.AddSingleton<IEntitlementStore>(hostStore);
-        services.AddStoreBilling().AddEntitlements(e => e.UseEntityFrameworkCoreStore<TestDbContext>());
+        services.AddStoreBilling().AddEntitlements(e => db.UseStore<TestDbContext>(e));
 
         Assert.Same(hostStore, Assert.Single(services, d => d.ServiceType == typeof(IEntitlementStore)).ImplementationInstance);
-        Assert.Throws<ArgumentNullException>(() => EntityFrameworkEntitlementsBuilderExtensions.UseEntityFrameworkCoreStore<TestDbContext>(null!));
+        Assert.Throws<ArgumentNullException>(() => db.UseStore<TestDbContext>(null!));
     }
 
     private static async Task ApplyAsync(ServiceProvider provider)
@@ -168,14 +168,12 @@ public class DependencyInjectionTests(PostgresFixture postgres)
         return await scope.ServiceProvider.GetRequiredService<IEntitlementService>().HasFeatureAsync(TestData.Alice, "no_ads");
     }
 
-    private static ServiceCollection Services(TestDatabase<TestDbContext> database, bool seed)
+    private ServiceCollection Services(TestDatabase<TestDbContext> database, bool seed)
     {
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(new FakeTimeProvider(Now));
         services.AddScoped(_ => database.CreateContext());
-        services.AddStoreBilling().AddEntitlements(e => e
-            .AddCatalog(TestData.Catalog())
-            .UseEntityFrameworkCoreStore<TestDbContext>(seedCatalogIfEmpty: seed));
+        services.AddStoreBilling().AddEntitlements(e => db.UseStore<TestDbContext>(e.AddCatalog(TestData.Catalog()), seedCatalogIfEmpty: seed));
         return services;
     }
 }

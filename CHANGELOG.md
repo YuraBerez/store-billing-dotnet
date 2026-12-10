@@ -6,6 +6,44 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- Entitlements EF Core: the PostgreSQL store moved into the new package
+  `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` (ADR-0009). The core package
+  `StoreBilling.Entitlements.EntityFrameworkCore` is provider-neutral now. Removed from the core:
+  `EntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlements`,
+  `EntityFrameworkEntitlementsBuilderExtensions.UseEntityFrameworkCoreStore<TContext>` and the public
+  constructors of `EntityFrameworkEntitlementStore` and `EntityFrameworkEntitlementCatalogStore`
+  (both are abstract base classes now). The tables, the columns and the PostgreSQL SQL do not change.
+  Update steps for a PostgreSQL host:
+  1. Add `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` (the same version as the core).
+  2. `ApplyStoreBillingEntitlements(…)` → `ApplyStoreBillingEntitlementsForPostgreSql(…)` (same arguments).
+  3. `UseEntityFrameworkCoreStore<TContext>()` → `UsePostgreSqlStore<TContext>()`.
+  4. `new EntityFrameworkEntitlementStore(context)` → `new PostgreSqlEntitlementStore(context)`;
+     `new EntityFrameworkEntitlementCatalogStore(…)` → `new PostgreSqlEntitlementCatalogStore(…)`.
+  5. `dotnet ef migrations add` gives an empty migration.
+- Entitlements EF Core: a store key, a subject type or a subject ID that ends with a space is
+  rejected with an `ArgumentException`, on every database (SQL Server ignores trailing spaces
+  when it compares text, so `"alice "` would read the grants of `"alice"`).
+
+### Added
+
+- New package `StoreBilling.Entitlements.EntityFrameworkCore.SqlServer` (#66): the EF Core store on
+  SQL Server 2019+ and Azure SQL Database. `ApplyStoreBillingEntitlementsForSqlServer`,
+  `SqlServerEntitlementStore`, `SqlServerEntitlementCatalogStore`, `UseSqlServerStore<TContext>`.
+  Text columns use the collation `Latin1_General_100_BIN2`; the keys are limited to 800 (store
+  key), 64 (subject type) and 768 (subject ID) characters; times are `datetimeoffset(6)`.
+  Outside a host transaction, a write that SQL Server ends as a deadlock victim runs again.
+- New package `StoreBilling.Entitlements.EntityFrameworkCore.Sqlite`: the EF Core store on SQLite.
+  `ApplyStoreBillingEntitlementsForSqlite` (no schema), `SqliteEntitlementStore`,
+  `SqliteEntitlementCatalogStore`, `UseSqliteStore<TContext>`. Times are `INTEGER` UTC
+  microseconds since 1970-01-01. One writer for each database file.
+- New package `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql`:
+  `ApplyStoreBillingEntitlementsForPostgreSql`, `PostgreSqlEntitlementStore`,
+  `PostgreSqlEntitlementCatalogStore`, `UsePostgreSqlStore<TContext>`.
+- The provider packages depend on the core with an exact version, and reference no EF Core
+  provider: the host brings it. The README lists the differences between the three databases.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

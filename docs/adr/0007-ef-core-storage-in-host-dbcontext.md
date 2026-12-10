@@ -1,6 +1,6 @@
 # ADR-0007: EF Core storage as a model in the host's DbContext
 
-Status: ACCEPTED
+Status: ACCEPTED; amended by [ADR-0009](0009-ef-core-provider-packages.md) (provider packages: PostgreSQL, SQL Server, SQLite)
 Date: 2026-12-04
 
 ## Context
@@ -43,6 +43,9 @@ Option 2: the package `StoreBilling.Entitlements.EntityFrameworkCore`.
   `Microsoft.Extensions.Caching.Memory`), 10.0.0 for `net10.0`. This is a lower bound: a host on
   any later patch or major gets its own version from NuGet without a downgrade error (NU1605). Raise
   the bound only for a new advisory. The host brings `Npgsql.EntityFrameworkCore.PostgreSQL`.
+  Dependabot ignores `Microsoft.EntityFrameworkCore.Relational` (amended 2026-12-10): a version
+  update would raise the bound, and NuGetAudit already fails the build on a vulnerable version.
+  8.0.9 is not on nuget.org, so 8.0.10 is the lowest for `net8.0`.
 - **One statement for each write.** `UpsertStoreGrantAsync` is `INSERT … ON CONFLICT (store,
   store_key) DO UPDATE SET … WHERE` same subject `AND observed_at < EXCLUDED.observed_at
   RETURNING (xmax = 0)`. The subject, `superseded_by` and `id` are not in the `SET` list. When no
