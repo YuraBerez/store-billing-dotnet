@@ -9,11 +9,12 @@
     <ProjectReference Include="..\StoreBilling.Entitlements\StoreBilling.Entitlements.csproj" />
   </ItemGroup>
 
-  <!-- ADR-0007: the lowest EF Core version for each target that passes NuGetAudit (8.0.0-8.0.8 bring a
-       vulnerable Microsoft.Extensions.Caching.Memory), so a host on a later patch gets no downgrade error.
+  <!-- ADR-0007: the lowest EF Core version for each target that passes NuGetAudit, so a host on any later
+       patch gets no downgrade error. net8.0: 8.0.10 (8.0.0-8.0.8 bring a vulnerable
+       Microsoft.Extensions.Caching.Memory; 8.0.9 is not on nuget.org). Dependabot does not update it.
        The host brings the database provider (ADR-0009). -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.34" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.10" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">

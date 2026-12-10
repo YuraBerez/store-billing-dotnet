@@ -52,6 +52,11 @@ public sealed class PostgresFixture : EntitlementsDatabase, IAsyncLifetime
     public override DbContextOptions<TContext> OptionsWithoutDatabase<TContext>() =>
         new DbContextOptionsBuilder<TContext>().UseNpgsql("Host=localhost").Options;
 
+    public override async Task BlockStoreGrantDeletesAsync(DbContext context) =>
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE FUNCTION billing.block_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'blocked'; END $$; " +
+            "CREATE TRIGGER block_delete BEFORE DELETE ON billing.sb_store_grants FOR EACH ROW EXECUTE FUNCTION billing.block_delete();");
+
     public override EntityFrameworkEntitlementStore CreateStore(DbContext context) => new PostgreSqlEntitlementStore(context);
 
     public override EntityFrameworkEntitlementCatalogStore CreateCatalogStore(DbContext context, EntitlementCatalog? seed = null, EntitlementCatalogCache? cache = null, ILogger? logger = null) =>

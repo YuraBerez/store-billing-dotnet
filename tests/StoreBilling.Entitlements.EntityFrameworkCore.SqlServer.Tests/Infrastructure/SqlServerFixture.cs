@@ -64,6 +64,10 @@ public sealed class SqlServerFixture : EntitlementsDatabase, IAsyncLifetime
     public override DbContextOptions<TContext> OptionsWithoutDatabase<TContext>() =>
         new DbContextOptionsBuilder<TContext>().UseSqlServer("Server=localhost;Database=not_opened;TrustServerCertificate=True").Options;
 
+    public override async Task BlockStoreGrantDeletesAsync(DbContext context) =>
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER billing.block_delete ON billing.sb_store_grants AFTER DELETE AS BEGIN THROW 50000, 'blocked', 1; END");
+
     public override EntityFrameworkEntitlementStore CreateStore(DbContext context) => new SqlServerEntitlementStore(context);
 
     public override EntityFrameworkEntitlementCatalogStore CreateCatalogStore(DbContext context, EntitlementCatalog? seed = null, EntitlementCatalogCache? cache = null, ILogger? logger = null) =>

@@ -32,6 +32,9 @@ public abstract class EntitlementsDatabase
     public abstract EntitlementsBuilder UseStore<TContext>(EntitlementsBuilder builder, bool seedCatalogIfEmpty = true)
         where TContext : DbContext;
 
+    /// <summary>Adds a trigger that makes every delete of a store grant fail, so the second step of a subject deletion fails.</summary>
+    public abstract Task BlockStoreGrantDeletesAsync(DbContext context);
+
     /// <summary>Creates a new database with the test model (schema <c>billing</c>, prefix <c>sb_</c>).</summary>
     public Task<TestDatabase<TestDbContext>> CreateDatabaseAsync() => CreateDatabaseAsync<TestDbContext>(o => new TestDbContext(o));
 

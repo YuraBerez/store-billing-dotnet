@@ -61,6 +61,10 @@ public sealed class SqliteFixture : EntitlementsDatabase, IAsyncLifetime
     public override DbContextOptions<TContext> OptionsWithoutDatabase<TContext>() =>
         new DbContextOptionsBuilder<TContext>().UseSqlite("Data Source=not-opened.db").Options;
 
+    public override async Task BlockStoreGrantDeletesAsync(DbContext context) =>
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER block_delete BEFORE DELETE ON sb_store_grants BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+
     public override EntityFrameworkEntitlementStore CreateStore(DbContext context) => new SqliteEntitlementStore(context);
 
     public override EntityFrameworkEntitlementCatalogStore CreateCatalogStore(DbContext context, EntitlementCatalog? seed = null, EntitlementCatalogCache? cache = null, ILogger? logger = null) =>

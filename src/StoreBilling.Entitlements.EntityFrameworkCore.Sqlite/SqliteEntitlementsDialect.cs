@@ -46,6 +46,13 @@ internal sealed class SqliteEntitlementsDialect : EntitlementsDialect
     public override bool IsModelFor(IEntityType storeGrants) =>
         ProviderType(storeGrants, nameof(StoreGrantEntity.ObservedAt)) == typeof(long);
 
+    /// <summary>
+    /// Two statements as one atomic step: in the host's transaction when there is one, else in a
+    /// transaction of the store. Without it, each DELETE commits alone.
+    /// </summary>
+    public override Task DeleteSubjectAsync(DbContext context, EntitlementsSql sql, EntitlementSubject subject, CancellationToken ct) =>
+        EntitlementsTransactions.RunAtomicAsync(context, token => base.DeleteSubjectAsync(context, sql, subject, token), ct);
+
     /// <summary>The newest time comes as <c>INTEGER</c> microseconds.</summary>
     public override async Task<IReadOnlyList<ObservedProductRow>> ReadObservedProductsAsync(DbContext context, EntitlementsSql sql, int limit, CancellationToken ct)
     {

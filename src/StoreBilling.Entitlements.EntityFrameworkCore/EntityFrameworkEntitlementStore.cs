@@ -57,8 +57,8 @@ public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEnti
     /// <inheritdoc />
     /// <remarks>
     /// One atomic write (PostgreSQL and SQLite: <c>INSERT … ON CONFLICT … DO UPDATE … WHERE</c>; SQL
-    /// Server: a locked insert, then a conditional update). Parallel first inserts of one key do not
-    /// fail on the unique index: the later ones become the conditional update. When nothing is
+    /// Server: an insert, and on a duplicate key the conditional update). Parallel first inserts of one
+    /// key do not give an error to the caller: the later ones become the conditional update. When nothing is
     /// written, one read tells <see cref="StoreGrantWriteResult.BoundToOtherSubject"/> from
     /// <see cref="StoreGrantWriteResult.Stale"/>.
     /// </remarks>

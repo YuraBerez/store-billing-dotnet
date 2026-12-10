@@ -411,4 +411,24 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         Assert.Empty(await store.ListStoreGrantsAsync(TestData.Alice, 0, 10));
         Assert.Empty(await store.ListManualGrantsAsync(TestData.Alice, 0, 10));
     }
+
+    [Fact]
+    public async Task A_subject_deletion_without_a_host_transaction_changes_both_tables_or_none()
+    {
+        var database = await db.CreateDatabaseAsync();
+        await using var context = database.CreateContext();
+        var store = db.CreateStore(context);
+        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.AddManualGrantAsync(TestData.Manual());
+        await db.BlockStoreGrantDeletesAsync(context);
+
+        // The manual grants go first; the store grants fail. Nothing may stay deleted.
+        await Assert.ThrowsAnyAsync<Exception>(() => store.DeleteSubjectAsync(TestData.Alice));
+
+        Assert.Null(context.Database.CurrentTransaction);
+        Assert.Single(await store.ListManualGrantsAsync(TestData.Alice, 0, 10));
+        Assert.Single(await store.ListStoreGrantsAsync(TestData.Alice, 0, 10));
+        await using var check = database.CreateContext();
+        Assert.Equal(1, await EntitlementsDatabase.CountAsync(check, "sb_manual_grants"));
+    }
 }
