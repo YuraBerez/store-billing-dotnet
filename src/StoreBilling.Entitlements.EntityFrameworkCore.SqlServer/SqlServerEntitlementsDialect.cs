@@ -90,6 +90,19 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
         string Is(TableSql table, string column) => $"{table.Quoted(column)} = {table.Placeholder(column)}";
         var key = $"{Is(grants, "store")} AND {Is(grants, "store_key")}";
 
+        // Every statement that finds store grants by (store, store_key) seeks the unique index. Without the
+        // hint the optimizer can seek the subject index instead (the subject is in the predicate too), and
+        // that seek reads the subject index entries of other sessions' new rows. An insert writes the
+        // subject index before the unique index, so the two orders deadlock (error 1205).
+        var uniqueIndex = UniqueKeyIndexName(grants);
+        var seek = $"FORCESEEK ({sql.DelimitIdentifier(uniqueIndex)} ({grants.Quoted("store")}, {grants.Quoted("store_key")}))";
+        var seekKey = $"WITH ({seek})";
+
+        // The deletion takes X on the unique index entry at once, not U and then X. Under locking READ
+        // COMMITTED (READ_COMMITTED_SNAPSHOT OFF), a reader holds S on that entry (S and U are compatible)
+        // while it reads the row; the deletion holds X on the row and could not convert U to X (error 1205).
+        var seekKeyForDelete = $"WITH ({seek}, ROWLOCK, XLOCK)";
+
         // Compare-and-set: an insert, and on a duplicate key (2601, 2627) the conditional update. The insert
         // locks only its own key: a parallel insert of the same key waits for it, then gets the duplicate
         // and goes to the update; other keys do not wait (no key-range lock). XACT_ABORT OFF (for this batch
@@ -106,17 +119,17 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
             $"BEGIN TRY INSERT INTO {grants.Name} ({grants.ColumnList}) VALUES ({EntitlementsSql.Placeholders(grants.Properties.Count)}); " +
             $"SET {written} = 1; END TRY BEGIN CATCH " +
             "IF ERROR_NUMBER() NOT IN (2601, 2627) THROW; " +
-            $"UPDATE {grants.Name} SET {string.Join(", ", set)} WHERE {key} AND {Is(grants, "subject_type")} AND {Is(grants, "subject_id")} " +
+            $"UPDATE g SET {string.Join(", ", set)} FROM {grants.Name} AS g {seekKey} WHERE {key} AND {Is(grants, "subject_type")} AND {Is(grants, "subject_id")} " +
             $"AND {grants.Quoted("observed_at")} < {grants.Placeholder("observed_at")}; " +
             $"IF @@ROWCOUNT = 1 BEGIN SET {written} = 0; END " +
-            $"ELSE IF EXISTS (SELECT 1 FROM {grants.Name} WHERE {key}) BREAK; " +
+            $"ELSE IF EXISTS (SELECT 1 FROM {grants.Name} {seekKey} WHERE {key}) BREAK; " +
             "END CATCH END;",
             ownTransaction: false);
 
         // Both tables in one batch: its own transaction only when the host has none (@@TRANCOUNT = 0).
         // XACT_ABORT rolls it back also after a command timeout or a cancel, which do not run CATCH.
-        // The store grants go through the unique key (store, store_key) first, in the lock order of the
-        // writes (unique key, then row), so a deletion and a write of one grant do not deadlock.
+        // The store grants are found through the unique index only (seekKey): the deletion locks the exact
+        // index entries of the rows that it deletes, never the entries of a parallel insert.
         var (storeColumn, keyColumn) = (grants.Column(grants.Property("store")), grants.Column(grants.Property("store_key")));
         var delete = RetryDeadlocks(
             $"DECLARE @keys TABLE ({storeColumn.Quoted} nvarchar({EntitlementsModel.StoreLength}) COLLATE {BinaryCollation}, " +
@@ -124,7 +137,7 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
             $"DELETE FROM {manual.Name} WHERE {manual.Quoted("subject_type")} = {{0}} AND {manual.Quoted("subject_id")} = {{1}}; " +
             "DELETE FROM @keys; " +
             $"INSERT INTO @keys SELECT {storeColumn.Quoted}, {keyColumn.Quoted} FROM {grants.Name} WHERE {grants.Quoted("subject_type")} = {{0}} AND {grants.Quoted("subject_id")} = {{1}}; " +
-            $"DELETE g FROM {grants.Name} AS g WITH (FORCESEEK) INNER JOIN @keys AS k ON g.{storeColumn.Quoted} = k.{storeColumn.Quoted} AND g.{keyColumn.Quoted} = k.{keyColumn.Quoted} " +
+            $"DELETE g FROM {grants.Name} AS g {seekKeyForDelete} INNER JOIN @keys AS k ON g.{storeColumn.Quoted} = k.{storeColumn.Quoted} AND g.{keyColumn.Quoted} = k.{keyColumn.Quoted} " +
             $"WHERE g.{grants.Quoted("subject_type")} = {{0}} AND g.{grants.Quoted("subject_id")} = {{1}};",
             ownTransaction: true);
 
@@ -161,10 +174,10 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
             InsertCatalog = InsertIfMissing(catalog),
         };
 
-        // A deletion locks the subject index before the unique key, a write the other way round, so SQL
-        // Server can end one of them as a deadlock victim (error 1205). When the host has no transaction,
-        // the batch owns the work: it rolls back and runs it again (at most 5 times). Inside a host
-        // transaction, SQL Server has rolled back the host's transaction, so the error goes to the host.
+        // A second guard for a deadlock victim (error 1205) that the lock order above does not prevent.
+        // When the host has no transaction, the batch owns the work: it rolls back and runs it again
+        // (at most 5 times). Inside a host transaction, SQL Server has rolled back the host's
+        // transaction, so the error goes to the host.
         static string RetryDeadlocks(string declarations, string body, bool ownTransaction) =>
             declarations + " DECLARE @own bit = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END, @attempt int = 0, @done bit = 0; " +
             (ownTransaction ? "IF @own = 1 SET XACT_ABORT ON; " : "") +
@@ -176,6 +189,18 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
             "IF @own = 1 AND XACT_STATE() <> 0 ROLLBACK TRANSACTION; " +
             "IF @own = 0 OR ERROR_NUMBER() <> 1205 OR @attempt >= 5 THROW; " +
             "SET @attempt += 1; END CATCH END";
+
+        // The unique index on exactly (store, store_key), in this column order: the one that FORCESEEK names.
+        static string UniqueKeyIndexName(TableSql grants)
+        {
+            var entity = (IEntityType)grants.Properties[0].DeclaringType;
+            string[] columns = ["store", "store_key"];
+            var index = entity.GetIndexes().FirstOrDefault(i =>
+                i.IsUnique && i.Properties.Select(p => grants.Column(p).Name).SequenceEqual(columns, StringComparer.Ordinal));
+            return index?.GetDatabaseName()
+                ?? throw new StoreConfigurationException(
+                    "The store grants table has no unique index on (store, store_key). Call modelBuilder.ApplyStoreBillingEntitlementsForSqlServer() in OnModelCreating and do not change its indexes.");
+        }
 
         // A duplicate key (2601, 2627) gives 0 rows; the host's transaction stays usable.
         static string InsertIfMissing(TableSql table) =>
