@@ -26,6 +26,14 @@ All notable changes are listed here. The format follows
   rejected with an `ArgumentException`, on every database (SQL Server ignores trailing spaces
   when it compares text, so `"alice "` would read the grants of `"alice"`).
 
+### Fixed
+
+- Entitlements SQL Server store: parallel store grant writes and subject deletions of one subject
+  could deadlock (error 1205), also after the 5 retries. An insert writes the subject index before
+  the unique index, and the deletion and the conditional update could seek the subject index and
+  lock the new entries of a parallel insert. These statements now seek only the unique index
+  `(store, store_key)`, so each one locks only the entries of the rows that it changes.
+
 ### Added
 
 - New package `StoreBilling.Entitlements.EntityFrameworkCore.SqlServer` (#66): the EF Core store on

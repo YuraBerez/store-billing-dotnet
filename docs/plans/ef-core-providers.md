@@ -498,6 +498,12 @@ The public behaviour is the same on the three databases, with these exceptions:
   (`FORCESEEK`), in the lock order of the writes. As a second guard, the upsert and delete batches
   run again after a 1205 when the host has no transaction (at most 5 times). Inside a host
   transaction, SQL Server has rolled back the host's transaction, so the error goes to the host.
+  Correction after the merge: CI on real hardware still gave 1205 (62 times in 50 local rounds of
+  the scenario). The deadlock graph showed the true cause: an insert writes the subject index
+  before the unique index, and the deletion seeks the subject index (the subject is in its
+  predicate), so it locked the new entry of a parallel insert. The deletion, the conditional update
+  and its existence check now use `FORCESEEK` on the unique index. A SQL Server test runs the
+  scenario 30 times and checks that the deadlock counter of the server does not move.
   Two host transactions that write the same two grants in opposite order still deadlock, on SQL
   Server and on PostgreSQL alike (measured: 10 of 10 on SQL Server); the README says so.
 - SQL Server key lengths (review item 1, Q6 changed): store 32, store key 800, subject type 64,
