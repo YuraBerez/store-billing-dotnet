@@ -26,14 +26,6 @@ All notable changes are listed here. The format follows
   rejected with an `ArgumentException`, on every database (SQL Server ignores trailing spaces
   when it compares text, so `"alice "` would read the grants of `"alice"`).
 
-### Fixed
-
-- Entitlements SQL Server store: parallel store grant writes and subject deletions of one subject
-  could deadlock (error 1205), also after the 5 retries. An insert writes the subject index before
-  the unique index, and the deletion and the conditional update could seek the subject index and
-  lock the new entries of a parallel insert. These statements now seek only the unique index
-  `(store, store_key)`, so each one locks only the entries of the rows that it changes.
-
 ### Added
 
 - New package `StoreBilling.Entitlements.EntityFrameworkCore.SqlServer` (#66): the EF Core store on
@@ -41,7 +33,9 @@ All notable changes are listed here. The format follows
   `SqlServerEntitlementStore`, `SqlServerEntitlementCatalogStore`, `UseSqlServerStore<TContext>`.
   Text columns use the collation `Latin1_General_100_BIN2`; the keys are limited to 800 (store
   key), 64 (subject type) and 768 (subject ID) characters; times are `datetimeoffset(6)`.
-  Outside a host transaction, a write that SQL Server ends as a deadlock victim runs again.
+  The statements that find store grants by `(store, store_key)` seek only that unique index, and
+  a subject deletion takes its exclusive lock on the index entry at once, so parallel writes,
+  reads and subject deletions of one subject do not deadlock, with `READ_COMMITTED_SNAPSHOT` on or off. Outside a host transaction, a write that SQL Server ends as a deadlock victim runs again.
 - New package `StoreBilling.Entitlements.EntityFrameworkCore.Sqlite`: the EF Core store on SQLite.
   `ApplyStoreBillingEntitlementsForSqlite` (no schema), `SqliteEntitlementStore`,
   `SqliteEntitlementCatalogStore`, `UseSqliteStore<TContext>`. Times are `INTEGER` UTC

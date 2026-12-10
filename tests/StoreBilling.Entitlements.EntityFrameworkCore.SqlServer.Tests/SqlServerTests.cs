@@ -121,17 +121,20 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
         await Assert.ThrowsAsync<ArgumentException>(() => db.CreateStore(context).FindStoreGrantAsync(Store.AppStore, "key "));
     }
 
-    [Fact]
-    public async Task Parallel_upserts_and_subject_deletions_of_one_subject_do_not_deadlock()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Parallel_upserts_and_subject_deletions_of_one_subject_do_not_deadlock(bool readCommittedSnapshot)
     {
         // An insert writes the subject index before the unique index. A deletion or update that sought the
         // subject index locked those entries in the other order (error 1205, seen on CI). The deadlock
         // counter of the server must not move, so also a deadlock that the retry hides fails the test.
+        // READ_COMMITTED_SNAPSHOT ON is the Azure SQL Database default, OFF the SQL Server default.
         var deadlocksBefore = await DeadlockCountAsync();
 
         for (var round = 0; round < 30; round++)
         {
-            var database = await db.CreateDatabaseAsync();
+            var database = await db.CreateDatabaseAsync<TestDbContext>(o => new TestDbContext(o), createTables: true, readCommittedSnapshot);
             await Task.WhenAll(Enumerable.Range(0, 40).Select(i => Task.Run(async () =>
             {
                 await using var context = database.CreateContext();

@@ -321,7 +321,9 @@ SQL Server batches set `XACT_ABORT OFF` for their own scope, so a caught duplica
 host's transaction. The SQL Server statements that find store grants by `(store, store_key)` (the
 conditional update, its existence check and the deletion) seek only the unique index (`FORCESEEK`):
 an insert writes the subject index before the unique index, so a seek on the subject index would
-lock entries in the other order and deadlock. Outside a host transaction, a batch that SQL Server ends as a deadlock victim
+lock entries in the other order and deadlock. The deletion also takes `XLOCK` on the unique index
+entry: under locking READ COMMITTED, a reader holds S on that entry while it reads the row, and a
+deletion with U on the entry and X on the row could not convert U to X. Outside a host transaction, a batch that SQL Server ends as a deadlock victim
 (1205) runs again, at most 5 times. The SQL is built from the EF model with all values as
 parameters. The stores never call `SaveChanges`; their statements join
 `Database.CurrentTransaction`. Reads are not tracked. Times are UTC with microsecond precision. The

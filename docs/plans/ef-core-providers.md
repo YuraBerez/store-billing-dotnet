@@ -504,6 +504,10 @@ The public behaviour is the same on the three databases, with these exceptions:
   predicate), so it locked the new entry of a parallel insert. The deletion, the conditional update
   and its existence check now use `FORCESEEK` on the unique index. A SQL Server test runs the
   scenario 30 times and checks that the deadlock counter of the server does not move.
+  With `READ_COMMITTED_SNAPSHOT OFF` (the SQL Server default) a second pair deadlocked: the read
+  after an upsert that wrote nothing (S on the unique index entry, then S on the row) and the
+  deletion (X on the row, then U to X on the entry). The deletion now takes `XLOCK` on the entry at
+  once. The test runs with the setting on and off.
   Two host transactions that write the same two grants in opposite order still deadlock, on SQL
   Server and on PostgreSQL alike (measured: 10 of 10 on SQL Server); the README says so.
 - SQL Server key lengths (review item 1, Q6 changed): store 32, store key 800, subject type 64,

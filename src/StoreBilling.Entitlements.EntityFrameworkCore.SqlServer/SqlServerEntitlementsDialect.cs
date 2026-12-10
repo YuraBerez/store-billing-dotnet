@@ -94,9 +94,14 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
         // hint the optimizer can seek the subject index instead (the subject is in the predicate too), and
         // that seek reads the subject index entries of other sessions' new rows. An insert writes the
         // subject index before the unique index, so the two orders deadlock (error 1205).
-        var unique = (IEntityType)grants.Properties[0].DeclaringType;
-        var uniqueIndex = unique.GetIndexes().Single(i => i.IsUnique).GetDatabaseName()!; // A relational model gives each index a name.
-        var seekKey = $"WITH (FORCESEEK ({sql.DelimitIdentifier(uniqueIndex)} ({grants.Quoted("store")}, {grants.Quoted("store_key")})))";
+        var uniqueIndex = UniqueKeyIndexName(grants);
+        var seek = $"FORCESEEK ({sql.DelimitIdentifier(uniqueIndex)} ({grants.Quoted("store")}, {grants.Quoted("store_key")}))";
+        var seekKey = $"WITH ({seek})";
+
+        // The deletion takes X on the unique index entry at once, not U and then X. Under locking READ
+        // COMMITTED (READ_COMMITTED_SNAPSHOT OFF), a reader holds S on that entry (S and U are compatible)
+        // while it reads the row; the deletion holds X on the row and could not convert U to X (error 1205).
+        var seekKeyForDelete = $"WITH ({seek}, ROWLOCK, XLOCK)";
 
         // Compare-and-set: an insert, and on a duplicate key (2601, 2627) the conditional update. The insert
         // locks only its own key: a parallel insert of the same key waits for it, then gets the duplicate
@@ -132,7 +137,7 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
             $"DELETE FROM {manual.Name} WHERE {manual.Quoted("subject_type")} = {{0}} AND {manual.Quoted("subject_id")} = {{1}}; " +
             "DELETE FROM @keys; " +
             $"INSERT INTO @keys SELECT {storeColumn.Quoted}, {keyColumn.Quoted} FROM {grants.Name} WHERE {grants.Quoted("subject_type")} = {{0}} AND {grants.Quoted("subject_id")} = {{1}}; " +
-            $"DELETE g FROM {grants.Name} AS g {seekKey} INNER JOIN @keys AS k ON g.{storeColumn.Quoted} = k.{storeColumn.Quoted} AND g.{keyColumn.Quoted} = k.{keyColumn.Quoted} " +
+            $"DELETE g FROM {grants.Name} AS g {seekKeyForDelete} INNER JOIN @keys AS k ON g.{storeColumn.Quoted} = k.{storeColumn.Quoted} AND g.{keyColumn.Quoted} = k.{keyColumn.Quoted} " +
             $"WHERE g.{grants.Quoted("subject_type")} = {{0}} AND g.{grants.Quoted("subject_id")} = {{1}};",
             ownTransaction: true);
 
@@ -184,6 +189,18 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
             "IF @own = 1 AND XACT_STATE() <> 0 ROLLBACK TRANSACTION; " +
             "IF @own = 0 OR ERROR_NUMBER() <> 1205 OR @attempt >= 5 THROW; " +
             "SET @attempt += 1; END CATCH END";
+
+        // The unique index on exactly (store, store_key), in this column order: the one that FORCESEEK names.
+        static string UniqueKeyIndexName(TableSql grants)
+        {
+            var entity = (IEntityType)grants.Properties[0].DeclaringType;
+            string[] columns = ["store", "store_key"];
+            var index = entity.GetIndexes().FirstOrDefault(i =>
+                i.IsUnique && i.Properties.Select(p => grants.Column(p).Name).SequenceEqual(columns, StringComparer.Ordinal));
+            return index?.GetDatabaseName()
+                ?? throw new StoreConfigurationException(
+                    "The store grants table has no unique index on (store, store_key). Call modelBuilder.ApplyStoreBillingEntitlementsForSqlServer() in OnModelCreating and do not change its indexes.");
+        }
 
         // A duplicate key (2601, 2627) gives 0 rows; the host's transaction stays usable.
         static string InsertIfMissing(TableSql table) =>
