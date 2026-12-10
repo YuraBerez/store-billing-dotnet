@@ -2,7 +2,7 @@
 
 Server-side .NET SDK for App Store, Google Play and Stripe subscriptions and purchases.
 
-> Status: 0.2.0. The first release was 0.1.0. The API can change in a minor version before 1.0.
+> Status: 1.0.0, the first stable version. The first release was 0.1.0.
 
 ## Why
 
@@ -32,15 +32,15 @@ Targets .NET 8 and .NET 10.
 Install the package of each store you use. Each one brings `StoreBilling`.
 
 ```bash
-dotnet add package StoreBilling.AppStore --version 0.2.0
-dotnet add package StoreBilling.GooglePlay --version 0.2.0
-dotnet add package StoreBilling.Stripe --version 0.2.0
+dotnet add package StoreBilling.AppStore --version 1.0.0
+dotnet add package StoreBilling.GooglePlay --version 1.0.0
+dotnet add package StoreBilling.Stripe --version 1.0.0
 ```
 
 Add the optional entitlements layer when you want access rules and grants:
 
 ```bash
-dotnet add package StoreBilling.Entitlements --version 0.2.0
+dotnet add package StoreBilling.Entitlements --version 1.0.0
 dotnet add package StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql # or .SqlServer, .Sqlite
 ```
 
@@ -485,7 +485,7 @@ SQL Server; keep such transactions short, or use a retry strategy around them
 
 #### Update from 0.3 (breaking)
 
-In 0.4.0 the PostgreSQL store moved into its own package. The tables, the columns and the SQL do
+In 1.0.0 the PostgreSQL store moved into its own package. The tables, the columns and the SQL do
 not change.
 
 1. Add the package `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` (the same version as the core).

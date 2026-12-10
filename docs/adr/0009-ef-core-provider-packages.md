@@ -45,7 +45,7 @@ Option 2.
   writer for each database file.
 - All packages have the same version. A provider package depends on the core with an exact
   version (`[x.y.z]`), so restore reports a partial update.
-- The core API break goes into 0.4.0, with migration steps in the CHANGELOG and the README.
+- The core API break goes into 1.0.0 (first planned as 0.4.0; the owner chose 1.0.0 as the first stable version), with migration steps in the CHANGELOG and the README.
 
 Details: [plan](../plans/ef-core-providers.md).
 
