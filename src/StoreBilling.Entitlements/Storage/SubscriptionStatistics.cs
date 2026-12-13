@@ -4,7 +4,9 @@ namespace StoreBilling.Entitlements;
 /// The interval and the filters of <see cref="ISubscriptionStatisticsQueries.GetPeriodStatisticsAsync"/>.
 /// Use it for "today so far" against "yesterday at the same elapsed time": the interval of day D is
 /// <c>[D 00:00, D 00:00 + (Now - today 00:00))</c>, with the local midnights converted to UTC by the
-/// caller.
+/// caller. When a local midnight does not exist (a clock change at midnight), the day starts at the
+/// first valid local time, as in <see cref="DailyStatistics.StartsAt"/>; a one-day
+/// <see cref="ISubscriptionStatisticsQueries.GetDailyStatisticsAsync"/> call gives that start.
 /// </summary>
 public sealed record PeriodStatisticsQuery
 {
@@ -75,10 +77,10 @@ public sealed record ActiveSubscriptions(IReadOnlyDictionary<Store, int> ByStore
 /// <param name="AutoRenewEnabled">Auto-renew was switched on again.</param>
 /// <param name="Expired">Chains that expired (the access ended at the end of the paid period or the grace period).</param>
 /// <param name="Lost">All loss events: <see cref="SubscriptionEventType.OnHold"/>, <see cref="SubscriptionEventType.Expired"/>, <see cref="SubscriptionEventType.Refunded"/> and <see cref="SubscriptionEventType.Revoked"/>. A chain that goes on hold and then expires counts twice.</param>
-/// <param name="ActiveAtStart">Chains that gave access just before the start of the interval. A legacy chain is counted when its current head grant gave access at that time (an approximation).</param>
+/// <param name="ActiveAtStart">Chains that gave access just before the start of the interval. A legacy chain without a gain or a loss event before that time is counted when its current head grant gives access at that time (an approximation) or when it has a loss event at or after that time.</param>
 /// <param name="Churned">Chains from <paramref name="ActiveAtStart"/> that lost access in the interval (gross: a return in the same interval does not cancel it, and also counts in the start fields). The churn rate is <c>Churned / ActiveAtStart</c>; the caller divides.</param>
 /// <param name="TrialCohort">Free trials that started in the interval and are mature (the trial end plus the conversion window is not after <see cref="PeriodStatisticsQuery.Now"/>).</param>
-/// <param name="TrialConverted">The part of <paramref name="TrialCohort"/> whose first paid period started by the trial end plus the conversion window.</param>
+/// <param name="TrialConverted">The part of <paramref name="TrialCohort"/> whose first paid period started by the trial end plus the conversion window. A paid period that a recovery from <see cref="SubscriptionStatus.OnHold"/> starts (billing retry, account hold) starts at the recovery.</param>
 public sealed record SubscriptionPeriodStatistics(
     int Started,
     int StartedTrials,

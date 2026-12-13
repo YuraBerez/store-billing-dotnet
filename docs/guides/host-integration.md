@@ -373,7 +373,9 @@ the caller turns local days into instants.
 - `GetPeriodStatisticsAsync(PeriodStatisticsQuery)`: the counts of one half-open interval
   `[From, To)`. Use it for "today so far" against "yesterday at the same elapsed time": the
   interval of day D is `[D 00:00, D 00:00 + (Now - today 00:00))`, with the local midnights
-  converted to UTC (the same for last week or last month).
+  converted to UTC (the same for last week or last month). When a local midnight does not exist
+  (a clock change at midnight), the day starts at the first valid local time. `StartsAt` of a
+  one-day `GetDailyStatisticsAsync` result uses this rule, so you can read the start from there.
 - `GetDailyStatisticsAsync(DailyStatisticsQuery)`: the same counts for each local day of a range in
   a `TimeZoneInfo` (a day with a clock change has 23 or 25 hours). The series has no churn: churn
   needs a start state, so ask for it for a whole interval.
@@ -398,7 +400,9 @@ Rules for every query:
   (the trial end plus `TrialConversionWindow`, default 3 days, is not after `Now`). A trial
   converted when its chain has a paid `Renewed` event that starts by the trial end plus the window.
   The check uses the period start (`OccurredAt`), never the time that your job observed it, so
-  a late refresh does not change the result. A trial that moves to another plan in the trial
+  a late refresh does not change the result. A paid period that starts with a recovery from
+  `OnHold` (billing retry or account hold) starts at the recovery (`Recovered`), not at the trial
+  end, so a recovery after the window is not a conversion. A trial that moves to another plan in the trial
   (`PlanChanged`, no `Renewed`) counts as not converted.
 
 Store differences for returns:
@@ -412,9 +416,11 @@ Store differences for returns:
 - Stripe: a new subscription after a cancellation is a new chain (a new subscription).
 
 Legacy chains (`IsLegacy`, a grant that was stored before the history) are approximated. They have
-no `Started` event, so they are never a new subscription. They are in `ActiveAtStart` only when
-their current head grant gives access at that time and no gain or loss event is before it, so a past
-start state uses the current head state. Expect a small error for a start time long before the
+no `Started` event, so they are never a new subscription. When no gain or loss event is before the
+start, they are in `ActiveAtStart` when their current head grant gives access at that time, or when
+they have a loss event at or after it (the loss ends an access that they had until then; it also
+counts in `Churned` when it is in the interval). So a past start state uses the current head state
+only for a chain with no events. Expect a small error for a start time long before the
 upgrade; the error shrinks as the history grows.
 
 #### Admin tools

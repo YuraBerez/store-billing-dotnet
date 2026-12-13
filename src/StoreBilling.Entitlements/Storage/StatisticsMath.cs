@@ -44,6 +44,10 @@ internal static class StatisticsMath
 
     public static readonly SubscriptionEventType[] LossTypes = [SubscriptionEventType.OnHold, SubscriptionEventType.Expired, SubscriptionEventType.Refunded, SubscriptionEventType.Revoked];
 
+    /// <summary>The event types that <see cref="Count"/> counts. Every store reads only these rows.</summary>
+    public static readonly SubscriptionEventType[] CountedTypes =
+        [SubscriptionEventType.Started, SubscriptionEventType.Resubscribed, SubscriptionEventType.AutoRenewDisabled, SubscriptionEventType.AutoRenewEnabled, .. LossTypes];
+
     public static StoreEnvironment[] Environments(StoreEnvironments environments)
     {
         var list = new List<StoreEnvironment>();
@@ -168,17 +172,25 @@ internal static class StatisticsMath
     }
 
     /// <summary>
-    /// A trial converted when the chain has a paid renewal that starts (<paramref name="renewals"/>, the
-    /// period start, never the time that a host observed it) by the trial end plus the window.
+    /// A trial converted when its first paid period starts by the trial end plus the window. A paid
+    /// <c>Renewed</c> event starts at its <c>OccurredAt</c> (the period start, never the time that a
+    /// host observed it). But a renewal that recovers the chain from <c>OnHold</c> (billing retry or
+    /// account hold) starts no earlier than the recovery: its <c>OccurredAt</c> is the old end, and the
+    /// store starts the paid period at the recovery. So a recovery is the later of the two times, and
+    /// the recovery time is the <c>ObservedAt</c> of its snapshot (the time of <c>Recovered</c>).
     /// </summary>
     public static List<StatTrial> Trials<TKey>(
         IEnumerable<(TKey Chain, DateTimeOffset StartedAt, DateTimeOffset ExpiresAt)> cohort,
-        IEnumerable<(TKey Chain, DateTimeOffset At)> renewals,
+        IEnumerable<(TKey Chain, DateTimeOffset At, DateTimeOffset ObservedAt)> renewals,
+        IEnumerable<(TKey Chain, DateTimeOffset ObservedAt)> holds,
         TimeSpan window)
         where TKey : notnull
     {
-        var byChain = renewals.ToLookup(r => r.Chain, r => r.At);
-        return [.. cohort.Select(t => new StatTrial(t.StartedAt, byChain[t.Chain].Any(at => at <= t.ExpiresAt + window)))];
+        var held = holds.ToLookup(h => h.Chain, h => h.ObservedAt);
+        var starts = renewals.ToLookup(
+            r => r.Chain,
+            r => held[r.Chain].Any(h => h < r.ObservedAt) && r.ObservedAt > r.At ? r.ObservedAt : r.At);
+        return [.. cohort.Select(t => new StatTrial(t.StartedAt, starts[t.Chain].Any(at => at <= t.ExpiresAt + window)))];
     }
 
     public static SubscriptionPeriodStatistics ToPeriod(StatCounts c, int activeAtStart, int churned) => new(

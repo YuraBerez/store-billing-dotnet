@@ -53,4 +53,6 @@ record DailyStatistics(DateOnly Day, DateTimeOffset StartsAt, DateTimeOffset End
 - An interval that starts at or after `Now` gives zeros (no exception).
 - `ActiveAtStart` counts events strictly before `From` (an event at `From` belongs to the interval), so `Churned <= ActiveAtStart` holds.
 - The SQL filters environments with an equality (no filter when both are asked), because a parameter list of converted enum values does not translate the same on every provider.
-- The index `ix_events_type_time` stays `(type, occurred_at)`: SQL Server cannot index the `environment` column, which has no length, and the column has two values, so a leading `environment` adds little.
+- The index `ix_events_type_time` stays `(type, occurred_at)`: SQL Server cannot index the `environment` column, which has no length. Every event read of the statistics filters on a literal list of types (a constant `OR` chain built from the shared type lists of `StatisticsMath`, which translates to `IN`), so it can seek on this index.
+- A legacy chain with no gain or loss event before T is in `ActiveAtStart` when its head grant gives access at T or when it has a loss event at or after T (fix round 1).
+- Trial to paid: a paid `Renewed` that a recovery from `OnHold` records (an `OnHold` observed before it) starts at the later of its `OccurredAt` and its `ObservedAt` (the `Recovered` time), because the store starts the paid period at the recovery (fix round 1).

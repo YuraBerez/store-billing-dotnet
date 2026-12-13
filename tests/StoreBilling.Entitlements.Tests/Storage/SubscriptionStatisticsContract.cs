@@ -208,6 +208,69 @@ public abstract class SubscriptionStatisticsContract
     }
 
     [Fact]
+    public async Task A_legacy_chain_that_loses_access_inside_the_interval_is_active_at_the_start_and_churned()
+    {
+        var store = await CreateStoreAsync();
+        // Stored before the history, then expires at D5: the head grant no longer gives access, but the loss proves access at D0.
+        await store.UpsertStoreGrantAsync(Grant("l1", "alice", D(-5), D(-10), D(5)));
+        await store.ApplyStoreGrantAsync(Grant("l1", "alice", D(-4), D(-10), D(5), auto: false));
+        await store.ApplyStoreGrantAsync(Grant("l1", "alice", D(5).AddHours(1), D(-10), D(5), auto: false) with { SubscriptionStatus = SubscriptionStatus.Expired });
+        // Goes on hold at D7 (billing retry).
+        await store.UpsertStoreGrantAsync(Grant("l2", "bob", D(-5), D(-10), D(7)));
+        await store.ApplyStoreGrantAsync(Grant("l2", "bob", D(7).AddHours(1), D(-10), D(7)) with { SubscriptionStatus = SubscriptionStatus.OnHold });
+
+        var s = await Q(store).GetPeriodStatisticsAsync(Period(D(0), D(10), D(10)));
+        var after = await Q(store).GetPeriodStatisticsAsync(Period(D(8), D(10), D(10)));
+
+        Assert.Equal(0, s.Started);
+        Assert.Equal(2, s.Lost);
+        Assert.Equal(2, s.ActiveAtStart);
+        Assert.Equal(2, s.Churned);
+        Assert.Equal(0, after.ActiveAtStart);
+        Assert.Equal(0, after.Churned);
+    }
+
+    [Fact]
+    public async Task A_legacy_chain_that_had_ended_before_the_history_is_neither_active_at_the_start_nor_churned()
+    {
+        var store = await CreateStoreAsync();
+        // Stored as active, but its period ended at D-3; the snapshot that says so comes inside the interval.
+        await store.UpsertStoreGrantAsync(Grant("l1", "alice", D(-5), D(-40), D(-3)));
+        await store.ApplyStoreGrantAsync(Grant("l1", "alice", D(2), D(-40), D(-3)) with { SubscriptionStatus = SubscriptionStatus.Expired });
+        // Stored as expired, and expired again.
+        await store.UpsertStoreGrantAsync(Grant("l2", "bob", D(-5), D(-40), D(-10)) with { SubscriptionStatus = SubscriptionStatus.Expired });
+        await store.ApplyStoreGrantAsync(Grant("l2", "bob", D(2), D(-40), D(-10)) with { SubscriptionStatus = SubscriptionStatus.Expired });
+
+        var s = await Q(store).GetPeriodStatisticsAsync(Period(D(0), D(10), D(10)));
+
+        Assert.Equal(0, s.Lost);
+        Assert.Equal(0, s.ActiveAtStart);
+        Assert.Equal(0, s.Churned);
+    }
+
+    [Fact]
+    public async Task A_trial_that_recovers_from_a_billing_retry_converts_only_when_the_recovery_is_inside_the_window()
+    {
+        var store = await CreateStoreAsync();
+        // The trial ends at D8, the charge fails, and the user is back at D10: the paid period starts at D10, inside D8 + 3 days.
+        await store.ApplyStoreGrantAsync(Grant("t1", "alice", D(5), D(5), D(8), trial: true));
+        await store.ApplyStoreGrantAsync(Grant("t1", "alice", D(8).AddHours(1), D(5), D(8), trial: true) with { SubscriptionStatus = SubscriptionStatus.OnHold });
+        await store.ApplyStoreGrantAsync(Grant("t1", "alice", D(10), D(5), D(40)));
+        // The trial ends at D9 and the recovery comes at D25, long after D9 + 3 days.
+        await store.ApplyStoreGrantAsync(Grant("t2", "bob", D(6), D(6), D(9), trial: true));
+        await store.ApplyStoreGrantAsync(Grant("t2", "bob", D(9).AddHours(1), D(6), D(9), trial: true) with { SubscriptionStatus = SubscriptionStatus.OnHold });
+        await store.ApplyStoreGrantAsync(Grant("t2", "bob", D(25), D(6), D(55)));
+
+        var s = await Q(store).GetPeriodStatisticsAsync(Period(D(0), D(30), D(30)));
+        var wide = await Q(store).GetPeriodStatisticsAsync(Period(D(0), D(30), D(30)) with { TrialConversionWindow = TimeSpan.FromDays(20) });
+
+        Assert.Equal(2, s.TrialCohort);
+        Assert.Equal(1, s.TrialConverted);
+        Assert.Equal(2, wide.TrialCohort);
+        Assert.Equal(2, wide.TrialConverted);
+    }
+
+    [Fact]
     public async Task A_trial_conversion_uses_the_period_start_not_the_time_a_host_observed_it()
     {
         var store = await CreateStoreAsync();

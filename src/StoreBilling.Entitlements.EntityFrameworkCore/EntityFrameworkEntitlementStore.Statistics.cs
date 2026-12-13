@@ -1,9 +1,18 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 
 namespace StoreBilling.Entitlements.EntityFrameworkCore;
 
 public abstract partial class EntityFrameworkEntitlementStore
 {
+    // The type filters, built from the shared lists of StatisticsMath, so the in-memory store and SQL
+    // cannot disagree. Each is a constant OR chain: every provider translates it to a literal IN, which
+    // can seek on ix_events_type_time (type, occurred_at).
+    private static readonly Expression<Func<SubscriptionEventEntity, bool>> IsCounted = TypeIn(StatisticsMath.CountedTypes);
+    private static readonly Expression<Func<SubscriptionEventEntity, bool>> IsLoss = TypeIn(StatisticsMath.LossTypes);
+    private static readonly Expression<Func<SubscriptionEventEntity, bool>> IsGain = TypeIn(StatisticsMath.GainTypes);
+    private static readonly Expression<Func<SubscriptionEventEntity, bool>> IsGainOrLoss = TypeIn([.. StatisticsMath.GainTypes, .. StatisticsMath.LossTypes]);
+
     private IQueryable<SubscriptionEventEntity> Events => context.Set<SubscriptionEventEntity>().AsNoTracking();
 
     /// <inheritdoc />
@@ -37,12 +46,10 @@ public abstract partial class EntityFrameworkEntitlementStore
         var activeAtStart = await active.CountAsync(ct).ConfigureAwait(false);
         var start = window.From;
         var stop = window.To;
-        var events = Events;
+        var losses = Events.Where(IsLoss);
         var grants = StoreGrants;
         var churned = await active
-            .Where(c => events.Any(l => l.ChainRowId == c.Id
-                    && (l.Type == SubscriptionEventType.OnHold || l.Type == SubscriptionEventType.Expired || l.Type == SubscriptionEventType.Refunded || l.Type == SubscriptionEventType.Revoked)
-                    && l.OccurredAt >= start && l.OccurredAt < stop)
+            .Where(c => losses.Any(l => l.ChainRowId == c.Id && l.OccurredAt >= start && l.OccurredAt < stop)
                 || (c.EndedAt == null && grants.Any(h => h.Store == c.Store && h.StoreKey == c.HeadStoreKey
                     && (h.SubscriptionStatus == SubscriptionStatus.Active || h.SubscriptionStatus == SubscriptionStatus.GracePeriod)
                     && (h.GracePeriodEndsAt ?? h.ExpiresAt) >= start && (h.GracePeriodEndsAt ?? h.ExpiresAt) < stop)))
@@ -73,6 +80,7 @@ public abstract partial class EntityFrameworkEntitlementStore
         var scoped = events.Where(e => (only == null || e.Environment == only) && (store == null || e.Store == store));
 
         var rows = (await scoped
+            .Where(IsCounted)
             .Where(e => e.OccurredAt >= start && e.OccurredAt < stop)
             .Select(e => new { e.Type, e.IsFreeTrial, e.OccurredAt })
             .ToListAsync(ct).ConfigureAwait(false))
@@ -95,41 +103,58 @@ public abstract partial class EntityFrameworkEntitlementStore
             .Select(e => new { e.ChainRowId, e.OccurredAt, e.ExpiresAt })
             .ToListAsync(ct).ConfigureAwait(false))
             .Select(e => (e.ChainRowId, e.OccurredAt, e.ExpiresAt!.Value));
+        var cohortChains = events.Where(s => s.Type == SubscriptionEventType.Started && s.IsFreeTrial
+            && s.ExpiresAt != null && s.ExpiresAt <= mature && s.OccurredAt >= start && s.OccurredAt < stop);
         var renewals = (await events
             .Where(r => r.Type == SubscriptionEventType.Renewed && !r.IsFreeTrial && r.OccurredAt >= start
-                && events.Any(s => s.ChainRowId == r.ChainRowId && s.Type == SubscriptionEventType.Started && s.IsFreeTrial
-                    && s.ExpiresAt != null && s.ExpiresAt <= mature && s.OccurredAt >= start && s.OccurredAt < stop))
-            .Select(r => new { r.ChainRowId, r.OccurredAt })
+                && cohortChains.Any(s => s.ChainRowId == r.ChainRowId))
+            .Select(r => new { r.ChainRowId, r.OccurredAt, r.ObservedAt })
             .ToListAsync(ct).ConfigureAwait(false))
-            .Select(r => (r.ChainRowId, r.OccurredAt));
-        return (rows, StatisticsMath.Trials(cohort, renewals, conversionWindow));
+            .Select(r => (r.ChainRowId, r.OccurredAt, r.ObservedAt));
+        var holds = (await events
+            .Where(h => h.Type == SubscriptionEventType.OnHold && h.OccurredAt >= start
+                && cohortChains.Any(s => s.ChainRowId == h.ChainRowId))
+            .Select(h => new { h.ChainRowId, h.ObservedAt })
+            .ToListAsync(ct).ConfigureAwait(false))
+            .Select(h => (h.ChainRowId, h.ObservedAt));
+        return (rows, StatisticsMath.Trials(cohort, renewals, holds, conversionWindow));
     }
 
     // The chains that gave access just before t. Mirrors the in-memory store (and the doc of
     // SubscriptionPeriodStatistics.ActiveAtStart): a chain is active when its last gain event has no
     // later loss event (an equal time counts as a loss) and no query-time end before t; a legacy
-    // chain without a gain or a loss event counts when its head grant gives access at t.
+    // chain without a gain or a loss event before t counts when its head grant gives access at t or
+    // when it has a loss event at or after t.
     private IQueryable<SubscriptionChainEntity> ChainsActiveAt(DateTimeOffset t, StoreEnvironment? only, Store? store)
     {
         var events = Events;
+        var gains = events.Where(IsGain);
+        var losses = events.Where(IsLoss);
+        var gainsOrLosses = events.Where(IsGainOrLoss);
         var grants = StoreGrants;
         return Chains.Where(c => (only == null || c.Environment == only) && (store == null || c.Store == store)
             && (c.EndedAt == null || c.EndedAt >= t)
-            && ((events.Any(g => g.ChainRowId == c.Id
-                        && (g.Type == SubscriptionEventType.Started || g.Type == SubscriptionEventType.Resubscribed || g.Type == SubscriptionEventType.Recovered)
+            && ((gains.Any(g => g.ChainRowId == c.Id
                         && g.OccurredAt < t
-                        && !events.Any(l => l.ChainRowId == c.Id
-                            && (l.Type == SubscriptionEventType.OnHold || l.Type == SubscriptionEventType.Expired || l.Type == SubscriptionEventType.Refunded || l.Type == SubscriptionEventType.Revoked)
-                            && l.OccurredAt >= g.OccurredAt && l.OccurredAt < t))
+                        && !losses.Any(l => l.ChainRowId == c.Id && l.OccurredAt >= g.OccurredAt && l.OccurredAt < t))
                     && !(c.EndedAt == null && grants.Any(h => h.Store == c.Store && h.StoreKey == c.HeadStoreKey
                         && (h.SubscriptionStatus == SubscriptionStatus.Active || h.SubscriptionStatus == SubscriptionStatus.GracePeriod)
                         && (h.GracePeriodEndsAt ?? h.ExpiresAt) < t)))
                 || (c.IsLegacy && (c.StartedAt == null || c.StartedAt < t)
-                    && !events.Any(e => e.ChainRowId == c.Id && e.OccurredAt < t && e.Type != SubscriptionEventType.Renewed
-                        && e.Type != SubscriptionEventType.AutoRenewDisabled && e.Type != SubscriptionEventType.AutoRenewEnabled
-                        && e.Type != SubscriptionEventType.PlanChanged && e.Type != SubscriptionEventType.GracePeriodEntered)
-                    && grants.Any(h => h.Store == c.Store && h.StoreKey == c.HeadStoreKey
-                        && ((h.SubscriptionStatus == SubscriptionStatus.Active && (h.ExpiresAt == null || h.ExpiresAt > t))
-                            || (h.SubscriptionStatus == SubscriptionStatus.GracePeriod && (h.GracePeriodEndsAt == null || h.GracePeriodEndsAt > t)))))));
+                    && !gainsOrLosses.Any(e => e.ChainRowId == c.Id && e.OccurredAt < t)
+                    && (losses.Any(l => l.ChainRowId == c.Id && l.OccurredAt >= t)
+                        || grants.Any(h => h.Store == c.Store && h.StoreKey == c.HeadStoreKey
+                            && ((h.SubscriptionStatus == SubscriptionStatus.Active && (h.ExpiresAt == null || h.ExpiresAt > t))
+                                || (h.SubscriptionStatus == SubscriptionStatus.GracePeriod && (h.GracePeriodEndsAt == null || h.GracePeriodEndsAt > t))))))));
+    }
+
+    private static Expression<Func<SubscriptionEventEntity, bool>> TypeIn(SubscriptionEventType[] types)
+    {
+        var e = Expression.Parameter(typeof(SubscriptionEventEntity), "e");
+        var type = Expression.Property(e, nameof(SubscriptionEventEntity.Type));
+        var body = types
+            .Select(t => (Expression)Expression.Equal(type, Expression.Constant(t)))
+            .Aggregate(Expression.OrElse);
+        return Expression.Lambda<Func<SubscriptionEventEntity, bool>>(body, e);
     }
 }

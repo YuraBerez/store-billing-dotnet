@@ -61,7 +61,7 @@ public sealed partial class InMemoryEntitlementStore
     {
         var scoped = events.Values.Where(e => InScope(e.Store, e.Environment, set, only)).ToList();
         var rows = scoped
-            .Where(e => e.OccurredAt >= w.From && e.OccurredAt < w.To)
+            .Where(e => StatisticsMath.CountedTypes.Contains(e.Type) && e.OccurredAt >= w.From && e.OccurredAt < w.To)
             .Select(e => new StatEvent(e.Type, e.IsFreeTrial, e.OccurredAt))
             .ToList();
         foreach (var chain in chains.Values.Where(c => InScope(c.Store, c.Environment, set, only)))
@@ -78,8 +78,11 @@ public sealed partial class InMemoryEntitlementStore
             .Select(e => ((e.Store, e.ChainId), e.OccurredAt, e.ExpiresAt!.Value));
         var renewals = scoped
             .Where(e => e.Type == SubscriptionEventType.Renewed && !e.IsFreeTrial)
-            .Select(e => ((e.Store, e.ChainId), e.OccurredAt));
-        return (rows, StatisticsMath.Trials(cohort, renewals, conversionWindow));
+            .Select(e => ((e.Store, e.ChainId), e.OccurredAt, e.ObservedAt));
+        var holds = scoped
+            .Where(e => e.Type == SubscriptionEventType.OnHold)
+            .Select(e => ((e.Store, e.ChainId), e.ObservedAt));
+        return (rows, StatisticsMath.Trials(cohort, renewals, holds, conversionWindow));
     }
 
     // The end that an open chain gets from its head grant (see SubscriptionHistory.AsOf), whatever "now" is.
@@ -99,9 +102,14 @@ public sealed partial class InMemoryEntitlementStore
             var gains = own.Where(e => StatisticsMath.GainTypes.Contains(e.Type) && e.OccurredAt < w.From).Select(e => e.OccurredAt).ToList();
             var losses = own.Where(e => StatisticsMath.LossTypes.Contains(e.Type) && e.OccurredAt < w.From).Select(e => e.OccurredAt).ToList();
             var end = QueryTimeEnd(chain);
+
+            // A legacy chain with no gain and no loss event before From gave access at From when its
+            // head grant gives access then, or when it has a loss event at or after From (the first
+            // loss ends an access that it had until then).
             var isActive = !(chain.EndedAt < w.From) && (gains.Count > 0
                 ? !losses.Any(l => l >= gains.Max()) && !(end < w.From)
-                : chain.IsLegacy && losses.Count == 0 && (chain.StartedAt is null || chain.StartedAt < w.From) && HeadGivesAccess(chain, w.From));
+                : chain.IsLegacy && losses.Count == 0 && (chain.StartedAt is null || chain.StartedAt < w.From)
+                    && (HeadGivesAccess(chain, w.From) || own.Any(e => StatisticsMath.LossTypes.Contains(e.Type) && e.OccurredAt >= w.From)));
             if (!isActive)
             {
                 continue;
