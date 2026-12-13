@@ -7,13 +7,17 @@ using StoreBilling.Entitlements.Tests.Fakes;
 namespace StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.Tests;
 
 /// <summary>
-/// The PostgreSQL SQL must stay the SQL of version 0.3.0, character for character: a host that
-/// updates the package gets the same statements. The literals are the commands of 0.3.0 for the test model.
+/// The PostgreSQL SQL, character for character, for the test model. The statements of version 0.3.0
+/// stay; version 1.1.0 adds the event history columns to the upsert (the chain ID is only set when it
+/// is null) and the chain lock, chain insert and event insert statements.
 /// </summary>
 [Collection(PostgresTests.Name)]
 public class GoldenSqlTests(PostgresFixture db)
 {
-    private const string Upsert = "INSERT INTO billing.sb_store_grants AS g (id, account_token, environment, expires_at, grace_period_ends_at, items, kind, linked_store_key, observed_at, purchase_state, store, store_key, subject_id, subject_type, subscription_status, superseded_by, updated_at) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16) ON CONFLICT (store, store_key) DO UPDATE SET account_token = EXCLUDED.account_token, environment = EXCLUDED.environment, expires_at = EXCLUDED.expires_at, grace_period_ends_at = EXCLUDED.grace_period_ends_at, items = EXCLUDED.items, kind = EXCLUDED.kind, linked_store_key = EXCLUDED.linked_store_key, observed_at = EXCLUDED.observed_at, purchase_state = EXCLUDED.purchase_state, subscription_status = EXCLUDED.subscription_status, updated_at = EXCLUDED.updated_at WHERE g.subject_type = EXCLUDED.subject_type AND g.subject_id = EXCLUDED.subject_id AND g.observed_at < EXCLUDED.observed_at RETURNING (g.xmax = 0) AS \"Value\"";
+    private const string Upsert = "INSERT INTO billing.sb_store_grants AS g (id, account_token, auto_renews, chain_id, environment, expires_at, grace_period_ends_at, is_free_trial, items, kind, linked_store_key, observed_at, offer_type, purchase_state, started_at, store, store_key, subject_id, subject_type, subscription_status, superseded_by, updated_at) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21) ON CONFLICT (store, store_key) DO UPDATE SET account_token = EXCLUDED.account_token, auto_renews = EXCLUDED.auto_renews, chain_id = COALESCE(g.chain_id, EXCLUDED.chain_id), environment = EXCLUDED.environment, expires_at = EXCLUDED.expires_at, grace_period_ends_at = EXCLUDED.grace_period_ends_at, is_free_trial = EXCLUDED.is_free_trial, items = EXCLUDED.items, kind = EXCLUDED.kind, linked_store_key = EXCLUDED.linked_store_key, observed_at = EXCLUDED.observed_at, offer_type = EXCLUDED.offer_type, purchase_state = EXCLUDED.purchase_state, started_at = EXCLUDED.started_at, subscription_status = EXCLUDED.subscription_status, updated_at = EXCLUDED.updated_at WHERE g.subject_type = EXCLUDED.subject_type AND g.subject_id = EXCLUDED.subject_id AND g.observed_at < EXCLUDED.observed_at RETURNING (g.xmax = 0) AS \"Value\"";
+    private const string InsertChain = "INSERT INTO billing.sb_subscription_chains (id, auto_renew_off_at, chain_id, end_reason, ended_at, environment, first_is_free_trial, first_offer_type, head_store_key, is_legacy, last_event_at, started_at, store) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12) ON CONFLICT DO NOTHING";
+    private const string LockChain = "SELECT * FROM billing.sb_subscription_chains WHERE store = @p0 AND chain_id = @p1 FOR UPDATE";
+    private const string InsertEvent = "INSERT INTO billing.sb_subscription_events (id, auto_renews, chain_id, chain_row_id, end_reason, environment, expires_at, is_free_trial, observed_at, occurred_at, offer_type, product_id, store, type) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13) ON CONFLICT DO NOTHING";
     private const string InsertManual = "INSERT INTO billing.sb_manual_grants (id, ends_at, entitlement_key, granted_at, granted_by, reason, revoke_reason, revoked_at, revoked_by, starts_at, subject_id, subject_type) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11) ON CONFLICT (id) DO NOTHING";
     private const string DeleteSubject = "WITH m AS (DELETE FROM billing.sb_manual_grants WHERE subject_type = @p0 AND subject_id = @p1) DELETE FROM billing.sb_store_grants WHERE subject_type = @p0 AND subject_id = @p1";
     private const string InsertCatalog = "INSERT INTO billing.sb_catalog (id, definition, version) VALUES (@p0, @p1, @p2) ON CONFLICT (id) DO NOTHING";
@@ -21,7 +25,7 @@ public class GoldenSqlTests(PostgresFixture db)
     private const string StoreGrantsWithProducts = "SELECT * FROM billing.sb_store_grants AS g WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(g.items::jsonb) AS i(item) WHERE (g.store = @p0 AND (i.item ->> 'productId') = @p1 AND (i.item ->> 'planId') = @p2))";
 
     [Fact]
-    public async Task The_statements_are_the_ones_of_version_0_3_0()
+    public async Task The_statements_are_the_pinned_ones()
     {
         var database = await db.CreateDatabaseAsync();
         var commands = new CommandLog();
@@ -30,6 +34,7 @@ public class GoldenSqlTests(PostgresFixture db)
         var store = new PostgreSqlEntitlementStore(context);
 
         await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription("1000000000000002") with { AutoRenews = true });
         await store.AddManualGrantAsync(TestData.Manual());
         await store.DeleteSubjectAsync(TestData.Bob);
         await new PostgreSqlEntitlementCatalogStore(context, TestData.Catalog()).GetCatalogAsync();
@@ -38,6 +43,9 @@ public class GoldenSqlTests(PostgresFixture db)
 
         var texts = commands.Texts.Select(t => t.Trim()).ToList();
         Assert.Contains(Upsert, texts);
+        Assert.Contains(InsertChain, texts);
+        Assert.Contains(LockChain, texts);
+        Assert.Contains(InsertEvent, texts);
         Assert.Contains(InsertManual, texts);
         Assert.Contains(DeleteSubject, texts);
         Assert.Contains(InsertCatalog, texts);

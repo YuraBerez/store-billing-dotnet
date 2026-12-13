@@ -37,6 +37,24 @@ internal sealed class EntitlementsSql
     /// <summary>Inserts the catalog row; 0 rows when it is stored.</summary>
     public required string InsertCatalog { get; init; }
 
+    /// <summary>The chain properties in the order of the <see cref="InsertChain"/> parameters.</summary>
+    public required IReadOnlyList<IProperty> ChainColumns { get; init; }
+
+    /// <summary>Inserts a chain row; 0 rows when a row with the same (store, chain ID) is stored.</summary>
+    public required string InsertChain { get; init; }
+
+    /// <summary>The store and chain ID properties, the parameters <c>{0}</c> and <c>{1}</c> of <see cref="LockChain"/>.</summary>
+    public required IReadOnlyList<IProperty> LockChainProperties { get; init; }
+
+    /// <summary>Selects the chain row by (store, chain ID) and locks it until the transaction ends.</summary>
+    public required string LockChain { get; init; }
+
+    /// <summary>The event properties in the order of the <see cref="InsertEvent"/> parameters.</summary>
+    public required IReadOnlyList<IProperty> EventColumns { get; init; }
+
+    /// <summary>Inserts an event; 0 rows when an event with the same (chain row, type, time) is stored.</summary>
+    public required string InsertEvent { get; init; }
+
     /// <summary>The parts of <see cref="StoreGrantsWithProducts"/>.</summary>
     public required LineItemFilter ProductFilter { get; init; }
 

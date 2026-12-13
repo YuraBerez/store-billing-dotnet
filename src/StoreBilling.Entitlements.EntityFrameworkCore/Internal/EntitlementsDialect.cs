@@ -100,7 +100,9 @@ internal abstract class EntitlementsDialect
         var grants = model.FindEntityType(typeof(StoreGrantEntity));
         if (grants is null
             || model.FindEntityType(typeof(ManualGrantEntity)) is null
-            || model.FindEntityType(typeof(CatalogEntity)) is null)
+            || model.FindEntityType(typeof(CatalogEntity)) is null
+            || model.FindEntityType(typeof(SubscriptionChainEntity)) is null
+            || model.FindEntityType(typeof(SubscriptionEventEntity)) is null)
         {
             throw new StoreConfigurationException(
                 $"The model of {context.GetType().Name} has no entitlements tables. Call modelBuilder.{ModelMethodName}() in OnModelCreating.");

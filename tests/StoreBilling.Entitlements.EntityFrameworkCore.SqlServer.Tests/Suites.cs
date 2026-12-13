@@ -23,3 +23,9 @@ public class SqlServerCatalogStoreContractTests(SqlServerFixture db) : CatalogSt
 
 [Collection(SqlServerTests.Name)]
 public class SqlServerLinkedGrantSubjectTests(SqlServerFixture db) : LinkedGrantSubjectSuite(db);
+
+[Collection(SqlServerTests.Name)]
+public class SqlServerSubscriptionEventContractTests(SqlServerFixture db) : SubscriptionEventContractSuite(db);
+
+[Collection(SqlServerTests.Name)]
+public class SqlServerSubscriptionHistoryTests(SqlServerFixture db) : SubscriptionHistorySuite(db);

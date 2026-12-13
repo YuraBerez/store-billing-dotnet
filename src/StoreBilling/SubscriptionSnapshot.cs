@@ -56,6 +56,13 @@ public sealed record SubscriptionSnapshot
     /// <summary>The kind of offer applied.</summary>
     public OfferType OfferType { get; init; }
 
+    /// <summary>
+    /// Whether the current period is a free trial: App Store <c>offerDiscountType</c>
+    /// <c>FREE_TRIAL</c>, Google Play offer phase <c>freeTrial</c>, Stripe status <c>trialing</c>. A paid
+    /// introductory price is <see cref="OfferType.Introductory"/> but not a free trial.
+    /// </summary>
+    public bool IsFreeTrial { get; init; }
+
     /// <summary>The price of the latest period in <see cref="Currency"/>, if known.</summary>
     public decimal? Price { get; init; }
 

@@ -173,13 +173,17 @@ public sealed class StripeMapperTests
 
         Assert.Equal(SubscriptionStatus.Active, snapshot.Status);
         Assert.Equal(OfferType.Introductory, snapshot.OfferType);
+        Assert.True(snapshot.IsFreeTrial);
         Assert.Equal(At(trialEnd), snapshot.ExpiresAt);
     }
 
     [Fact]
     public void A_discount_is_promotional()
     {
-        Assert.Equal(OfferType.Promotional, StripeMapper.ToSubscription(Sub(Subscription(discounts: "[\"di_1QaBcD2eFgH3iJ4k\"]")), null).OfferType);
+        var snapshot = StripeMapper.ToSubscription(Sub(Subscription(discounts: "[\"di_1QaBcD2eFgH3iJ4k\"]")), null);
+
+        Assert.Equal(OfferType.Promotional, snapshot.OfferType);
+        Assert.False(snapshot.IsFreeTrial);
     }
 
     [Fact]

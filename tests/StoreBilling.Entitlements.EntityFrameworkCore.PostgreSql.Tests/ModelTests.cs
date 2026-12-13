@@ -7,15 +7,15 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.Tests;
 public class ModelTests
 {
     [Fact]
-    public void The_model_has_three_tables_in_the_schema_with_the_prefix()
+    public void The_model_has_five_tables_in_the_schema_with_the_prefix()
     {
         using var context = Context();
         var tables = context.Model.GetRelationalModel().Tables.Where(t => t.Schema == "billing").ToDictionary(t => t.Name);
 
-        Assert.Equal(["sb_catalog", "sb_manual_grants", "sb_store_grants"], tables.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["sb_catalog", "sb_manual_grants", "sb_store_grants", "sb_subscription_chains", "sb_subscription_events"], tables.Keys.Order(StringComparer.Ordinal));
         var grants = tables["sb_store_grants"];
         Assert.Equal(
-            ["account_token", "environment", "expires_at", "grace_period_ends_at", "id", "items", "kind", "linked_store_key", "observed_at", "purchase_state", "store", "store_key", "subject_id", "subject_type", "subscription_status", "superseded_by", "updated_at"],
+            ["account_token", "auto_renews", "chain_id", "environment", "expires_at", "grace_period_ends_at", "id", "is_free_trial", "items", "kind", "linked_store_key", "observed_at", "offer_type", "purchase_state", "started_at", "store", "store_key", "subject_id", "subject_type", "subscription_status", "superseded_by", "updated_at"],
             grants.Columns.Select(c => c.Name).Order(StringComparer.Ordinal));
         Assert.Equal("text", grants.FindColumn("items")!.StoreType);
         Assert.Equal("timestamp with time zone", grants.FindColumn("observed_at")!.StoreType);
@@ -46,15 +46,16 @@ public class ModelTests
         Assert.All(
             context.Model.GetEntityTypes().Where(t => t.ClrType.Assembly == typeof(EntityFrameworkEntitlementStore).Assembly),
             t => Assert.False(t.ClrType.IsPublic));
-        Assert.Equal(3, context.Model.GetEntityTypes().Count(t => t.ClrType.Assembly == typeof(EntityFrameworkEntitlementStore).Assembly));
+        Assert.Equal(5, context.Model.GetEntityTypes().Count(t => t.ClrType.Assembly == typeof(EntityFrameworkEntitlementStore).Assembly));
     }
 
     [Fact]
-    public void The_create_script_is_the_one_of_version_0_3_0()
+    public void The_create_script_is_the_pinned_one()
     {
-        // A host that updates from 0.3 gets an empty migration: the tables, columns, types and indexes do not change.
+        // The schema that a host migration creates. Version 1.1.0 adds the two event history tables and
+        // five nullable store grant columns to the script of 0.3.0 and 1.0.0, nothing else.
         using var context = Context();
-        var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Golden", "create-script-0.3.0.sql"));
+        var expected = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Golden", "create-script.sql"));
 
         Assert.Equal(expected.ReplaceLineEndings(), context.Database.GenerateCreateScript().ReplaceLineEndings());
     }

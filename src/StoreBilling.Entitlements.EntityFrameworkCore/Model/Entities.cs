@@ -36,6 +36,16 @@ internal sealed class StoreGrantEntity
 
     public string? SupersededBy { get; set; }
 
+    public string? ChainId { get; set; }
+
+    public bool? AutoRenews { get; set; }
+
+    public OfferType? OfferType { get; set; }
+
+    public bool? IsFreeTrial { get; set; }
+
+    public DateTimeOffset? StartedAt { get; set; }
+
     public DateTimeOffset ObservedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
@@ -55,8 +65,111 @@ internal sealed class StoreGrantEntity
         GracePeriodEndsAt = GracePeriodEndsAt,
         LinkedStoreKey = LinkedStoreKey,
         SupersededBy = SupersededBy,
+        ChainId = ChainId,
+        AutoRenews = AutoRenews,
+        OfferType = OfferType,
+        IsFreeTrial = IsFreeTrial,
+        StartedAt = StartedAt,
         ObservedAt = ObservedAt,
         UpdatedAt = UpdatedAt,
+    };
+}
+
+/// <summary>A row of the subscription chains table: one <see cref="SubscriptionChain"/>.</summary>
+internal sealed class SubscriptionChainEntity
+{
+    public Guid Id { get; set; }
+
+    public Store Store { get; set; }
+
+    public StoreEnvironment Environment { get; set; }
+
+    public string ChainId { get; set; } = "";
+
+    public string HeadStoreKey { get; set; } = "";
+
+    public DateTimeOffset? StartedAt { get; set; }
+
+    public OfferType? FirstOfferType { get; set; }
+
+    public bool? FirstIsFreeTrial { get; set; }
+
+    public DateTimeOffset? AutoRenewOffAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    public SubscriptionEndReason? EndReason { get; set; }
+
+    public DateTimeOffset? LastEventAt { get; set; }
+
+    public bool IsLegacy { get; set; }
+
+    public SubscriptionChain ToChain() => new()
+    {
+        Store = Store,
+        Environment = Environment,
+        ChainId = ChainId,
+        HeadStoreKey = HeadStoreKey,
+        StartedAt = StartedAt,
+        FirstOfferType = FirstOfferType,
+        FirstIsFreeTrial = FirstIsFreeTrial,
+        AutoRenewOffAt = AutoRenewOffAt,
+        EndedAt = EndedAt,
+        EndReason = EndReason,
+        LastEventAt = LastEventAt,
+        IsLegacy = IsLegacy,
+    };
+}
+
+/// <summary>
+/// A row of the subscription events table: one <see cref="SubscriptionEvent"/>. <see cref="ChainRowId"/>
+/// is the <see cref="SubscriptionChainEntity.Id"/> of its chain: the unique key (chain row, type, time)
+/// stays short enough for every database, also with a long chain ID.
+/// </summary>
+internal sealed class SubscriptionEventEntity
+{
+    public Guid Id { get; set; }
+
+    public Guid ChainRowId { get; set; }
+
+    public Store Store { get; set; }
+
+    public StoreEnvironment Environment { get; set; }
+
+    public string ChainId { get; set; } = "";
+
+    public SubscriptionEventType Type { get; set; }
+
+    public DateTimeOffset OccurredAt { get; set; }
+
+    public DateTimeOffset ObservedAt { get; set; }
+
+    public OfferType OfferType { get; set; }
+
+    public bool IsFreeTrial { get; set; }
+
+    public bool AutoRenews { get; set; }
+
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    public string? ProductId { get; set; }
+
+    public SubscriptionEndReason? EndReason { get; set; }
+
+    public SubscriptionEvent ToEvent() => new()
+    {
+        Store = Store,
+        Environment = Environment,
+        ChainId = ChainId,
+        Type = Type,
+        OccurredAt = OccurredAt,
+        ObservedAt = ObservedAt,
+        OfferType = OfferType,
+        IsFreeTrial = IsFreeTrial,
+        AutoRenews = AutoRenews,
+        ExpiresAt = ExpiresAt,
+        ProductId = ProductId,
+        EndReason = EndReason,
     };
 }
 

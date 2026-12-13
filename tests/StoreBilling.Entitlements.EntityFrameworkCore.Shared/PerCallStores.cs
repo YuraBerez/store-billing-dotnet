@@ -7,9 +7,18 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
 /// host does with one scope for each request. The contract suites call one store in parallel, and a
 /// <see cref="DbContext"/> is not thread-safe.
 /// </summary>
-internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database, EntitlementsDatabase provider) : IEntitlementStore, IEntitlementAdminQueries
+internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database, EntitlementsDatabase provider) : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries
     where TContext : DbContext
 {
+    public Task<StoreGrantWriteResult> ApplyStoreGrantAsync(StoreGrant grant, CancellationToken ct = default) =>
+        RunAsync(s => s.ApplyStoreGrantAsync(grant, ct));
+
+    public Task<SubscriptionChain?> FindSubscriptionChainAsync(Store store, string chainId, DateTimeOffset now, CancellationToken ct = default) =>
+        RunAsync(s => s.FindSubscriptionChainAsync(store, chainId, now, ct));
+
+    public Task<IReadOnlyList<SubscriptionEvent>> ListSubscriptionEventsAsync(Store store, string chainId, CancellationToken ct = default) =>
+        RunAsync(s => s.ListSubscriptionEventsAsync(store, chainId, ct));
+
     public Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default) =>
         RunAsync(s => s.FindStoreGrantAsync(store, storeKey, ct));
 

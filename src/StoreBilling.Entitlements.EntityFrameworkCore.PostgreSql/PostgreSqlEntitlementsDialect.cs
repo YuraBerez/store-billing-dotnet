@@ -7,7 +7,7 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore;
 
 /// <summary>
 /// PostgreSQL (Npgsql provider): <c>INSERT … ON CONFLICT</c>, <c>RETURNING</c>, a writable CTE and
-/// <c>jsonb_array_elements</c>. The model and the SQL are the ones of version 0.3.0 without a change.
+/// <c>jsonb_array_elements</c>, and <c>SELECT … FOR UPDATE</c> on the chain row of the event history.
 /// </summary>
 internal sealed class PostgreSqlEntitlementsDialect : EntitlementsDialect
 {
@@ -48,9 +48,10 @@ internal sealed class PostgreSqlEntitlementsDialect : EntitlementsDialect
 
         // Compare-and-set (plan 4, 5.2): one statement; the conflict update runs only for the same
         // subject and a newer ObservedAt. RETURNING gives no row when nothing was written.
+        // The chain ID is set on the first write that has one and never changes.
         string[] kept = ["id", "store", "store_key", "subject_type", "subject_id", "superseded_by"];
         var set = grants.Properties.Select(p => grants.Column(p)).Where(c => !kept.Contains(c.Name, StringComparer.Ordinal))
-            .Select(c => $"{c.Quoted} = EXCLUDED.{c.Quoted}");
+            .Select(c => c.Name == "chain_id" ? $"{c.Quoted} = COALESCE(g.{c.Quoted}, EXCLUDED.{c.Quoted})" : $"{c.Quoted} = EXCLUDED.{c.Quoted}");
         var upsert =
             $"INSERT INTO {grants.Name} AS g ({grants.ColumnList}) VALUES ({EntitlementsSql.Placeholders(grants.Properties.Count)}) " +
             $"ON CONFLICT ({grants.Quoted("store")}, {grants.Quoted("store_key")}) DO UPDATE SET {string.Join(", ", set)} " +
@@ -79,8 +80,15 @@ internal sealed class PostgreSqlEntitlementsDialect : EntitlementsDialect
             $"ORDER BY max({observed}) DESC, {string.Join(", ", keys.Select(k => $"{k} COLLATE \"C\" NULLS FIRST"))} " +
             "LIMIT {0}";
 
+        var (chains, events) = (tables.Chains, tables.Events);
         return new EntitlementsSql
         {
+            ChainColumns = chains.Properties,
+            InsertChain = $"INSERT INTO {chains.Name} ({chains.ColumnList}) VALUES ({EntitlementsSql.Placeholders(chains.Properties.Count)}) ON CONFLICT DO NOTHING",
+            LockChainProperties = [chains.Property("store"), chains.Property("chain_id")],
+            LockChain = $"SELECT * FROM {chains.Name} WHERE {chains.Quoted("store")} = {{0}} AND {chains.Quoted("chain_id")} = {{1}} FOR UPDATE",
+            EventColumns = events.Properties,
+            InsertEvent = $"INSERT INTO {events.Name} ({events.ColumnList}) VALUES ({EntitlementsSql.Placeholders(events.Properties.Count)}) ON CONFLICT DO NOTHING",
             UpsertColumns = grants.Properties,
             UpsertStoreGrant = upsert,
             ManualColumns = manual.Properties,

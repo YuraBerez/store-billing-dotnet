@@ -406,6 +406,14 @@ For an admin tool: `RevokeGrantAsync(subject, grantId, revokedBy)` revokes a man
 its subject, and `IEntitlementAdminQueries` (registered by both shipped stores) lists the products
 in the store grants and counts the subjects that a catalog change touches.
 
+`IEntitlementService` also records a subscription event history: one `SubscriptionChain` for each
+subscription (start, first offer, free trial, auto-renew off time, end and end reason) and
+append-only `SubscriptionEvent` rows (`Started`, `Renewed`, `AutoRenewDisabled`, `Expired`, …). Read
+them with `ISubscriptionEventQueries` (registered by the shipped stores). The stores count a return
+differently: an App Store return is `Resubscribed` in the same chain, a Google Play or Stripe return
+after the end is a new chain (a new subscription). Details:
+[host integration guide](docs/guides/host-integration.md#subscription-event-history).
+
 `ApplyAsync` grants only when the account token matches and the purchase is not bound to another
 user. A refund, revoke or expiry of a stored grant always lands, also when the token is missing.
 The newest snapshot (`ObservedAt`) wins. A Google Play replacement supersedes the old purchase only
@@ -415,7 +423,7 @@ EF Core store below, or implement `IEntitlementStore`. Rules:
 
 ### EF Core stores (PostgreSQL, SQL Server, SQLite)
 
-The EF Core store puts three tables into your own `DbContext`. You own the migrations, the schema
+The EF Core store puts five tables into your own `DbContext`. You own the migrations, the schema
 and the transaction. Install the package of your database. It brings the provider-neutral core
 `StoreBilling.Entitlements.EntityFrameworkCore`, but not the EF Core provider: you add that one
 (for example `Npgsql.EntityFrameworkCore.PostgreSQL`). The packages are not AOT-compatible.
@@ -482,6 +490,19 @@ All three keep times in UTC with microsecond precision, and read them with offse
 transactions that write the same grants in the opposite order can deadlock on PostgreSQL and on
 SQL Server; keep such transactions short, or use a retry strategy around them
 (`EnableRetryOnFailure` on SQL Server).
+
+#### Update from 1.0
+
+The event history adds two tables (`subscription_chains`, `subscription_events`) and five nullable
+columns on `store_grants` (`chain_id`, `auto_renews`, `offer_type`, `is_free_trial`,
+`started_at`).
+
+1. Update all `StoreBilling.Entitlements*` packages to the same version.
+2. Run `dotnet ef migrations add AddSubscriptionEvents`. The migration only adds tables, columns
+   and indexes; it changes no data.
+3. Apply the migration before the first deploy of the new version.
+
+Grants that are already stored get a legacy chain at their next write (no `Started` event).
 
 #### Update from 0.3 (breaking)
 

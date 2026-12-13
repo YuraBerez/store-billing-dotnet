@@ -25,8 +25,15 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore;
 /// The <see cref="IEntitlementAdminQueries"/> read the store grants table without an index on the
 /// line items; they are for an admin tool, not for a request path.
 /// </para>
+/// <para>
+/// <see cref="ApplyStoreGrantAsync"/> writes a subscription grant, its events and its chain row in one
+/// transaction, under a lock of the chain row: the host's transaction when there is one, else a
+/// transaction of the store. On SQLite, start a host transaction with <c>BEGIN IMMEDIATE</c> (the
+/// default of <c>Database.BeginTransaction</c>; not a deferred transaction), so that it holds the
+/// write lock from its first read.
+/// </para>
 /// </summary>
-public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitlementAdminQueries
+public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries
 {
     private readonly DbContext context;
     private readonly EntitlementsDialect dialect;
@@ -45,6 +52,8 @@ public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEnti
     private IQueryable<StoreGrantEntity> StoreGrants => context.Set<StoreGrantEntity>().AsNoTracking();
 
     private IQueryable<ManualGrantEntity> ManualGrants => context.Set<ManualGrantEntity>().AsNoTracking();
+
+    private IQueryable<SubscriptionChainEntity> Chains => context.Set<SubscriptionChainEntity>().AsNoTracking();
 
     /// <inheritdoc />
     public async Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default)
@@ -86,6 +95,11 @@ public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEnti
             GracePeriodEndsAt = grant.GracePeriodEndsAt?.ToUniversalTime(),
             LinkedStoreKey = grant.LinkedStoreKey,
             SupersededBy = grant.SupersededBy,
+            ChainId = grant.ChainId,
+            AutoRenews = grant.AutoRenews,
+            OfferType = grant.OfferType,
+            IsFreeTrial = grant.IsFreeTrial,
+            StartedAt = grant.StartedAt?.ToUniversalTime(),
             ObservedAt = grant.ObservedAt.ToUniversalTime(),
             UpdatedAt = grant.UpdatedAt.ToUniversalTime(),
         };
@@ -103,6 +117,69 @@ public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEnti
         return stored is not null && (stored.SubjectType != grant.Subject.Type || stored.SubjectId != grant.Subject.Id)
             ? StoreGrantWriteResult.BoundToOtherSubject
             : StoreGrantWriteResult.Stale;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A subscription: one transaction (the host's, else the store's): lock the chain row (insert it
+    /// if it is missing, then <c>SELECT … FOR UPDATE</c>, <c>UPDLOCK, HOLDLOCK</c> on SQL Server, the
+    /// database write lock on SQLite), read the grant, the compare-and-set write, the events (insert
+    /// or skip) and the chain row. A purchase: the same single statement as <see cref="UpsertStoreGrantAsync"/>.
+    /// </remarks>
+    public Task<StoreGrantWriteResult> ApplyStoreGrantAsync(StoreGrant grant, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+        if (grant.Kind != GrantKind.Subscription)
+        {
+            return UpsertStoreGrantAsync(grant with { ChainId = null }, ct);
+        }
+
+        EntitlementsKeys.Check(grant.StoreKey, nameof(grant));
+        EntitlementsKeys.Check(grant.Subject, nameof(grant));
+        dialect.CheckKeyLengths(grant.StoreKey, grant.Subject, nameof(grant));
+        return EntitlementsTransactions.RunAtomicAsync(
+            context,
+            token => SubscriptionHistory.ApplyAsync(new HistoryWriter(this), grant, token),
+            ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<SubscriptionChain?> FindSubscriptionChainAsync(Store store, string chainId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(chainId);
+        var row = await Chains.FirstOrDefaultAsync(c => c.Store == store && c.ChainId == chainId, ct).ConfigureAwait(false);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var head = await FindStoreGrantAsync(store, row.HeadStoreKey, ct).ConfigureAwait(false);
+        return SubscriptionHistory.AsOf(row.ToChain(), head, now);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<SubscriptionEvent>> ListSubscriptionEventsAsync(Store store, string chainId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(chainId);
+        var rowId = await Chains.Where(c => c.Store == store && c.ChainId == chainId).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (rowId is not { } id)
+        {
+            return [];
+        }
+
+        var rows = await context.Set<SubscriptionEventEntity>().AsNoTracking()
+            .Where(e => e.ChainRowId == id)
+            .OrderBy(e => e.OccurredAt)
+            .ThenBy(e => e.ObservedAt)
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        // The type is stored as its name; order equal times by the name, ordinal, as the in-memory store does.
+        return rows
+            .OrderBy(e => e.OccurredAt)
+            .ThenBy(e => e.ObservedAt)
+            .ThenBy(e => e.Type.ToString(), StringComparer.Ordinal)
+            .Select(e => e.ToEvent())
+            .ToArray();
     }
 
     /// <inheritdoc />
@@ -316,5 +393,93 @@ public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEnti
     {
         ArgumentOutOfRangeException.ThrowIfNegative(skip);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
+    }
+
+    /// <summary>The history writer on the context; it runs inside the transaction of <see cref="ApplyStoreGrantAsync"/>.</summary>
+    private sealed class HistoryWriter(EntityFrameworkEntitlementStore owner) : ISubscriptionHistoryWriter
+    {
+        private readonly Dictionary<string, Guid> rowIds = new(StringComparer.Ordinal);
+
+        public Task<StoreGrant?> FindGrantAsync(Store store, string storeKey, CancellationToken ct) => owner.FindStoreGrantAsync(store, storeKey, ct);
+
+        public async Task<SubscriptionChain?> LockChainAsync(Store store, StoreEnvironment environment, string chainId, CancellationToken ct)
+        {
+            var context = owner.context;
+            var sql = owner.sql;
+            var empty = new SubscriptionChainEntity { Id = Guid.NewGuid(), Store = store, Environment = environment, ChainId = chainId, HeadStoreKey = chainId };
+            await context.Database
+                .ExecuteSqlRawAsync(sql.InsertChain, EntitlementsSql.Parameters(context, sql.ChainColumns, empty), ct)
+                .ConfigureAwait(false);
+            var rows = await context.Set<SubscriptionChainEntity>()
+                .FromSqlRaw(sql.LockChain, EntitlementsSql.Parameters(context, sql.LockChainProperties, store, chainId))
+                .AsNoTracking()
+                .ToListAsync(ct).ConfigureAwait(false);
+            var row = rows.Single();
+            rowIds[chainId] = row.Id;
+            return row.Id == empty.Id ? null : row.ToChain();
+        }
+
+        public Task<StoreGrantWriteResult> UpsertGrantAsync(StoreGrant grant, CancellationToken ct) => owner.UpsertStoreGrantAsync(grant, ct);
+
+        public async Task SaveChainAsync(SubscriptionChain chain, IReadOnlyList<SubscriptionEvent> events, CancellationToken ct)
+        {
+            var context = owner.context;
+            var id = rowIds[chain.ChainId];
+            DateTimeOffset? startedAt = chain.StartedAt?.ToUniversalTime();
+            DateTimeOffset? autoRenewOffAt = chain.AutoRenewOffAt?.ToUniversalTime();
+            DateTimeOffset? endedAt = chain.EndedAt?.ToUniversalTime();
+            DateTimeOffset? lastEventAt = chain.LastEventAt?.ToUniversalTime();
+            await context.Set<SubscriptionChainEntity>()
+                .Where(c => c.Id == id)
+                .ExecuteUpdateAsync(
+                    s => s.SetProperty(c => c.Environment, chain.Environment)
+                        .SetProperty(c => c.HeadStoreKey, chain.HeadStoreKey)
+                        .SetProperty(c => c.StartedAt, startedAt)
+                        .SetProperty(c => c.FirstOfferType, chain.FirstOfferType)
+                        .SetProperty(c => c.FirstIsFreeTrial, chain.FirstIsFreeTrial)
+                        .SetProperty(c => c.AutoRenewOffAt, autoRenewOffAt)
+                        .SetProperty(c => c.EndedAt, endedAt)
+                        .SetProperty(c => c.EndReason, chain.EndReason)
+                        .SetProperty(c => c.LastEventAt, lastEventAt)
+                        .SetProperty(c => c.IsLegacy, chain.IsLegacy),
+                    ct).ConfigureAwait(false);
+
+            foreach (var e in events)
+            {
+                var row = new SubscriptionEventEntity
+                {
+                    Id = Guid.NewGuid(),
+                    ChainRowId = id,
+                    Store = e.Store,
+                    Environment = e.Environment,
+                    ChainId = e.ChainId,
+                    Type = e.Type,
+                    OccurredAt = e.OccurredAt.ToUniversalTime(),
+                    ObservedAt = e.ObservedAt.ToUniversalTime(),
+                    OfferType = e.OfferType,
+                    IsFreeTrial = e.IsFreeTrial,
+                    AutoRenews = e.AutoRenews,
+                    ExpiresAt = e.ExpiresAt?.ToUniversalTime(),
+                    ProductId = e.ProductId,
+                    EndReason = e.EndReason,
+                };
+                await context.Database
+                    .ExecuteSqlRawAsync(owner.sql.InsertEvent, EntitlementsSql.Parameters(context, owner.sql.EventColumns, row), ct)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        public async Task DropNewChainAsync(Store store, string chainId, CancellationToken ct)
+        {
+            if (rowIds.Remove(chainId, out var id))
+            {
+                await owner.context.Set<SubscriptionChainEntity>().Where(c => c.Id == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        public async Task SetGrantChainAsync(Store store, string storeKey, string chainId, CancellationToken ct) =>
+            await owner.StoreGrants
+                .Where(g => g.Store == store && g.StoreKey == storeKey && g.ChainId == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(g => g.ChainId, chainId), ct).ConfigureAwait(false);
     }
 }

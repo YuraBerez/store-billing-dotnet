@@ -204,6 +204,18 @@ public sealed class GooglePlayMapperTests
         Assert.Equal(expected, GooglePlayMapper.ToSubscriptionSnapshot(Token, Subscription("SUBSCRIPTION_STATE_ACTIVE", item)).OfferType);
     }
 
+    [Fact]
+    public void Only_the_free_trial_phase_is_a_free_trial()
+    {
+        bool IsFreeTrial(OfferPhase? phase) => GooglePlayMapper.ToSubscriptionSnapshot(
+            Token, Subscription("SUBSCRIPTION_STATE_ACTIVE", Item("premium_monthly", "2026-04-01T00:00:00Z") with { OfferPhase = phase })).IsFreeTrial;
+
+        Assert.True(IsFreeTrial(new OfferPhase { FreeTrial = Empty }));
+        Assert.False(IsFreeTrial(new OfferPhase { IntroductoryPrice = Empty }));
+        Assert.False(IsFreeTrial(new OfferPhase { BasePrice = Empty }));
+        Assert.False(IsFreeTrial(null));
+    }
+
     [Theory]
     [InlineData("SCHEDULED", "premium_yearly")]
     [InlineData("COMPLETED", "deferred_product")]

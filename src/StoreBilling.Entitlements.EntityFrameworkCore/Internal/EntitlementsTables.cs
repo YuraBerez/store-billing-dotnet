@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace StoreBilling.Entitlements.EntityFrameworkCore;
 
-/// <summary>The three entitlements tables of a model, with the names quoted by the provider.</summary>
+/// <summary>The entitlements tables of a model, with the names quoted by the provider.</summary>
 internal sealed class EntitlementsTables
 {
     public EntitlementsTables(DbContext context)
@@ -14,6 +14,8 @@ internal sealed class EntitlementsTables
         StoreGrants = Table<StoreGrantEntity>(context, Sql);
         ManualGrants = Table<ManualGrantEntity>(context, Sql);
         Catalog = Table<CatalogEntity>(context, Sql);
+        Chains = Table<SubscriptionChainEntity>(context, Sql);
+        Events = Table<SubscriptionEventEntity>(context, Sql);
     }
 
     public ISqlGenerationHelper Sql { get; }
@@ -23,6 +25,10 @@ internal sealed class EntitlementsTables
     public TableSql ManualGrants { get; }
 
     public TableSql Catalog { get; }
+
+    public TableSql Chains { get; }
+
+    public TableSql Events { get; }
 
     private static TableSql Table<TEntity>(DbContext context, ISqlGenerationHelper sql)
     {

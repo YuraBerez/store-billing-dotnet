@@ -9,19 +9,41 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore.Sqlite.Tests;
 public class SqliteModelAndLockTests(SqliteFixture db)
 {
     [Fact]
+    public async Task The_transaction_of_the_store_holds_the_write_lock_from_its_start()
+    {
+        // The store's own transaction (Database.BeginTransaction, as in a host transaction) is BEGIN
+        // IMMEDIATE: a second writer cannot start until it ends, so the history diff and its write see
+        // the same rows. A deferred transaction would only take the lock at its first write.
+        var database = await db.CreateDatabaseAsync();
+        await using var context = database.CreateContext();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+
+        var other = new SqliteConnectionStringBuilder(database.ConnectionString) { DefaultTimeout = 1 }.ConnectionString;
+        await using var connection = new SqliteConnection(other);
+        await connection.OpenAsync();
+        await using var begin = connection.CreateCommand();
+        begin.CommandText = "BEGIN IMMEDIATE";
+
+        var busy = await Assert.ThrowsAsync<SqliteException>(() => begin.ExecuteNonQueryAsync());
+        Assert.Equal(5, busy.SqliteErrorCode);
+    }
+
+    [Fact]
     public void Times_are_integer_columns_and_there_is_no_schema()
     {
         using var context = new TestDbContext(db.OptionsWithoutDatabase<TestDbContext>());
         var tables = context.Model.GetRelationalModel().Tables.ToDictionary(t => t.Name);
 
-        Assert.Equal(["notes", "sb_catalog", "sb_manual_grants", "sb_store_grants"], tables.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["notes", "sb_catalog", "sb_manual_grants", "sb_store_grants", "sb_subscription_chains", "sb_subscription_events"], tables.Keys.Order(StringComparer.Ordinal));
         Assert.All(tables.Values, t => Assert.Null(t.Schema));
         var grants = tables["sb_store_grants"];
-        string[] grantTimes = ["expires_at", "grace_period_ends_at", "observed_at", "updated_at"];
+        string[] grantTimes = ["expires_at", "grace_period_ends_at", "started_at", "observed_at", "updated_at"];
         string[] manualTimes = ["starts_at", "ends_at", "granted_at", "revoked_at"];
         Assert.All(grantTimes, c => Assert.Equal("INTEGER", grants.FindColumn(c)!.StoreType));
         Assert.All(manualTimes, c => Assert.Equal("INTEGER", tables["sb_manual_grants"].FindColumn(c)!.StoreType));
         Assert.Equal("TEXT", grants.FindColumn("items")!.StoreType);
+        Assert.All(["started_at", "auto_renew_off_at", "ended_at", "last_event_at"], c => Assert.Equal("INTEGER", tables["sb_subscription_chains"].FindColumn(c)!.StoreType));
+        Assert.All(["occurred_at", "observed_at", "expires_at"], c => Assert.Equal("INTEGER", tables["sb_subscription_events"].FindColumn(c)!.StoreType));
         Assert.Throws<ArgumentNullException>(() => SqliteEntitlementsModelBuilderExtensions.ApplyStoreBillingEntitlementsForSqlite(null!));
         Assert.Throws<ArgumentNullException>(() => new ModelBuilder().ApplyStoreBillingEntitlementsForSqlite(null!));
     }

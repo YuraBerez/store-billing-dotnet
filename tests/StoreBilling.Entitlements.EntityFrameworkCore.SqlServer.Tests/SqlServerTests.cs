@@ -27,8 +27,13 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
         Assert.Equal("nvarchar(max)", grants.FindColumn("items")!.StoreType);
         Assert.Equal("datetimeoffset(6)", grants.FindColumn("observed_at")!.StoreType);
         Assert.Equal("datetimeoffset(6)", manual.FindColumn("granted_at")!.StoreType);
+        var chains = model.Tables.Single(t => t.Name == "sb_subscription_chains");
+        var events = model.Tables.Single(t => t.Name == "sb_subscription_events");
+        Assert.Equal("nvarchar(800)", chains.FindColumn("chain_id")!.StoreType);
+        Assert.Equal("nvarchar(32)", events.FindColumn("type")!.StoreType);
+        Assert.Equal("datetimeoffset(6)", events.FindColumn("occurred_at")!.StoreType);
         Assert.All(
-            grants.Columns.Concat(manual.Columns).Where(c => c.StoreType.StartsWith("nvarchar(", StringComparison.Ordinal) && c.Name != "items"),
+            grants.Columns.Concat(manual.Columns).Concat(chains.Columns).Concat(events.Columns).Where(c => c.StoreType.StartsWith("nvarchar(", StringComparison.Ordinal) && c.Name != "items"),
             c => Assert.Equal("Latin1_General_100_BIN2", c.Collation));
 
         // The nonclustered index key limit of SQL Server is 1700 bytes (2 bytes for each nvarchar character).

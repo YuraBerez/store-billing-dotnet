@@ -20,3 +20,9 @@ public class SqliteCatalogStoreContractTests(SqliteFixture db) : CatalogStoreCon
 
 [Collection(SqliteTests.Name)]
 public class SqliteLinkedGrantSubjectTests(SqliteFixture db) : LinkedGrantSubjectSuite(db);
+
+[Collection(SqliteTests.Name)]
+public class SqliteSubscriptionEventContractTests(SqliteFixture db) : SubscriptionEventContractSuite(db);
+
+[Collection(SqliteTests.Name)]
+public class SqliteSubscriptionHistoryTests(SqliteFixture db) : SubscriptionHistorySuite(db);

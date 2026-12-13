@@ -13,6 +13,12 @@ public abstract class StoreContractSuite(EntitlementsDatabase db) : EntitlementS
         new PerCallEntitlementStore<TestDbContext>(await db.CreateDatabaseAsync(), db);
 }
 
+public abstract class SubscriptionEventContractSuite(EntitlementsDatabase db) : SubscriptionEventContract
+{
+    protected override async Task<IEntitlementStore> CreateStoreAsync() =>
+        new PerCallEntitlementStore<TestDbContext>(await db.CreateDatabaseAsync(), db);
+}
+
 public abstract class CatalogStoreContractSuite(EntitlementsDatabase db) : EntitlementCatalogStoreContract
 {
     protected override async Task<IEntitlementCatalogStore> CreateStoreAsync(EntitlementCatalog initial)

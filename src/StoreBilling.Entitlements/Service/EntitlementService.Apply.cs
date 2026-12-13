@@ -7,7 +7,8 @@ namespace StoreBilling.Entitlements;
 /// 2. A snapshot that gives no access, for a stored grant, is always stored under the stored owner;
 ///    a failed binding check is only reported (<see cref="ApplyResult.BindingIssue"/>).
 /// 3. Otherwise the environment, the account token and the owner are checked before the write.
-/// 4. The store writes only a newer <see cref="StoreGrant.ObservedAt"/> (compare-and-set).
+/// 4. The store writes only a newer <see cref="StoreGrant.ObservedAt"/> (compare-and-set), and records
+///    the subscription events in the same step (<see cref="IEntitlementStore.ApplyStoreGrantAsync"/>).
 /// 5. A linked old purchase is superseded only when the stored new grant gives access and both
 ///    grants have the same subject; this runs on every later apply until it does.
 /// </summary>
@@ -59,6 +60,10 @@ internal sealed partial class EntitlementService
         ExpiresAt = snapshot.ExpiresAt,
         GracePeriodEndsAt = snapshot.GracePeriodEndsAt,
         LinkedStoreKey = snapshot.LinkedPurchaseToken,
+        AutoRenews = snapshot.AutoRenews,
+        OfferType = snapshot.OfferType,
+        IsFreeTrial = snapshot.IsFreeTrial,
+        StartedAt = snapshot.StartedAt,
         ObservedAt = ObservedAt(snapshot.Store, snapshot.ObservedAt),
         UpdatedAt = timeProvider.GetUtcNow(),
     };
@@ -175,7 +180,7 @@ internal sealed partial class EntitlementService
 
     private async Task<ApplyResult> WriteAsync(StoreGrant grant, DateTimeOffset now, CancellationToken ct)
     {
-        var write = await store.UpsertStoreGrantAsync(grant, ct).ConfigureAwait(false);
+        var write = await store.ApplyStoreGrantAsync(grant, ct).ConfigureAwait(false);
         var outcome = write switch
         {
             StoreGrantWriteResult.Inserted or StoreGrantWriteResult.Updated => ApplyOutcome.Applied,

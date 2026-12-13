@@ -74,9 +74,10 @@ internal sealed class SqliteEntitlementsDialect : EntitlementsDialect
 
         // Compare-and-set: one statement, as on PostgreSQL. The id is not in the SET list, so the row
         // has the new id only after an insert. RETURNING gives no row when nothing was written.
+        // The chain ID is set on the first write that has one and never changes.
         string[] kept = ["id", "store", "store_key", "subject_type", "subject_id", "superseded_by"];
         var set = grants.Properties.Select(p => grants.Column(p)).Where(c => !kept.Contains(c.Name, StringComparer.Ordinal))
-            .Select(c => $"{c.Quoted} = excluded.{c.Quoted}");
+            .Select(c => c.Name == "chain_id" ? $"{c.Quoted} = COALESCE(g.{c.Quoted}, excluded.{c.Quoted})" : $"{c.Quoted} = excluded.{c.Quoted}");
         var upsert =
             $"INSERT INTO {grants.Name} AS g ({grants.ColumnList}) VALUES ({EntitlementsSql.Placeholders(grants.Properties.Count)}) " +
             $"ON CONFLICT ({grants.Quoted("store")}, {grants.Quoted("store_key")}) DO UPDATE SET {string.Join(", ", set)} " +
@@ -105,8 +106,17 @@ internal sealed class SqliteEntitlementsDialect : EntitlementsDialect
             $"ORDER BY max({observed}) DESC, {string.Join(", ", keys.Select(k => $"{k} COLLATE BINARY NULLS FIRST"))} " +
             "LIMIT {0}";
 
+        // No row locks: the store's own transaction starts with BEGIN IMMEDIATE (the default of
+        // Microsoft.Data.Sqlite), so it holds the write lock of the database from the first read.
+        var (chains, events) = (tables.Chains, tables.Events);
         return new EntitlementsSql
         {
+            ChainColumns = chains.Properties,
+            InsertChain = $"INSERT INTO {chains.Name} ({chains.ColumnList}) VALUES ({EntitlementsSql.Placeholders(chains.Properties.Count)}) ON CONFLICT DO NOTHING",
+            LockChainProperties = [chains.Property("store"), chains.Property("chain_id")],
+            LockChain = $"SELECT * FROM {chains.Name} WHERE {chains.Quoted("store")} = {{0}} AND {chains.Quoted("chain_id")} = {{1}}",
+            EventColumns = events.Properties,
+            InsertEvent = $"INSERT INTO {events.Name} ({events.ColumnList}) VALUES ({EntitlementsSql.Placeholders(events.Properties.Count)}) ON CONFLICT DO NOTHING",
             UpsertColumns = grants.Properties,
             UpsertStoreGrant = upsert,
             ManualColumns = manual.Properties,

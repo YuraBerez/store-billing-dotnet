@@ -6,6 +6,33 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Entitlements: an append-only subscription event history (ADR-0010). `IEntitlementService`
+  records `SubscriptionEvent` rows (`Started`, `Renewed`, `Resubscribed`, `AutoRenewDisabled`,
+  `AutoRenewEnabled`, `PlanChanged`, `GracePeriodEntered`, `OnHold`, `Recovered`, `Expired`,
+  `Refunded`, `Revoked`) and one `SubscriptionChain` row for each subscription (start, first offer,
+  free trial, auto-renew off time, end and end reason). The history comes from the difference
+  between the stored grant and the newer snapshot, for the App Store, Google Play and Stripe. A
+  redelivery records nothing. Purchases record nothing. History starts at the upgrade; there is no
+  backfill.
+- Entitlements: `IEntitlementStore.ApplyStoreGrantAsync` (with a default body that calls
+  `UpsertStoreGrantAsync`, so a host store compiles without a change and records no history) and
+  the optional `ISubscriptionEventQueries` (`FindSubscriptionChainAsync`,
+  `ListSubscriptionEventsAsync`), registered by `UseInMemoryStore()` and every EF Core `Use…Store`.
+- Entitlements: `StoreGrant.ChainId`, `AutoRenews`, `OfferType`, `IsFreeTrial` and `StartedAt`.
+- `SubscriptionSnapshot.IsFreeTrial`: App Store `offerDiscountType = FREE_TRIAL`, Google Play offer
+  phase `freeTrial`, Stripe status `trialing`. A paid introductory price is not a free trial.
+
+### Changed
+
+- Entitlements EF Core: two new tables (`subscription_chains`, `subscription_events`) and five
+  nullable columns on `store_grants` (`chain_id`, `auto_renews`, `offer_type`, `is_free_trial`,
+  `started_at`). The packages ship no migrations: run `dotnet ef migrations add` once. The
+  migration only adds; it changes no data. A subscription write is now one transaction with a
+  lock on its chain row (the host's transaction when there is one). On SQLite, a host
+  transaction must be `BEGIN IMMEDIATE` (the default of `Database.BeginTransaction`).
+
 ## [1.0.0] - 2026-12-10
 
 ### Changed (breaking)

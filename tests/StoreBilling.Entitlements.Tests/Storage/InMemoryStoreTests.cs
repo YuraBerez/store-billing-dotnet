@@ -79,3 +79,8 @@ public class InMemoryEntitlementCatalogStoreTests : EntitlementCatalogStoreContr
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.SaveCatalogAsync(null!, "v1"));
     }
 }
+
+public class InMemorySubscriptionEventTests : SubscriptionEventContract
+{
+    protected override Task<IEntitlementStore> CreateStoreAsync() => Task.FromResult<IEntitlementStore>(new InMemoryEntitlementStore());
+}

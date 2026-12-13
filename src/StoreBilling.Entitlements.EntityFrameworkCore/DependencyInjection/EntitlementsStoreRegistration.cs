@@ -10,8 +10,8 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore;
 internal static class EntitlementsStoreRegistration
 {
     /// <summary>
-    /// Registers the store as <see cref="IEntitlementStore"/>, <see cref="IEntitlementAdminQueries"/> (the
-    /// registered store), and the catalog store as <see cref="EntityFrameworkEntitlementCatalogStore"/>,
+    /// Registers the store as <see cref="IEntitlementStore"/>, <see cref="IEntitlementAdminQueries"/> and
+    /// <see cref="ISubscriptionEventQueries"/> (the registered store), and the catalog store as <see cref="EntityFrameworkEntitlementCatalogStore"/>,
     /// <see cref="IEntitlementCatalogStore"/> and <see cref="IEntitlementCatalogProvider"/>, all scoped over
     /// <typeparamref name="TContext"/>. Services that are already registered are kept. The log category of
     /// the catalog store stays <see cref="EntityFrameworkEntitlementCatalogStore"/> for each database.
@@ -28,6 +28,8 @@ internal static class EntitlementsStoreRegistration
         services.TryAddScoped<IEntitlementStore>(provider => createStore(provider.GetRequiredService<TContext>()));
         services.TryAddScoped<IEntitlementAdminQueries>(provider =>
             (provider.GetRequiredService<IEntitlementStore>() as IEntitlementAdminQueries)!);
+        services.TryAddScoped<ISubscriptionEventQueries>(provider =>
+            (provider.GetRequiredService<IEntitlementStore>() as ISubscriptionEventQueries)!);
         services.TryAddScoped(provider => createCatalogStore(
             provider.GetRequiredService<TContext>(),
             seedCatalogIfEmpty ? provider.GetRequiredService<InCodeEntitlementCatalog>().Catalog : null,

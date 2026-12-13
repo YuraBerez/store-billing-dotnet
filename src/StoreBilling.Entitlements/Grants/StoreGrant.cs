@@ -62,6 +62,25 @@ public sealed record StoreGrant
     /// <summary>The <see cref="StoreKey"/> of the purchase that replaced this one. A store never clears it.</summary>
     public string? SupersededBy { get; init; }
 
+    /// <summary>
+    /// The <see cref="SubscriptionChain.ChainId"/> of a subscription grant. A store that records the
+    /// event history sets it on the first write and never changes it; <see langword="null"/> for a
+    /// purchase, and for a subscription that a store without the history wrote.
+    /// </summary>
+    public string? ChainId { get; init; }
+
+    /// <summary>The <see cref="SubscriptionSnapshot.AutoRenews"/> of the last snapshot; <see langword="null"/> when not known (a grant stored before the event history).</summary>
+    public bool? AutoRenews { get; init; }
+
+    /// <summary>The <see cref="SubscriptionSnapshot.OfferType"/> of the last snapshot; <see langword="null"/> when not known.</summary>
+    public OfferType? OfferType { get; init; }
+
+    /// <summary>The <see cref="SubscriptionSnapshot.IsFreeTrial"/> of the last snapshot; <see langword="null"/> when not known.</summary>
+    public bool? IsFreeTrial { get; init; }
+
+    /// <summary>The <see cref="SubscriptionSnapshot.StartedAt"/> of the last snapshot, if known.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
     /// <summary>When the store state of the last snapshot was observed. A store keeps the newest.</summary>
     public required DateTimeOffset ObservedAt { get; init; }
 
@@ -97,6 +116,10 @@ public sealed record StoreGrant
             .Append(", ExpiresAt = ").Append(ExpiresAt)
             .Append(", LinkedStoreKey = ").Append(Mask(LinkedStoreKey, hide))
             .Append(", SupersededBy = ").Append(Mask(SupersededBy, hide))
+            .Append(", ChainId = ").Append(Mask(ChainId, hide))
+            .Append(", AutoRenews = ").Append(AutoRenews)
+            .Append(", OfferType = ").Append(OfferType)
+            .Append(", IsFreeTrial = ").Append(IsFreeTrial)
             .Append(", ObservedAt = ").Append(ObservedAt);
         return true;
     }

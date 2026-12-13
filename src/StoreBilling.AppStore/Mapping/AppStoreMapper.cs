@@ -38,6 +38,7 @@ public static class AppStoreMapper
             RenewalProductId = renewalInfo?.AutoRenewProductId,
             AccountToken = transaction.AppAccountToken,
             OfferType = ToOfferType(transaction.OfferType),
+            IsFreeTrial = string.Equals(transaction.OfferDiscountType, "FREE_TRIAL", StringComparison.Ordinal),
             Price = ToPrice(transaction.Price),
             Currency = transaction.Currency,
             Ownership = ToOwnership(transaction.InAppOwnershipType),

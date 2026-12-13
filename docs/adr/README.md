@@ -11,3 +11,4 @@
 | [0007](0007-ef-core-storage-in-host-dbcontext.md) | EF Core storage as a model in the host's DbContext | ACCEPTED |
 | [0008](0008-stripe-rest-client.md) | Stripe through an own REST client | ACCEPTED |
 | [0009](0009-ef-core-provider-packages.md) | EF Core store in provider packages with an internal SQL dialect | ACCEPTED |
+| [0010](0010-subscription-event-history.md) | Subscription event history in the entitlements store | ACCEPTED |

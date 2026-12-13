@@ -105,6 +105,18 @@ public class AppStoreMapperTests
     }
 
     [Theory]
+    [InlineData("FREE_TRIAL", true)]
+    [InlineData("PAY_AS_YOU_GO", false)]
+    [InlineData("PAY_UP_FRONT", false)]
+    [InlineData(null, false)]
+    public void Only_the_free_trial_payment_mode_is_a_free_trial(string? discountType, bool expected)
+    {
+        var transaction = Subscription() with { OfferType = 1, OfferDiscountType = discountType };
+
+        Assert.Equal(expected, AppStoreMapper.ToSubscriptionSnapshot(transaction, null, 1).IsFreeTrial);
+    }
+
+    [Theory]
     [InlineData("PURCHASED", Ownership.Purchased)]
     [InlineData("FAMILY_SHARED", Ownership.FamilyShared)]
     [InlineData("ASSIGNED", Ownership.Assigned)]

@@ -67,6 +67,7 @@ public static class GooglePlayMapper
             AutoRenews = items.Any(i => i.AutoRenewingPlan?.AutoRenewEnabled == true),
             RenewalProductId = RenewalProductId(items),
             OfferType = latest is null ? OfferType.None : ToOfferType(latest),
+            IsFreeTrial = latest?.OfferPhase?.FreeTrial is not null,
             Price = GoogleMoney.ToDecimal(plan?.RecurringPrice),
             Currency = plan?.RecurringPrice?.CurrencyCode,
             AccountToken = subscription.ExternalAccountIdentifiers?.ObfuscatedExternalAccountId,

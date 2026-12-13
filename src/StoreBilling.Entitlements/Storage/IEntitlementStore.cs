@@ -44,6 +44,20 @@ public interface IEntitlementStore
     Task<StoreGrantWriteResult> UpsertStoreGrantAsync(StoreGrant grant, CancellationToken ct = default);
 
     /// <summary>
+    /// The write of <see cref="IEntitlementService"/>: the compare-and-set of
+    /// <see cref="UpsertStoreGrantAsync"/>, plus the subscription event history in the same atomic
+    /// step. A store that records the history sets <see cref="StoreGrant.ChainId"/>, writes the
+    /// <see cref="SubscriptionEvent"/> rows and the <see cref="SubscriptionChain"/> row, and implements
+    /// <see cref="ISubscriptionEventQueries"/>. A write that is not
+    /// <see cref="StoreGrantWriteResult.Inserted"/> or <see cref="StoreGrantWriteResult.Updated"/>
+    /// records nothing. The default body calls <see cref="UpsertStoreGrantAsync"/> and records no
+    /// history, so a host store does not change.
+    /// </summary>
+    /// <param name="grant">The grant from a snapshot.</param>
+    /// <param name="ct">Cancels the write.</param>
+    Task<StoreGrantWriteResult> ApplyStoreGrantAsync(StoreGrant grant, CancellationToken ct = default) => UpsertStoreGrantAsync(grant, ct);
+
+    /// <summary>
     /// Sets <see cref="StoreGrant.SupersededBy"/> of the old grant if it is <see langword="null"/>.
     /// Idempotent; does nothing when the old grant is not stored. The service calls it only when the
     /// old and the new grant have the same subject.

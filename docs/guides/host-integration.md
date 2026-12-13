@@ -315,6 +315,52 @@ With an EF Core store (`StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql
       LogLevel.Error);
   ```
 
+#### Subscription event history
+
+Each `ApplyAsync` and `RefreshAsync` of a subscription also records its event history, in the same
+atomic step as the grant (ADR-0010). Read it with `ISubscriptionEventQueries` (scoped; `null` when
+your own `IEntitlementStore` does not implement it):
+
+- `FindSubscriptionChainAsync(store, chainId, now)`: the chain summary. The chain ID is
+  `StoreGrant.ChainId`.
+- `ListSubscriptionEventsAsync(store, chainId)`: the events, oldest first.
+
+Rules that a statistics query must know:
+
+- A chain is one subscription of one subject. App Store: the original transaction ID; a return
+  after the end is `Resubscribed` in the same chain. Google Play: an upgrade or a crossgrade while
+  the old token still gives access stays in the chain (`PlanChanged`); a new token after the end
+  starts a new chain, so it counts as a new subscription. Stripe: the subscription ID; a new
+  subscription after a cancellation is a new chain (Stripe data has no link between them).
+- `OccurredAt` is the store time of the change: the subscription start for `Started`, the start of
+  the new period (the old `ExpiresAt`) for `Renewed`, the end of access for `GracePeriodEntered`,
+  `OnHold` and `Expired`, else the snapshot time.
+- A plan change that moves the end while more than one day of the old period is left (an upgrade,
+  or a Stripe plan change that resets the period) records only `PlanChanged`, not `Renewed`.
+- `OnHold` is a loss of access, not an end. `Expired`, `Refunded` and `Revoked` end the chain.
+  `EndReason`: `Cancelled` (auto-renew was off), `BillingFailure` (auto-renew was on), `Refunded`,
+  `Revoked`, or `Other` (not known, for a grant stored before the history).
+- An open chain whose head grant gives access only until a time in the past counts as ended at
+  that time. `FindSubscriptionChainAsync` applies this rule; apply it in your own statistics too. A
+  superseded Google token is not refreshed, so no snapshot ends its chain when the user returns
+  after the end.
+- `IsFreeTrial` is true only for a free trial; a paid introductory price is `Introductory` but not
+  a free trial.
+- History starts at the upgrade. A grant that was stored before gets a chain with `IsLegacy = true`
+  and no `Started` event. Count it in the churn denominator when its grant gave access at the start
+  of the period, never as a new subscription.
+
+Transactions:
+
+- PostgreSQL and SQL Server: the store locks the chain row until the end of the transaction (your
+  transaction when there is one, else its own). Two snapshots of one subscription wait for each
+  other; other subscriptions do not wait.
+- SQLite: start your own transaction with `BEGIN IMMEDIATE`. `Database.BeginTransactionAsync()`
+  does this by default; do not use a deferred transaction (`BEGIN` or `deferred: true`) around a
+  store call. A deferred transaction takes the write lock only at its first write, so a second
+  writer can read the same chain first, and SQLite then ends one of them with `SQLITE_BUSY`.
+  Without your transaction, the store opens its own `BEGIN IMMEDIATE` transaction.
+
 #### Admin tools
 
 An admin tool that shows the grants of one user and edits the catalog uses these calls:

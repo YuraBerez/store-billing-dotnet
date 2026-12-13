@@ -225,6 +225,7 @@ Model:
 | `StoreGrant` | One store subscription or purchase bound to one subject, unique on (`Store`, `StoreKey`); keeps line items, not entitlement keys |
 | `ManualGrant` | An entitlement given by hand for a window (`StartsAt` inclusive, `EndsAt` exclusive), with who and why; revoked once |
 | `IEntitlementStore`, `IEntitlementCatalogStore` | Storage contracts; in-memory implementations ship in the package (one instance only, data lost on restart) |
+| `SubscriptionChain`, `SubscriptionEvent`, `ISubscriptionEventQueries` | The subscription event history (ADR-0010): one chain for each subscription of one subject and append-only events, recorded by `IEntitlementStore.ApplyStoreGrantAsync` from the difference between the stored grant and the newer snapshot. Optional queries; both shipped stores implement them |
 | `IEntitlementAdminQueries`, `ObservedProduct` | Optional queries over all subjects for an admin tool: the products in the store grants, and the number of subjects with a manual grant of a key or with access through a set of products. Both shipped stores implement it |
 
 Read-time rule (`GetAccessAsync`, `HasFeatureAsync`, `HasEntitlementAsync`):
@@ -309,12 +310,15 @@ came from the same dialect. A provider package depends on the core with an exact
 | `store_grants` | One row for each `StoreGrant`; line items as JSON (`items`); unique `(store, store_key)`; indexes on the subject, the subject `WHERE superseded_by IS NULL` (read path) and `(expires_at, observed_at)` (reconciliation) |
 | `manual_grants` | One row for each `ManualGrant`; index on the subject |
 | `catalog` | One row (`id = 1`): `version` and the definitions as JSON |
+| `subscription_chains` | One row for each `SubscriptionChain`; unique `(store, chain_id)` (the lock key); indexes on `started_at` and `ended_at` |
+| `subscription_events` | One row for each `SubscriptionEvent`; `chain_row_id` is the `id` of its chain row; unique `(chain_row_id, type, occurred_at)` (a redelivery inserts nothing); index on `(type, occurred_at)` |
 
 | Write | PostgreSQL | SQL Server | SQLite |
 |---|---|---|---|
 | Store grant compare-and-set | `INSERT … ON CONFLICT … DO UPDATE … WHERE … RETURNING (xmax = 0)` | batch: `INSERT` in `TRY`; on a duplicate key (2601, 2627) the conditional `UPDATE`; result in an output parameter | `INSERT … ON CONFLICT … DO UPDATE … WHERE … RETURNING (id = new id)` |
 | Manual grant, catalog seed | `INSERT … ON CONFLICT DO NOTHING` | `INSERT` in `TRY`, duplicate caught | `INSERT … ON CONFLICT DO NOTHING` |
 | Subject deletion | one statement (writable CTE) | batch with its own transaction when `@@TRANCOUNT = 0` (`XACT_ABORT ON`); grants deleted through the unique key | two statements in a transaction of the store when the host has none |
+| Subscription grant with history (one transaction: the host's, else the store's) | chain row `INSERT … ON CONFLICT DO NOTHING`, `SELECT … FOR UPDATE`, the compare-and-set, events `INSERT … ON CONFLICT DO NOTHING`, chain `UPDATE` | the same with an insert in `TRY` and `SELECT … WITH (UPDLOCK, HOLDLOCK, ROWLOCK)` | the same without a row lock; the store's transaction is `BEGIN IMMEDIATE` |
 | Supersede, revoke, catalog save | conditional `UPDATE` (LINQ `ExecuteUpdate`) | the same | the same |
 
 SQL Server batches set `XACT_ABORT OFF` for their own scope, so a caught duplicate does not end the
