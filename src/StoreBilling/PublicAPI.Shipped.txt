@@ -269,3 +269,5 @@ static StoreBilling.SubscriptionSnapshot.operator ==(StoreBilling.SubscriptionSn
 virtual StoreBilling.StoreNotification.EqualityContract.get -> System.Type!
 virtual StoreBilling.StoreNotification.Equals(StoreBilling.StoreNotification? other) -> bool
 virtual StoreBilling.StoreNotification.PrintMembers(System.Text.StringBuilder! builder) -> bool
+StoreBilling.SubscriptionSnapshot.IsFreeTrial.get -> bool
+StoreBilling.SubscriptionSnapshot.IsFreeTrial.init -> void

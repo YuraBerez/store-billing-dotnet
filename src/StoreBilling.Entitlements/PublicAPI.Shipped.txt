@@ -362,3 +362,236 @@ static StoreBilling.Entitlements.ProductRef.operator !=(StoreBilling.Entitlement
 static StoreBilling.Entitlements.ProductRef.operator ==(StoreBilling.Entitlements.ProductRef? left, StoreBilling.Entitlements.ProductRef? right) -> bool
 static StoreBilling.Entitlements.StoreGrant.operator !=(StoreBilling.Entitlements.StoreGrant? left, StoreBilling.Entitlements.StoreGrant? right) -> bool
 static StoreBilling.Entitlements.StoreGrant.operator ==(StoreBilling.Entitlements.StoreGrant? left, StoreBilling.Entitlements.StoreGrant? right) -> bool
+StoreBilling.Entitlements.ActiveSubscriptions
+StoreBilling.Entitlements.ActiveSubscriptions.<Clone>$() -> StoreBilling.Entitlements.ActiveSubscriptions!
+StoreBilling.Entitlements.ActiveSubscriptions.ActiveSubscriptions(System.Collections.Generic.IReadOnlyDictionary<StoreBilling.Store, int>! ByStore, int Subjects) -> void
+StoreBilling.Entitlements.ActiveSubscriptions.ByStore.get -> System.Collections.Generic.IReadOnlyDictionary<StoreBilling.Store, int>!
+StoreBilling.Entitlements.ActiveSubscriptions.ByStore.init -> void
+StoreBilling.Entitlements.ActiveSubscriptions.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<StoreBilling.Store, int>! ByStore, out int Subjects) -> void
+StoreBilling.Entitlements.ActiveSubscriptions.Equals(StoreBilling.Entitlements.ActiveSubscriptions? other) -> bool
+StoreBilling.Entitlements.ActiveSubscriptions.Subjects.get -> int
+StoreBilling.Entitlements.ActiveSubscriptions.Subjects.init -> void
+StoreBilling.Entitlements.DailyStatistics
+StoreBilling.Entitlements.DailyStatistics.<Clone>$() -> StoreBilling.Entitlements.DailyStatistics!
+StoreBilling.Entitlements.DailyStatistics.AutoRenewDisabled.get -> int
+StoreBilling.Entitlements.DailyStatistics.AutoRenewDisabled.init -> void
+StoreBilling.Entitlements.DailyStatistics.AutoRenewEnabled.get -> int
+StoreBilling.Entitlements.DailyStatistics.AutoRenewEnabled.init -> void
+StoreBilling.Entitlements.DailyStatistics.DailyStatistics(System.DateOnly Day, System.DateTimeOffset StartsAt, System.DateTimeOffset EndsAt, int Started, int StartedTrials, int Resubscribed, int AutoRenewDisabled, int AutoRenewEnabled, int Expired, int Lost, int TrialCohort, int TrialConverted) -> void
+StoreBilling.Entitlements.DailyStatistics.Day.get -> System.DateOnly
+StoreBilling.Entitlements.DailyStatistics.Day.init -> void
+StoreBilling.Entitlements.DailyStatistics.Deconstruct(out System.DateOnly Day, out System.DateTimeOffset StartsAt, out System.DateTimeOffset EndsAt, out int Started, out int StartedTrials, out int Resubscribed, out int AutoRenewDisabled, out int AutoRenewEnabled, out int Expired, out int Lost, out int TrialCohort, out int TrialConverted) -> void
+StoreBilling.Entitlements.DailyStatistics.EndsAt.get -> System.DateTimeOffset
+StoreBilling.Entitlements.DailyStatistics.EndsAt.init -> void
+StoreBilling.Entitlements.DailyStatistics.Equals(StoreBilling.Entitlements.DailyStatistics? other) -> bool
+StoreBilling.Entitlements.DailyStatistics.Expired.get -> int
+StoreBilling.Entitlements.DailyStatistics.Expired.init -> void
+StoreBilling.Entitlements.DailyStatistics.Lost.get -> int
+StoreBilling.Entitlements.DailyStatistics.Lost.init -> void
+StoreBilling.Entitlements.DailyStatistics.Resubscribed.get -> int
+StoreBilling.Entitlements.DailyStatistics.Resubscribed.init -> void
+StoreBilling.Entitlements.DailyStatistics.Started.get -> int
+StoreBilling.Entitlements.DailyStatistics.Started.init -> void
+StoreBilling.Entitlements.DailyStatistics.StartedTrials.get -> int
+StoreBilling.Entitlements.DailyStatistics.StartedTrials.init -> void
+StoreBilling.Entitlements.DailyStatistics.StartsAt.get -> System.DateTimeOffset
+StoreBilling.Entitlements.DailyStatistics.StartsAt.init -> void
+StoreBilling.Entitlements.DailyStatistics.TrialCohort.get -> int
+StoreBilling.Entitlements.DailyStatistics.TrialCohort.init -> void
+StoreBilling.Entitlements.DailyStatistics.TrialConverted.get -> int
+StoreBilling.Entitlements.DailyStatistics.TrialConverted.init -> void
+StoreBilling.Entitlements.DailyStatisticsQuery
+StoreBilling.Entitlements.DailyStatisticsQuery.<Clone>$() -> StoreBilling.Entitlements.DailyStatisticsQuery!
+StoreBilling.Entitlements.DailyStatisticsQuery.DailyStatisticsQuery() -> void
+StoreBilling.Entitlements.DailyStatisticsQuery.Environments.get -> StoreBilling.StoreEnvironments
+StoreBilling.Entitlements.DailyStatisticsQuery.Environments.init -> void
+StoreBilling.Entitlements.DailyStatisticsQuery.Equals(StoreBilling.Entitlements.DailyStatisticsQuery? other) -> bool
+StoreBilling.Entitlements.DailyStatisticsQuery.From.get -> System.DateOnly
+StoreBilling.Entitlements.DailyStatisticsQuery.From.init -> void
+StoreBilling.Entitlements.DailyStatisticsQuery.Now.get -> System.DateTimeOffset
+StoreBilling.Entitlements.DailyStatisticsQuery.Now.init -> void
+StoreBilling.Entitlements.DailyStatisticsQuery.Store.get -> StoreBilling.Store?
+StoreBilling.Entitlements.DailyStatisticsQuery.Store.init -> void
+StoreBilling.Entitlements.DailyStatisticsQuery.TimeZone.get -> System.TimeZoneInfo!
+StoreBilling.Entitlements.DailyStatisticsQuery.TimeZone.init -> void
+StoreBilling.Entitlements.DailyStatisticsQuery.To.get -> System.DateOnly
+StoreBilling.Entitlements.DailyStatisticsQuery.To.init -> void
+StoreBilling.Entitlements.DailyStatisticsQuery.TrialConversionWindow.get -> System.TimeSpan
+StoreBilling.Entitlements.DailyStatisticsQuery.TrialConversionWindow.init -> void
+StoreBilling.Entitlements.IEntitlementStore.ApplyStoreGrantAsync(StoreBilling.Entitlements.StoreGrant! grant, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.StoreGrantWriteResult>!
+StoreBilling.Entitlements.ISubscriptionEventQueries
+StoreBilling.Entitlements.ISubscriptionEventQueries.FindSubscriptionChainAsync(StoreBilling.Store store, string! chainId, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.SubscriptionChain?>!
+StoreBilling.Entitlements.ISubscriptionEventQueries.ListSubscriptionEventsAsync(StoreBilling.Store store, string! chainId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.SubscriptionEvent!>!>!
+StoreBilling.Entitlements.ISubscriptionStatisticsQueries
+StoreBilling.Entitlements.ISubscriptionStatisticsQueries.GetActiveSubscriptionsAsync(StoreBilling.StoreEnvironments environments, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ActiveSubscriptions!>!
+StoreBilling.Entitlements.ISubscriptionStatisticsQueries.GetDailyStatisticsAsync(StoreBilling.Entitlements.DailyStatisticsQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.DailyStatistics!>!>!
+StoreBilling.Entitlements.ISubscriptionStatisticsQueries.GetPeriodStatisticsAsync(StoreBilling.Entitlements.PeriodStatisticsQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.SubscriptionPeriodStatistics!>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.ApplyStoreGrantAsync(StoreBilling.Entitlements.StoreGrant! grant, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.StoreGrantWriteResult>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.FindSubscriptionChainAsync(StoreBilling.Store store, string! chainId, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.SubscriptionChain?>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.GetActiveSubscriptionsAsync(StoreBilling.StoreEnvironments environments, System.DateTimeOffset now, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.ActiveSubscriptions!>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.GetDailyStatisticsAsync(StoreBilling.Entitlements.DailyStatisticsQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.DailyStatistics!>!>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.GetPeriodStatisticsAsync(StoreBilling.Entitlements.PeriodStatisticsQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Entitlements.SubscriptionPeriodStatistics!>!
+StoreBilling.Entitlements.InMemoryEntitlementStore.ListSubscriptionEventsAsync(StoreBilling.Store store, string! chainId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<StoreBilling.Entitlements.SubscriptionEvent!>!>!
+StoreBilling.Entitlements.PeriodStatisticsQuery
+StoreBilling.Entitlements.PeriodStatisticsQuery.<Clone>$() -> StoreBilling.Entitlements.PeriodStatisticsQuery!
+StoreBilling.Entitlements.PeriodStatisticsQuery.Environments.get -> StoreBilling.StoreEnvironments
+StoreBilling.Entitlements.PeriodStatisticsQuery.Environments.init -> void
+StoreBilling.Entitlements.PeriodStatisticsQuery.Equals(StoreBilling.Entitlements.PeriodStatisticsQuery? other) -> bool
+StoreBilling.Entitlements.PeriodStatisticsQuery.From.get -> System.DateTimeOffset
+StoreBilling.Entitlements.PeriodStatisticsQuery.From.init -> void
+StoreBilling.Entitlements.PeriodStatisticsQuery.Now.get -> System.DateTimeOffset
+StoreBilling.Entitlements.PeriodStatisticsQuery.Now.init -> void
+StoreBilling.Entitlements.PeriodStatisticsQuery.PeriodStatisticsQuery() -> void
+StoreBilling.Entitlements.PeriodStatisticsQuery.Store.get -> StoreBilling.Store?
+StoreBilling.Entitlements.PeriodStatisticsQuery.Store.init -> void
+StoreBilling.Entitlements.PeriodStatisticsQuery.To.get -> System.DateTimeOffset
+StoreBilling.Entitlements.PeriodStatisticsQuery.To.init -> void
+StoreBilling.Entitlements.PeriodStatisticsQuery.TrialConversionWindow.get -> System.TimeSpan
+StoreBilling.Entitlements.PeriodStatisticsQuery.TrialConversionWindow.init -> void
+StoreBilling.Entitlements.StoreGrant.AutoRenews.get -> bool?
+StoreBilling.Entitlements.StoreGrant.AutoRenews.init -> void
+StoreBilling.Entitlements.StoreGrant.ChainId.get -> string?
+StoreBilling.Entitlements.StoreGrant.ChainId.init -> void
+StoreBilling.Entitlements.StoreGrant.IsFreeTrial.get -> bool?
+StoreBilling.Entitlements.StoreGrant.IsFreeTrial.init -> void
+StoreBilling.Entitlements.StoreGrant.OfferType.get -> StoreBilling.OfferType?
+StoreBilling.Entitlements.StoreGrant.OfferType.init -> void
+StoreBilling.Entitlements.StoreGrant.StartedAt.get -> System.DateTimeOffset?
+StoreBilling.Entitlements.StoreGrant.StartedAt.init -> void
+StoreBilling.Entitlements.SubscriptionChain
+StoreBilling.Entitlements.SubscriptionChain.<Clone>$() -> StoreBilling.Entitlements.SubscriptionChain!
+StoreBilling.Entitlements.SubscriptionChain.AutoRenewOffAt.get -> System.DateTimeOffset?
+StoreBilling.Entitlements.SubscriptionChain.AutoRenewOffAt.init -> void
+StoreBilling.Entitlements.SubscriptionChain.ChainId.get -> string!
+StoreBilling.Entitlements.SubscriptionChain.ChainId.init -> void
+StoreBilling.Entitlements.SubscriptionChain.EndReason.get -> StoreBilling.Entitlements.SubscriptionEndReason?
+StoreBilling.Entitlements.SubscriptionChain.EndReason.init -> void
+StoreBilling.Entitlements.SubscriptionChain.EndedAt.get -> System.DateTimeOffset?
+StoreBilling.Entitlements.SubscriptionChain.EndedAt.init -> void
+StoreBilling.Entitlements.SubscriptionChain.Environment.get -> StoreBilling.StoreEnvironment
+StoreBilling.Entitlements.SubscriptionChain.Environment.init -> void
+StoreBilling.Entitlements.SubscriptionChain.Equals(StoreBilling.Entitlements.SubscriptionChain? other) -> bool
+StoreBilling.Entitlements.SubscriptionChain.FirstIsFreeTrial.get -> bool?
+StoreBilling.Entitlements.SubscriptionChain.FirstIsFreeTrial.init -> void
+StoreBilling.Entitlements.SubscriptionChain.FirstOfferType.get -> StoreBilling.OfferType?
+StoreBilling.Entitlements.SubscriptionChain.FirstOfferType.init -> void
+StoreBilling.Entitlements.SubscriptionChain.HeadStoreKey.get -> string!
+StoreBilling.Entitlements.SubscriptionChain.HeadStoreKey.init -> void
+StoreBilling.Entitlements.SubscriptionChain.IsLegacy.get -> bool
+StoreBilling.Entitlements.SubscriptionChain.IsLegacy.init -> void
+StoreBilling.Entitlements.SubscriptionChain.LastEventAt.get -> System.DateTimeOffset?
+StoreBilling.Entitlements.SubscriptionChain.LastEventAt.init -> void
+StoreBilling.Entitlements.SubscriptionChain.StartedAt.get -> System.DateTimeOffset?
+StoreBilling.Entitlements.SubscriptionChain.StartedAt.init -> void
+StoreBilling.Entitlements.SubscriptionChain.Store.get -> StoreBilling.Store
+StoreBilling.Entitlements.SubscriptionChain.Store.init -> void
+StoreBilling.Entitlements.SubscriptionChain.SubscriptionChain() -> void
+StoreBilling.Entitlements.SubscriptionEndReason
+StoreBilling.Entitlements.SubscriptionEndReason.BillingFailure = 1 -> StoreBilling.Entitlements.SubscriptionEndReason
+StoreBilling.Entitlements.SubscriptionEndReason.Cancelled = 0 -> StoreBilling.Entitlements.SubscriptionEndReason
+StoreBilling.Entitlements.SubscriptionEndReason.Other = 4 -> StoreBilling.Entitlements.SubscriptionEndReason
+StoreBilling.Entitlements.SubscriptionEndReason.Refunded = 2 -> StoreBilling.Entitlements.SubscriptionEndReason
+StoreBilling.Entitlements.SubscriptionEndReason.Revoked = 3 -> StoreBilling.Entitlements.SubscriptionEndReason
+StoreBilling.Entitlements.SubscriptionEvent
+StoreBilling.Entitlements.SubscriptionEvent.<Clone>$() -> StoreBilling.Entitlements.SubscriptionEvent!
+StoreBilling.Entitlements.SubscriptionEvent.AutoRenews.get -> bool
+StoreBilling.Entitlements.SubscriptionEvent.AutoRenews.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.ChainId.get -> string!
+StoreBilling.Entitlements.SubscriptionEvent.ChainId.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.EndReason.get -> StoreBilling.Entitlements.SubscriptionEndReason?
+StoreBilling.Entitlements.SubscriptionEvent.EndReason.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.Environment.get -> StoreBilling.StoreEnvironment
+StoreBilling.Entitlements.SubscriptionEvent.Environment.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.Equals(StoreBilling.Entitlements.SubscriptionEvent? other) -> bool
+StoreBilling.Entitlements.SubscriptionEvent.ExpiresAt.get -> System.DateTimeOffset?
+StoreBilling.Entitlements.SubscriptionEvent.ExpiresAt.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.IsFreeTrial.get -> bool
+StoreBilling.Entitlements.SubscriptionEvent.IsFreeTrial.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.ObservedAt.get -> System.DateTimeOffset
+StoreBilling.Entitlements.SubscriptionEvent.ObservedAt.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.OccurredAt.get -> System.DateTimeOffset
+StoreBilling.Entitlements.SubscriptionEvent.OccurredAt.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.OfferType.get -> StoreBilling.OfferType
+StoreBilling.Entitlements.SubscriptionEvent.OfferType.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.ProductId.get -> string?
+StoreBilling.Entitlements.SubscriptionEvent.ProductId.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.Store.get -> StoreBilling.Store
+StoreBilling.Entitlements.SubscriptionEvent.Store.init -> void
+StoreBilling.Entitlements.SubscriptionEvent.SubscriptionEvent() -> void
+StoreBilling.Entitlements.SubscriptionEvent.Type.get -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEvent.Type.init -> void
+StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.AutoRenewDisabled = 3 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.AutoRenewEnabled = 4 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.Expired = 9 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.GracePeriodEntered = 6 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.OnHold = 7 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.PlanChanged = 5 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.Recovered = 8 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.Refunded = 10 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.Renewed = 1 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.Resubscribed = 2 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.Revoked = 11 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionEventType.Started = 0 -> StoreBilling.Entitlements.SubscriptionEventType
+StoreBilling.Entitlements.SubscriptionPeriodStatistics
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.<Clone>$() -> StoreBilling.Entitlements.SubscriptionPeriodStatistics!
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.ActiveAtStart.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.ActiveAtStart.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.AutoRenewDisabled.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.AutoRenewDisabled.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.AutoRenewEnabled.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.AutoRenewEnabled.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Churned.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Churned.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Deconstruct(out int Started, out int StartedTrials, out int Resubscribed, out int AutoRenewDisabled, out int AutoRenewEnabled, out int Expired, out int Lost, out int ActiveAtStart, out int Churned, out int TrialCohort, out int TrialConverted) -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Equals(StoreBilling.Entitlements.SubscriptionPeriodStatistics? other) -> bool
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Expired.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Expired.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Lost.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Lost.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Resubscribed.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Resubscribed.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Started.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.Started.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.StartedTrials.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.StartedTrials.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.SubscriptionPeriodStatistics(int Started, int StartedTrials, int Resubscribed, int AutoRenewDisabled, int AutoRenewEnabled, int Expired, int Lost, int ActiveAtStart, int Churned, int TrialCohort, int TrialConverted) -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.TrialCohort.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.TrialCohort.init -> void
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.TrialConverted.get -> int
+StoreBilling.Entitlements.SubscriptionPeriodStatistics.TrialConverted.init -> void
+override StoreBilling.Entitlements.ActiveSubscriptions.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.ActiveSubscriptions.GetHashCode() -> int
+override StoreBilling.Entitlements.ActiveSubscriptions.ToString() -> string!
+override StoreBilling.Entitlements.DailyStatistics.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.DailyStatistics.GetHashCode() -> int
+override StoreBilling.Entitlements.DailyStatistics.ToString() -> string!
+override StoreBilling.Entitlements.DailyStatisticsQuery.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.DailyStatisticsQuery.GetHashCode() -> int
+override StoreBilling.Entitlements.DailyStatisticsQuery.ToString() -> string!
+override StoreBilling.Entitlements.PeriodStatisticsQuery.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.PeriodStatisticsQuery.GetHashCode() -> int
+override StoreBilling.Entitlements.PeriodStatisticsQuery.ToString() -> string!
+override StoreBilling.Entitlements.SubscriptionChain.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.SubscriptionChain.GetHashCode() -> int
+override StoreBilling.Entitlements.SubscriptionChain.ToString() -> string!
+override StoreBilling.Entitlements.SubscriptionEvent.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.SubscriptionEvent.GetHashCode() -> int
+override StoreBilling.Entitlements.SubscriptionEvent.ToString() -> string!
+override StoreBilling.Entitlements.SubscriptionPeriodStatistics.Equals(object? obj) -> bool
+override StoreBilling.Entitlements.SubscriptionPeriodStatistics.GetHashCode() -> int
+override StoreBilling.Entitlements.SubscriptionPeriodStatistics.ToString() -> string!
+static StoreBilling.Entitlements.ActiveSubscriptions.operator !=(StoreBilling.Entitlements.ActiveSubscriptions? left, StoreBilling.Entitlements.ActiveSubscriptions? right) -> bool
+static StoreBilling.Entitlements.ActiveSubscriptions.operator ==(StoreBilling.Entitlements.ActiveSubscriptions? left, StoreBilling.Entitlements.ActiveSubscriptions? right) -> bool
+static StoreBilling.Entitlements.DailyStatistics.operator !=(StoreBilling.Entitlements.DailyStatistics? left, StoreBilling.Entitlements.DailyStatistics? right) -> bool
+static StoreBilling.Entitlements.DailyStatistics.operator ==(StoreBilling.Entitlements.DailyStatistics? left, StoreBilling.Entitlements.DailyStatistics? right) -> bool
+static StoreBilling.Entitlements.DailyStatisticsQuery.operator !=(StoreBilling.Entitlements.DailyStatisticsQuery? left, StoreBilling.Entitlements.DailyStatisticsQuery? right) -> bool
+static StoreBilling.Entitlements.DailyStatisticsQuery.operator ==(StoreBilling.Entitlements.DailyStatisticsQuery? left, StoreBilling.Entitlements.DailyStatisticsQuery? right) -> bool
+static StoreBilling.Entitlements.PeriodStatisticsQuery.operator !=(StoreBilling.Entitlements.PeriodStatisticsQuery? left, StoreBilling.Entitlements.PeriodStatisticsQuery? right) -> bool
+static StoreBilling.Entitlements.PeriodStatisticsQuery.operator ==(StoreBilling.Entitlements.PeriodStatisticsQuery? left, StoreBilling.Entitlements.PeriodStatisticsQuery? right) -> bool
+static StoreBilling.Entitlements.SubscriptionChain.operator !=(StoreBilling.Entitlements.SubscriptionChain? left, StoreBilling.Entitlements.SubscriptionChain? right) -> bool
+static StoreBilling.Entitlements.SubscriptionChain.operator ==(StoreBilling.Entitlements.SubscriptionChain? left, StoreBilling.Entitlements.SubscriptionChain? right) -> bool
+static StoreBilling.Entitlements.SubscriptionEvent.operator !=(StoreBilling.Entitlements.SubscriptionEvent? left, StoreBilling.Entitlements.SubscriptionEvent? right) -> bool
+static StoreBilling.Entitlements.SubscriptionEvent.operator ==(StoreBilling.Entitlements.SubscriptionEvent? left, StoreBilling.Entitlements.SubscriptionEvent? right) -> bool
+static StoreBilling.Entitlements.SubscriptionPeriodStatistics.operator !=(StoreBilling.Entitlements.SubscriptionPeriodStatistics? left, StoreBilling.Entitlements.SubscriptionPeriodStatistics? right) -> bool
+static StoreBilling.Entitlements.SubscriptionPeriodStatistics.operator ==(StoreBilling.Entitlements.SubscriptionPeriodStatistics? left, StoreBilling.Entitlements.SubscriptionPeriodStatistics? right) -> bool
