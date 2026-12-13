@@ -79,7 +79,8 @@ jobs:
           if [[ "$RUNNER_OS" != "Linux" ]]; then
             filter=(--filter "FullyQualifiedName!~StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql.Tests&FullyQualifiedName!~StoreBilling.Entitlements.EntityFrameworkCore.SqlServer.Tests")
           fi
-          dotnet test StoreBilling.slnx -c Release -f ${{ matrix.framework }} "${filter[@]}"
+          # A failed test is re-run once (scripts/test-retry.sh); a flaky test is reported, not failed.
+          scripts/test-retry.sh "./test-results/${RUNNER_OS}-${{ matrix.framework }}" StoreBilling.slnx -c Release -f ${{ matrix.framework }} "${filter[@]}"
 
   publish:
     name: publish

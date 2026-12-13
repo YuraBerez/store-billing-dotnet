@@ -50,13 +50,14 @@ src/StoreBilling.Entitlements.EntityFrameworkCore.{PostgreSql,SqlServer,Sqlite}/
 tests/                        xUnit tests, one project per package (PostgreSQL and SQL Server tests need Docker; SQLite runs in process)
 tests/StoreBilling.Entitlements.EntityFrameworkCore.Shared/ EF Core suites compiled into each provider test project
 scripts/check-content.sh      forbidden-content check used by CI
+scripts/test-retry.sh         runs dotnet test, re-runs failed tests once (flaky-test policy)
 ```
 
 ## CI
 
 `.github/workflows/ci.yml` runs on GitHub-hosted runners: `lint` (build with warnings as
 errors + `dotnet format`), `test` (xUnit + coverage), `content-check` and `security` (gitleaks secret scan + vulnerable NuGet packages). All four are required
-on `main`. CI tests on Linux only; `cross-platform.yml` runs the tests on Linux, Windows and macOS (by hand, or on a PR that changes chain or certificate code), and `release.yml` needs them on all three before it publishes. A `v*` tag runs `release.yml`, which publishes to NuGet; only a maintainer tags.
+on `main`. Tests run through `scripts/test-retry.sh`: a failed test is re-run once, and a test that passes on the re-run is reported as flaky (job summary), not failed ([CONTRIBUTING](CONTRIBUTING.md#flaky-tests)). CI tests on Linux only; `cross-platform.yml` runs the tests on Linux, Windows and macOS (by hand, or on a PR that changes chain or certificate code), and `release.yml` needs them on all three before it publishes. A `v*` tag runs `release.yml`, which publishes to NuGet; only a maintainer tags.
 
 ## Security checks
 
