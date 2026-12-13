@@ -25,6 +25,9 @@ internal interface ISubscriptionHistoryWriter
 
     /// <summary>Removes the empty row that <see cref="LockChainAsync"/> created for a chain that is not stored.</summary>
     Task DropNewChainAsync(Store store, string chainId, CancellationToken ct);
+
+    /// <summary>Sets the chain ID of a stored grant that has none (a grant stored before the history); a stored chain ID stays.</summary>
+    Task SetGrantChainAsync(Store store, string storeKey, string chainId, CancellationToken ct);
 }
 
 /// <summary>
@@ -33,6 +36,9 @@ internal interface ISubscriptionHistoryWriter
 /// </summary>
 internal static class SubscriptionHistory
 {
+    /// <summary>How early before the end of a period a store can renew it.</summary>
+    private static readonly TimeSpan EarlyRenewal = TimeSpan.FromDays(1);
+
     /// <summary>
     /// Writes a store grant and records its events. A purchase records nothing. Lock order: the chain
     /// of the linked grant (Google Play), then the chain of the grant; a link points only to an older
@@ -51,6 +57,7 @@ internal static class SubscriptionHistory
         StoreGrant? previousHead = null;
         var locked = false;
         string? newLinkedChain = null;
+        string? legacyLinkedKey = null;
 
         if (chainId is null && LinkedKey(incoming) is { } linkedKey)
         {
@@ -68,6 +75,7 @@ internal static class SubscriptionHistory
                 {
                     (chainId, chain, previousHead, locked) = (linkedChainId, linkedChain, linked, true);
                     newLinkedChain = null;
+                    legacyLinkedKey = linked.ChainId is null ? linked.StoreKey : null;
                 }
             }
         }
@@ -84,7 +92,8 @@ internal static class SubscriptionHistory
             stored = await writer.FindGrantAsync(incoming.Store, incoming.StoreKey, ct).ConfigureAwait(false);
         }
 
-        if (chain is not null && chain.HeadStoreKey != incoming.StoreKey && stored?.ChainId is null)
+        // Only a grant that enters the chain now (new, or joined through its link) takes the head.
+        if (chain is not null && chain.HeadStoreKey != incoming.StoreKey && (stored is null || locked))
         {
             previousHead = await writer.FindGrantAsync(incoming.Store, chain.HeadStoreKey, ct).ConfigureAwait(false) ?? previousHead;
         }
@@ -100,6 +109,12 @@ internal static class SubscriptionHistory
             }
 
             return result;
+        }
+
+        if (legacyLinkedKey is not null)
+        {
+            // The old grant joins the chain that it starts, so a later snapshot of it is a non-head snapshot.
+            await writer.SetGrantChainAsync(incoming.Store, legacyLinkedKey, chainId, ct).ConfigureAwait(false);
         }
 
         if (change.Chain is not null)
@@ -141,15 +156,16 @@ internal static class SubscriptionHistory
     /// <summary>The new chain row and the events of a snapshot; <see cref="Change.Chain"/> is <see langword="null"/> when nothing changes.</summary>
     /// <param name="stored">The stored grant of the snapshot, if any.</param>
     /// <param name="chain">The stored chain of <see cref="StoreGrant.ChainId"/> of <paramref name="incoming"/>, if any.</param>
-    /// <param name="previousHead">The head grant before a new grant joins the chain, if any.</param>
+    /// <param name="previousHead">The head grant before a new grant joins the chain, if any; only a grant that enters the chain now has one.</param>
     /// <param name="incoming">The grant of the snapshot, with its chain ID.</param>
     public static Change Compute(StoreGrant? stored, SubscriptionChain? chain, StoreGrant? previousHead, StoreGrant incoming)
     {
         var chainId = incoming.ChainId!;
-        var newGrant = stored?.ChainId is null;
-        if (chain is not null && chain.HeadStoreKey != incoming.StoreKey && !newGrant)
+        var enters = stored is null || (stored.ChainId is null && previousHead is not null);
+        if (chain is not null && chain.HeadStoreKey != incoming.StoreKey && !enters)
         {
-            // Not the head: the grant changes, the chain does not (an upgraded old token that expires is not churn).
+            // Not the head, with or without a stored chain ID: the grant changes, the chain does not
+            // (an upgraded old token that expires is not churn, and it never takes the head back).
             return new Change([], null);
         }
 
@@ -222,9 +238,14 @@ internal static class SubscriptionHistory
             events.Add(Event(incoming, SubscriptionEventType.Recovered, observed));
         }
 
+        var planChanged = before.ChainId is not null && before.Items.Count > 0 && !Plans(before).SetEquals(Plans(incoming));
+
+        // A plan change that moves the end before the old period ends (an upgrade, a reset period) is
+        // not a renewal. A renewal can come up to one day before the end (App Store early renewal).
         if (!joins && !resubscribed && now == SubscriptionStatus.Active
             && (was == SubscriptionStatus.Active || failing)
-            && before.ExpiresAt is { } previousEnd && incoming.ExpiresAt > previousEnd)
+            && before.ExpiresAt is { } previousEnd && incoming.ExpiresAt > previousEnd
+            && !(planChanged && previousEnd > observed + EarlyRenewal))
         {
             events.Add(Event(incoming, SubscriptionEventType.Renewed, previousEnd));
         }
@@ -236,7 +257,7 @@ internal static class SubscriptionHistory
             chain = chain with { AutoRenewOffAt = renews ? null : observed };
         }
 
-        if (before.ChainId is not null && before.Items.Count > 0 && !Plans(before).SetEquals(Plans(incoming)))
+        if (planChanged)
         {
             events.Add(Event(incoming, SubscriptionEventType.PlanChanged, observed));
         }

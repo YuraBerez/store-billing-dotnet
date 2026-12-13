@@ -205,6 +205,25 @@ public abstract class SubscriptionEventContract
     }
 
     [Fact]
+    public async Task An_upgrade_before_the_old_end_is_a_plan_change_only_and_a_plan_change_at_the_renewal_is_both()
+    {
+        var store = await CreateStoreAsync();
+        await store.ApplyStoreGrantAsync(AppStore());
+        var yearly = new LineItem { ProductId = "premium_yearly" };
+
+        await store.ApplyStoreGrantAsync(AppStore(1) with { Items = [yearly], ExpiresAt = TestData.T0.AddDays(365) });
+        Assert.Equal([SubscriptionEventType.Started, SubscriptionEventType.PlanChanged], (await Events(store, Key)).Select(e => e.Type));
+
+        // An early renewal less than one day before the end, with a plan change, is a renewal too.
+        var renewedAt = TestData.T0.AddDays(365);
+        await store.ApplyStoreGrantAsync(AppStore((int)(renewedAt - TestData.T0).TotalMinutes - 60) with { ExpiresAt = renewedAt.AddDays(30) });
+        var events = await Events(store, Key);
+        Assert.Equal(4, events.Count);
+        Assert.Contains(events, e => e.Type == SubscriptionEventType.Renewed && e.OccurredAt == renewedAt);
+        Assert.Equal(2, events.Count(e => e.Type == SubscriptionEventType.PlanChanged));
+    }
+
+    [Fact]
     public async Task A_purchase_records_no_history()
     {
         var store = await CreateStoreAsync();
@@ -245,6 +264,34 @@ public abstract class SubscriptionEventContract
         await store.ApplyStoreGrantAsync(Google(OldToken, 2) with { SubscriptionStatus = SubscriptionStatus.Expired, AutoRenews = false });
         Assert.Equal(2, (await Events(store, OldToken, Store.GooglePlay)).Count);
         Assert.Null((await Chain(store, OldToken, Store.GooglePlay)).EndedAt);
+    }
+
+    [Fact]
+    public async Task A_google_upgrade_from_a_legacy_token_keeps_the_chain_when_the_old_token_changes_later()
+    {
+        var store = await CreateStoreAsync();
+        await store.UpsertStoreGrantAsync(Google(OldToken));
+
+        await store.ApplyStoreGrantAsync(Google(NewToken, 1) with { LinkedStoreKey = OldToken, Items = [new LineItem { ProductId = "premium", PlanId = "yearly" }] });
+
+        // The old grant joins the chain at once: it is not a second chain without an ID.
+        Assert.Equal(OldToken, (await store.FindStoreGrantAsync(Store.GooglePlay, OldToken))!.ChainId);
+        Assert.Equal(OldToken, (await store.FindStoreGrantAsync(Store.GooglePlay, NewToken))!.ChainId);
+        Assert.True((await Chain(store, OldToken, Store.GooglePlay)).IsLegacy);
+
+        // A later snapshot and the end of the old token do not take the head back or end the chain.
+        await store.ApplyStoreGrantAsync(Google(OldToken, 2));
+        await store.ApplyStoreGrantAsync(Google(OldToken, 3) with { SubscriptionStatus = SubscriptionStatus.Expired, AutoRenews = false });
+        var chain = await Chain(store, OldToken, Store.GooglePlay);
+        Assert.Equal(NewToken, chain.HeadStoreKey);
+        Assert.Null(chain.EndedAt);
+        Assert.Empty(await Events(store, OldToken, Store.GooglePlay));
+
+        await store.ApplyStoreGrantAsync(Google(NewToken, 4) with { LinkedStoreKey = OldToken, Items = [new LineItem { ProductId = "premium", PlanId = "yearly" }], ExpiresAt = End.AddDays(365) });
+        var renewed = Assert.Single(await Events(store, OldToken, Store.GooglePlay));
+        Assert.Equal(SubscriptionEventType.Renewed, renewed.Type);
+        Assert.Equal(End, renewed.OccurredAt);
+        Assert.Null(await Queries(store).FindSubscriptionChainAsync(Store.GooglePlay, NewToken, TestData.T0));
     }
 
     [Fact]

@@ -335,6 +335,8 @@ Rules that a statistics query must know:
 - `OccurredAt` is the store time of the change: the subscription start for `Started`, the start of
   the new period (the old `ExpiresAt`) for `Renewed`, the end of access for `GracePeriodEntered`,
   `OnHold` and `Expired`, else the snapshot time.
+- A plan change that moves the end while more than one day of the old period is left (an upgrade,
+  or a Stripe plan change that resets the period) records only `PlanChanged`, not `Renewed`.
 - `OnHold` is a loss of access, not an end. `Expired`, `Refunded` and `Revoked` end the chain.
   `EndReason`: `Cancelled` (auto-renew was off), `BillingFailure` (auto-renew was on), `Refunded`,
   `Revoked`, or `Other` (not known, for a grant stored before the history).

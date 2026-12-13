@@ -336,5 +336,15 @@ public sealed class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAd
         }
 
         public Task DropNewChainAsync(Store store, string chainId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task SetGrantChainAsync(Store store, string storeKey, string chainId, CancellationToken ct)
+        {
+            if (owner.storeGrants.TryGetValue((store, storeKey), out var grant) && grant.ChainId is null)
+            {
+                owner.storeGrants[(store, storeKey)] = grant with { ChainId = chainId };
+            }
+
+            return Task.CompletedTask;
+        }
     }
 }

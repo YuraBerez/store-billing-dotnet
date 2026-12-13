@@ -476,5 +476,10 @@ public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEnti
                 await owner.context.Set<SubscriptionChainEntity>().Where(c => c.Id == id).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             }
         }
+
+        public async Task SetGrantChainAsync(Store store, string storeKey, string chainId, CancellationToken ct) =>
+            await owner.StoreGrants
+                .Where(g => g.Store == store && g.StoreKey == storeKey && g.ChainId == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(g => g.ChainId, chainId), ct).ConfigureAwait(false);
     }
 }
