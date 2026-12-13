@@ -6,6 +6,18 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
+### Upgrade notes
+
+- The EF Core stores need one host migration (two new tables, five nullable columns): run
+  `dotnet ef migrations add` after you update. The packages ship no migrations (ADR-0007). The
+  migration only adds; it changes no data. See "Update from 1.0" in the README.
+- On SQLite, a host transaction must be `BEGIN IMMEDIATE` (the default of
+  `Database.BeginTransaction`).
+- A host `IEntitlementStore` compiles without a change: `ApplyStoreGrantAsync` has a default body.
+  Such a store records no history.
+
 ### Added
 
 - Entitlements: an append-only subscription event history (ADR-0010). `IEntitlementService`
@@ -457,7 +469,8 @@ First release.
   handler, body included, and fail with `HttpRequestException` (inner `TimeoutException`), so the
   OAuth token refresh of `Google.Apis.Auth` does not try a timed-out request three times.
 
-[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/YuraBerez/store-billing-dotnet/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/YuraBerez/store-billing-dotnet/compare/v0.2.0...v0.2.1

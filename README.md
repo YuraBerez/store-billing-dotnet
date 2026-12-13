@@ -2,7 +2,7 @@
 
 Server-side .NET SDK for App Store, Google Play and Stripe subscriptions and purchases.
 
-> Status: 1.0.0, the first stable version. The first release was 0.1.0.
+> Status: 1.1.0. 1.0.0 was the first stable version. The first release was 0.1.0.
 
 ## Why
 
@@ -32,15 +32,15 @@ Targets .NET 8 and .NET 10.
 Install the package of each store you use. Each one brings `StoreBilling`.
 
 ```bash
-dotnet add package StoreBilling.AppStore --version 1.0.0
-dotnet add package StoreBilling.GooglePlay --version 1.0.0
-dotnet add package StoreBilling.Stripe --version 1.0.0
+dotnet add package StoreBilling.AppStore --version 1.1.0
+dotnet add package StoreBilling.GooglePlay --version 1.1.0
+dotnet add package StoreBilling.Stripe --version 1.1.0
 ```
 
 Add the optional entitlements layer when you want access rules and grants:
 
 ```bash
-dotnet add package StoreBilling.Entitlements --version 1.0.0
+dotnet add package StoreBilling.Entitlements --version 1.1.0
 dotnet add package StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql # or .SqlServer, .Sqlite
 ```
 
@@ -508,7 +508,10 @@ columns on `store_grants` (`chain_id`, `auto_renews`, `offer_type`, `is_free_tri
 1. Update all `StoreBilling.Entitlements*` packages to the same version.
 2. Run `dotnet ef migrations add AddSubscriptionEvents`. The migration only adds tables, columns
    and indexes; it changes no data.
-3. Apply the migration before the first deploy of the new version.
+3. Apply the migration before the first deploy of the new version. The packages ship no
+   migrations ([ADR-0007](docs/adr/0007-ef-core-storage-in-host-dbcontext.md)).
+4. On SQLite, start a host transaction with `BEGIN IMMEDIATE` (the default of
+   `Database.BeginTransaction`).
 
 Grants that are already stored get a legacy chain at their next write (no `Started` event).
 
