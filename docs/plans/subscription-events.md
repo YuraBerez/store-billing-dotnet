@@ -40,10 +40,12 @@ Consumer: a later statistics API and admin tools that count new, renewed, reacti
 
 **Existing grants.** The new grant columns are null after the upgrade. Null is "unknown": it gives no flip, offer or plan event; the first write fills it. A stored grant without `ChainId` gets `ChainId` (rule above) and a chain row with `IsLegacy = true`, `StartedAt` = grant `StartedAt` or null, and no `Started` event. The statistics API counts a legacy chain in the churn denominator when its grant gave access at the period start, and never as a new subscription.
 
-**Files / data.** Core: records, `SubscriptionEventDiff`, `ISubscriptionEventQueries`, `EntitlementService.Apply.cs`, `InMemoryEntitlementStore`, `SubscriptionSnapshot.IsFreeTrial`. Store packages: map `IsFreeTrial` (three mappers). EF core: `subscription_events`, `subscription_chains`, five new `store_grants` columns. Providers: lock and insert-or-ignore SQL. `PublicAPI.Unshipped.txt`, CHANGELOG, README, host guide, ADR-0010 (amends ADR-0006 and 0007).
-
-**Upgrade for hosts.** The package ships no migrations (ADR-0007). The host adds one migration: two new tables and five nullable columns, no data change. README and CHANGELOG give the steps; each provider's tests check the schema created from the model.
-
 **Tests.** Store contract suites (in-memory + 3 providers): the mapping table, Google replacement and resubscribe in one chain, App Store resubscribe, superseded grant gives no end event, redelivery, stale snapshot, two parallel snapshots of one chain (one event each, no lost flip), host rollback removes grant + events, legacy grant. Mapper tests for `IsFreeTrial`. Service tests for each store's snapshot shape.
 
 **Open questions.** (1) Stripe: a new subscription of the same customer after a cancellation is a new chain (no link in Stripe data). Keep that, or let the host pass a link? (2) Must a refund or revoke of a superseded (non-head) Google grant record an event, for revenue reports later?
+
+## Appendix: files and upgrade
+
+**Files / data.** Core: records, `SubscriptionEventDiff`, `ISubscriptionEventQueries`, `EntitlementService.Apply.cs`, `InMemoryEntitlementStore`, `SubscriptionSnapshot.IsFreeTrial`. Store packages: map `IsFreeTrial` (three mappers). EF core: `subscription_events`, `subscription_chains`, five new `store_grants` columns. Providers: lock and insert-or-ignore SQL. `PublicAPI.Unshipped.txt`, CHANGELOG, README, host guide, ADR-0010 (amends ADR-0006 and 0007).
+
+**Upgrade for hosts.** The package ships no migrations (ADR-0007). The host adds one migration: two new tables and five nullable columns, no data change. README and CHANGELOG give the steps; each provider's tests check the schema created from the model.
