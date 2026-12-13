@@ -1,6 +1,6 @@
 # ADR-0006: Entitlements as an optional stateful layer
 
-Status: ACCEPTED
+Status: ACCEPTED; amended by [ADR-0010](0010-subscription-event-history.md) (subscription event history)
 Date: 2026-12-04
 
 ## Context

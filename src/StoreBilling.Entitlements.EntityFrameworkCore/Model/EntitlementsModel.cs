@@ -18,6 +18,9 @@ internal static class EntitlementsModel
 
     public const int SubjectIdLength = 768;
 
+    /// <summary>The length limit of an indexed enum name column (the event type).</summary>
+    public const int EnumLength = 32;
+
     /// <exception cref="ArgumentException"><paramref name="schema"/> is empty or white space.</exception>
     public static ModelBuilder Apply(ModelBuilder modelBuilder, string? schema, string tablePrefix, EntitlementsDialect dialect)
     {
@@ -30,6 +33,8 @@ internal static class EntitlementsModel
 
         modelBuilder.Entity<StoreGrantEntity>(b => ConfigureStoreGrants(b, schema, tablePrefix + "store_grants", dialect));
         modelBuilder.Entity<ManualGrantEntity>(b => ConfigureManualGrants(b, schema, tablePrefix + "manual_grants", dialect));
+        modelBuilder.Entity<SubscriptionChainEntity>(b => ConfigureChains(b, schema, tablePrefix + "subscription_chains", dialect));
+        modelBuilder.Entity<SubscriptionEventEntity>(b => ConfigureEvents(b, schema, tablePrefix + "subscription_events", dialect));
         modelBuilder.Entity<CatalogEntity>(b =>
         {
             b.ToTable(tablePrefix + "catalog", schema);
@@ -60,6 +65,11 @@ internal static class EntitlementsModel
         dialect.ConfigureTime(b.Property(g => g.GracePeriodEndsAt).HasColumnName("grace_period_ends_at"));
         dialect.ConfigureText(b.Property(g => g.LinkedStoreKey).HasColumnName("linked_store_key"), null);
         dialect.ConfigureText(b.Property(g => g.SupersededBy).HasColumnName("superseded_by"), null);
+        dialect.ConfigureText(b.Property(g => g.ChainId).HasColumnName("chain_id"), null);
+        b.Property(g => g.AutoRenews).HasColumnName("auto_renews");
+        dialect.ConfigureText(b.Property(g => g.OfferType).HasColumnName("offer_type").HasConversion<string>(), null);
+        b.Property(g => g.IsFreeTrial).HasColumnName("is_free_trial");
+        dialect.ConfigureTime(b.Property(g => g.StartedAt).HasColumnName("started_at"));
         dialect.ConfigureTime(b.Property(g => g.ObservedAt).HasColumnName("observed_at"));
         dialect.ConfigureTime(b.Property(g => g.UpdatedAt).HasColumnName("updated_at"));
 
@@ -68,6 +78,55 @@ internal static class EntitlementsModel
         b.HasIndex(g => new { g.SubjectType, g.SubjectId }, "ix_" + table + "_subject");
         b.HasIndex(g => new { g.SubjectType, g.SubjectId }, "ix_" + table + "_subject_active").HasFilter("\"superseded_by\" IS NULL");
         b.HasIndex(g => new { g.ExpiresAt, g.ObservedAt }, "ix_" + table + "_refresh");
+    }
+
+    private static void ConfigureChains(EntityTypeBuilder<SubscriptionChainEntity> b, string? schema, string table, EntitlementsDialect dialect)
+    {
+        b.ToTable(table, schema);
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+        dialect.ConfigureText(b.Property(c => c.Store).HasColumnName("store").HasConversion<string>(), StoreLength);
+        dialect.ConfigureText(b.Property(c => c.Environment).HasColumnName("environment").HasConversion<string>(), null);
+        dialect.ConfigureText(b.Property(c => c.ChainId).HasColumnName("chain_id"), StoreKeyLength);
+        dialect.ConfigureText(b.Property(c => c.HeadStoreKey).HasColumnName("head_store_key"), null);
+        dialect.ConfigureTime(b.Property(c => c.StartedAt).HasColumnName("started_at"));
+        dialect.ConfigureText(b.Property(c => c.FirstOfferType).HasColumnName("first_offer_type").HasConversion<string>(), null);
+        b.Property(c => c.FirstIsFreeTrial).HasColumnName("first_is_free_trial");
+        dialect.ConfigureTime(b.Property(c => c.AutoRenewOffAt).HasColumnName("auto_renew_off_at"));
+        dialect.ConfigureTime(b.Property(c => c.EndedAt).HasColumnName("ended_at"));
+        dialect.ConfigureText(b.Property(c => c.EndReason).HasColumnName("end_reason").HasConversion<string>(), null);
+        dialect.ConfigureTime(b.Property(c => c.LastEventAt).HasColumnName("last_event_at"));
+        b.Property(c => c.IsLegacy).HasColumnName("is_legacy");
+
+        // The lock key of the history writes; the statistics queries read by start and end.
+        b.HasIndex(c => new { c.Store, c.ChainId }, "ux_" + table + "_chain").IsUnique();
+        b.HasIndex(c => c.StartedAt, "ix_" + table + "_started");
+        b.HasIndex(c => c.EndedAt, "ix_" + table + "_ended");
+    }
+
+    private static void ConfigureEvents(EntityTypeBuilder<SubscriptionEventEntity> b, string? schema, string table, EntitlementsDialect dialect)
+    {
+        b.ToTable(table, schema);
+        b.HasKey(e => e.Id);
+        b.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+        b.Property(e => e.ChainRowId).HasColumnName("chain_row_id");
+        dialect.ConfigureText(b.Property(e => e.Store).HasColumnName("store").HasConversion<string>(), StoreLength);
+        dialect.ConfigureText(b.Property(e => e.Environment).HasColumnName("environment").HasConversion<string>(), null);
+        dialect.ConfigureText(b.Property(e => e.ChainId).HasColumnName("chain_id"), null);
+        dialect.ConfigureText(b.Property(e => e.Type).HasColumnName("type").HasConversion<string>(), EnumLength);
+        dialect.ConfigureTime(b.Property(e => e.OccurredAt).HasColumnName("occurred_at"));
+        dialect.ConfigureTime(b.Property(e => e.ObservedAt).HasColumnName("observed_at"));
+        dialect.ConfigureText(b.Property(e => e.OfferType).HasColumnName("offer_type").HasConversion<string>(), null);
+        b.Property(e => e.IsFreeTrial).HasColumnName("is_free_trial");
+        b.Property(e => e.AutoRenews).HasColumnName("auto_renews");
+        dialect.ConfigureTime(b.Property(e => e.ExpiresAt).HasColumnName("expires_at"));
+        dialect.ConfigureText(b.Property(e => e.ProductId).HasColumnName("product_id"), null);
+        dialect.ConfigureText(b.Property(e => e.EndReason).HasColumnName("end_reason").HasConversion<string>(), null);
+
+        // The idempotency backstop (a redelivery inserts nothing) and the read of a chain; the
+        // statistics queries read by type and time.
+        b.HasIndex(e => new { e.ChainRowId, e.Type, e.OccurredAt }, "ux_" + table + "_event").IsUnique();
+        b.HasIndex(e => new { e.Type, e.OccurredAt }, "ix_" + table + "_type_time");
     }
 
     private static void ConfigureManualGrants(EntityTypeBuilder<ManualGrantEntity> b, string? schema, string table, EntitlementsDialect dialect)

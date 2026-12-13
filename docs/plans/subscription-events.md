@@ -1,6 +1,6 @@
 # Plan: subscription event history
 
-Status: PROPOSED (plan review round 2). ADR: 0010 (written with the code). Issue: tracked outside this repo.
+Status: IMPLEMENTED. ADR: [0010](../adr/0010-subscription-event-history.md). Issue: tracked outside this repo.
 Consumer: a later statistics API and admin tools that count new, renewed, reactivated and ended subscriptions.
 
 ## Implementation plan
@@ -44,7 +44,9 @@ Consumer: a later statistics API and admin tools that count new, renewed, reacti
 
 **Tests.** Store contract suites (in-memory + 3 providers): the mapping table, Google upgrade in one chain, Google new token after the end = new chain, link before and after the old end event, link when the old grant is `OnHold`, App Store resubscribe in one chain, superseded grant gives no end event, redelivery, stale snapshot, two parallel snapshots of one chain (one event each, no lost flip), host rollback removes grant + events, legacy grant. Mapper tests for `IsFreeTrial`. Service tests for each store's snapshot shape.
 
-**Open questions.** (1) Stripe: a new subscription of the same customer after a cancellation is a new chain (no link in Stripe data). Keep that, or let the host pass a link? (2) Must a refund or revoke of a superseded (non-head) Google grant record an event, for revenue reports later? (3) A Google old chain whose end event never arrives stays open: add a host sweep that expires open chains past their end time, or leave it?
+**Query-time end.** A Google return after the end supersedes the old token (`SupersedeLinkedAsync` checks only that the new grant gives access), and `ListStoreGrantsToRefreshAsync` skips superseded grants. So when the old grant never got its end snapshot, no refresh ends its chain. Rule: an open chain whose head grant gives access only until a time in the past (`GracePeriodEndsAt ?? ExpiresAt` of an `Active` or `GracePeriod` head) counts as ended at that time, with the end reason of an expiry. `ISubscriptionEventQueries.FindSubscriptionChainAsync` applies it, and the statistics API must apply it too. Contract test: a Google link after the old end time, with no old snapshot after it.
+
+**Resolved questions.** (1) Stripe: a new subscription after a cancellation stays a new chain (no link in Stripe data); a known limit. (2) A superseded (non-head) Google grant records nothing. (3) No sweep: the query-time end above. SQLite in a host transaction: the host starts it with `BEGIN IMMEDIATE` (host guide).
 
 ## Appendix: files and upgrade
 

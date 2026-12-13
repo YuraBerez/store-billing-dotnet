@@ -23,3 +23,9 @@ public class PostgreSqlCatalogStoreContractTests(PostgresFixture db) : CatalogSt
 
 [Collection(PostgresTests.Name)]
 public class PostgreSqlLinkedGrantSubjectTests(PostgresFixture db) : LinkedGrantSubjectSuite(db);
+
+[Collection(PostgresTests.Name)]
+public class PostgreSqlSubscriptionEventContractTests(PostgresFixture db) : SubscriptionEventContractSuite(db);
+
+[Collection(PostgresTests.Name)]
+public class PostgreSqlSubscriptionHistoryTests(PostgresFixture db) : SubscriptionHistorySuite(db);

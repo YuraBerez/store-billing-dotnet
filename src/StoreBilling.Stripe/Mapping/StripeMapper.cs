@@ -89,6 +89,7 @@ public static class StripeMapper
             OfferType = subscription.Status == "trialing" ? OfferType.Introductory
                 : subscription.Discounts is { Count: > 0 } ? OfferType.Promotional
                 : OfferType.None,
+            IsFreeTrial = subscription.Status == "trialing",
             Price = price,
             Currency = currency,
             AccountToken = accountToken,

@@ -1,1 +1,3 @@
 #nullable enable
+StoreBilling.SubscriptionSnapshot.IsFreeTrial.get -> bool
+StoreBilling.SubscriptionSnapshot.IsFreeTrial.init -> void

@@ -3,13 +3,16 @@ namespace StoreBilling.Entitlements;
 /// <summary>
 /// An <see cref="IEntitlementStore"/> (and <see cref="IEntitlementAdminQueries"/>) in process memory,
 /// for tests, samples and hosts with one instance. The data is lost on restart; do not use it with
-/// more than one instance. Thread-safe.
+/// more than one instance. Thread-safe. It records the subscription event history
+/// (<see cref="ISubscriptionEventQueries"/>); one lock covers the grant, its events and its chain.
 /// </summary>
-public sealed class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAdminQueries
+public sealed class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries
 {
     private readonly object sync = new();
     private readonly Dictionary<(Store Store, string StoreKey), StoreGrant> storeGrants = [];
     private readonly Dictionary<Guid, ManualGrant> manualGrants = [];
+    private readonly Dictionary<(Store Store, string ChainId), SubscriptionChain> chains = [];
+    private readonly Dictionary<(Store Store, string ChainId, SubscriptionEventType Type, DateTimeOffset OccurredAt), SubscriptionEvent> events = [];
 
     /// <inheritdoc />
     public Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default)
@@ -48,8 +51,55 @@ public sealed class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAd
                 return Task.FromResult(StoreGrantWriteResult.Stale);
             }
 
-            storeGrants[key] = copy with { Subject = stored.Subject, SupersededBy = stored.SupersededBy };
+            storeGrants[key] = copy with { Subject = stored.Subject, SupersededBy = stored.SupersededBy, ChainId = stored.ChainId ?? grant.ChainId };
             return Task.FromResult(StoreGrantWriteResult.Updated);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<StoreGrantWriteResult> ApplyStoreGrantAsync(StoreGrant grant, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(grant);
+        ArgumentNullException.ThrowIfNull(grant.Items);
+        ct.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            // Every call of the writer completes at once, so the flow runs to its end inside the lock.
+            var result = SubscriptionHistory.ApplyAsync(new Writer(this), grant, CancellationToken.None).GetAwaiter().GetResult();
+            return Task.FromResult(result);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<SubscriptionChain?> FindSubscriptionChainAsync(Store store, string chainId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(chainId);
+        ct.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            if (!chains.TryGetValue((store, chainId), out var chain))
+            {
+                return Task.FromResult<SubscriptionChain?>(null);
+            }
+
+            return Task.FromResult<SubscriptionChain?>(SubscriptionHistory.AsOf(chain, storeGrants.GetValueOrDefault((store, chain.HeadStoreKey)), now));
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<SubscriptionEvent>> ListSubscriptionEventsAsync(Store store, string chainId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(chainId);
+        ct.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            IReadOnlyList<SubscriptionEvent> list = events.Values
+                .Where(e => e.Store == store && string.Equals(e.ChainId, chainId, StringComparison.Ordinal))
+                .OrderBy(e => e.OccurredAt)
+                .ThenBy(e => e.ObservedAt)
+                .ThenBy(e => e.Type.ToString(), StringComparer.Ordinal)
+                .ToArray();
+            return Task.FromResult(list);
         }
     }
 
@@ -261,5 +311,30 @@ public sealed class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAd
     {
         ArgumentOutOfRangeException.ThrowIfNegative(skip);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
+    }
+
+    /// <summary>The history writer over the dictionaries; the caller holds the lock.</summary>
+    private sealed class Writer(InMemoryEntitlementStore owner) : ISubscriptionHistoryWriter
+    {
+        public Task<StoreGrant?> FindGrantAsync(Store store, string storeKey, CancellationToken ct) =>
+            Task.FromResult(owner.storeGrants.GetValueOrDefault((store, storeKey)));
+
+        public Task<SubscriptionChain?> LockChainAsync(Store store, StoreEnvironment environment, string chainId, CancellationToken ct) =>
+            Task.FromResult(owner.chains.GetValueOrDefault((store, chainId)));
+
+        public Task<StoreGrantWriteResult> UpsertGrantAsync(StoreGrant grant, CancellationToken ct) => owner.UpsertStoreGrantAsync(grant, ct);
+
+        public Task SaveChainAsync(SubscriptionChain chain, IReadOnlyList<SubscriptionEvent> events, CancellationToken ct)
+        {
+            owner.chains[(chain.Store, chain.ChainId)] = chain;
+            foreach (var e in events)
+            {
+                owner.events.TryAdd((e.Store, e.ChainId, e.Type, e.OccurredAt), e);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task DropNewChainAsync(Store store, string chainId, CancellationToken ct) => Task.CompletedTask;
     }
 }

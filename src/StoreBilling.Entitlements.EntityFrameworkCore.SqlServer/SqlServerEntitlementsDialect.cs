@@ -110,7 +110,9 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
         // that a subject deletion removed between the two statements.
         string[] kept = ["id", "store", "store_key", "subject_type", "subject_id", "superseded_by"];
         var set = grants.Properties.Select(p => grants.Column(p)).Where(c => !kept.Contains(c.Name, StringComparer.Ordinal))
-            .Select(c => $"{c.Quoted} = {grants.Placeholder(c.Name)}");
+            .Select(c => c.Name == "chain_id"
+                ? $"{c.Quoted} = COALESCE(g.{c.Quoted}, {grants.Placeholder(c.Name)})"
+                : $"{c.Quoted} = {grants.Placeholder(c.Name)}");
         var upsert = RetryDeadlocks(
             "SET NOCOUNT ON; SET XACT_ABORT OFF; DECLARE @try int;",
             $"SET {written} = NULL; SET @try = 0; " +
@@ -160,8 +162,17 @@ internal sealed class SqlServerEntitlementsDialect : EntitlementsDialect
             $"ORDER BY MAX({observed}) DESC, {string.Join(", ", keys)} " +
             "OFFSET 0 ROWS FETCH NEXT {0} ROWS ONLY";
 
+        // The chain row of the event history: inserted if missing, then read with an update lock that
+        // the transaction holds to its end (HOLDLOCK keeps it also under READ COMMITTED).
+        var (chains, events) = (tables.Chains, tables.Events);
         return new EntitlementsSql
         {
+            ChainColumns = chains.Properties,
+            InsertChain = InsertIfMissing(chains),
+            LockChainProperties = [chains.Property("store"), chains.Property("chain_id")],
+            LockChain = $"SELECT * FROM {chains.Name} WITH (UPDLOCK, HOLDLOCK, ROWLOCK) WHERE {chains.Quoted("store")} = {{0}} AND {chains.Quoted("chain_id")} = {{1}}",
+            EventColumns = events.Properties,
+            InsertEvent = InsertIfMissing(events),
             UpsertColumns = grants.Properties,
             UpsertStoreGrant = upsert,
             ManualColumns = manual.Properties,

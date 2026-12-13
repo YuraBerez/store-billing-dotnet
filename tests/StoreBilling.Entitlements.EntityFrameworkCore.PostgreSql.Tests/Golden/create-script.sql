@@ -62,9 +62,51 @@ CREATE TABLE billing.sb_store_grants (
     grace_period_ends_at timestamp with time zone,
     linked_store_key text,
     superseded_by text,
+    chain_id text,
+    auto_renews boolean,
+    offer_type text,
+    is_free_trial boolean,
+    started_at timestamp with time zone,
     observed_at timestamp with time zone NOT NULL,
     updated_at timestamp with time zone NOT NULL,
     CONSTRAINT "PK_sb_store_grants" PRIMARY KEY (id)
+);
+
+
+CREATE TABLE billing.sb_subscription_chains (
+    id uuid NOT NULL,
+    store text NOT NULL,
+    environment text NOT NULL,
+    chain_id text NOT NULL,
+    head_store_key text NOT NULL,
+    started_at timestamp with time zone,
+    first_offer_type text,
+    first_is_free_trial boolean,
+    auto_renew_off_at timestamp with time zone,
+    ended_at timestamp with time zone,
+    end_reason text,
+    last_event_at timestamp with time zone,
+    is_legacy boolean NOT NULL,
+    CONSTRAINT "PK_sb_subscription_chains" PRIMARY KEY (id)
+);
+
+
+CREATE TABLE billing.sb_subscription_events (
+    id uuid NOT NULL,
+    chain_row_id uuid NOT NULL,
+    store text NOT NULL,
+    environment text NOT NULL,
+    chain_id text NOT NULL,
+    type text NOT NULL,
+    occurred_at timestamp with time zone NOT NULL,
+    observed_at timestamp with time zone NOT NULL,
+    offer_type text NOT NULL,
+    is_free_trial boolean NOT NULL,
+    auto_renews boolean NOT NULL,
+    expires_at timestamp with time zone,
+    product_id text,
+    end_reason text,
+    CONSTRAINT "PK_sb_subscription_events" PRIMARY KEY (id)
 );
 
 
@@ -81,5 +123,20 @@ CREATE INDEX ix_sb_store_grants_subject_active ON billing.sb_store_grants (subje
 
 
 CREATE UNIQUE INDEX ux_sb_store_grants_store_key ON billing.sb_store_grants (store, store_key);
+
+
+CREATE INDEX ix_sb_subscription_chains_ended ON billing.sb_subscription_chains (ended_at);
+
+
+CREATE INDEX ix_sb_subscription_chains_started ON billing.sb_subscription_chains (started_at);
+
+
+CREATE UNIQUE INDEX ux_sb_subscription_chains_chain ON billing.sb_subscription_chains (store, chain_id);
+
+
+CREATE INDEX ix_sb_subscription_events_type_time ON billing.sb_subscription_events (type, occurred_at);
+
+
+CREATE UNIQUE INDEX ux_sb_subscription_events_event ON billing.sb_subscription_events (chain_row_id, type, occurred_at);
 
 

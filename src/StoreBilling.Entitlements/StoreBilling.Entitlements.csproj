@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="StoreBilling.Entitlements.Tests" />
+    <!-- The event history rules (SubscriptionHistory), shared with the EF Core store. -->
+    <InternalsVisibleTo Include="StoreBilling.Entitlements.EntityFrameworkCore" />
   </ItemGroup>
 
 </Project>
