@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on
+  the re-run is reported as flaky in the job summary and does not fail the job; a test that fails
+  again fails the job. Only the failed tests are re-run. Test artifacts are kept for 7 days.
+
 ## [1.1.0] - 2026-12-13
 
 ### Upgrade notes
