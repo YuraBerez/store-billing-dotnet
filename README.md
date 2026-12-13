@@ -414,6 +414,14 @@ differently: an App Store return is `Resubscribed` in the same chain, a Google P
 after the end is a new chain (a new subscription). Details:
 [host integration guide](docs/guides/host-integration.md#subscription-event-history).
 
+For a dashboard, `ISubscriptionStatisticsQueries` (registered by the shipped stores, `null` for a
+host store without it) counts over the grants and the history: active subscriptions by store, and
+for an interval or each local day: new subscriptions and trials, returns, auto-renew off and on,
+expirations, losses, churn and trial to paid. Production is the default; sandbox is opt-in. A
+Google Play return after the end counts as a new subscription and an App Store return as
+`Resubscribed`; the guide lists the definitions and limits:
+[statistics](docs/guides/host-integration.md#subscription-statistics).
+
 `ApplyAsync` grants only when the account token matches and the purchase is not bound to another
 user. A refund, revoke or expiry of a stored grant always lands, also when the token is missing.
 The newest snapshot (`ObservedAt`) wins. A Google Play replacement supersedes the old purchase only

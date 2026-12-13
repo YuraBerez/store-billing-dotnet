@@ -29,3 +29,6 @@ public class PostgreSqlSubscriptionEventContractTests(PostgresFixture db) : Subs
 
 [Collection(PostgresTests.Name)]
 public class PostgreSqlSubscriptionHistoryTests(PostgresFixture db) : SubscriptionHistorySuite(db);
+
+[Collection(PostgresTests.Name)]
+public class PostgreSqlSubscriptionStatisticsContractTests(PostgresFixture db) : SubscriptionStatisticsContractSuite(db);

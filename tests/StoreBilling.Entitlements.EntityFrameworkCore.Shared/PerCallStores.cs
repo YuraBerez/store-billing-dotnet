@@ -7,7 +7,7 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore.Tests.Infrastructure;
 /// host does with one scope for each request. The contract suites call one store in parallel, and a
 /// <see cref="DbContext"/> is not thread-safe.
 /// </summary>
-internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database, EntitlementsDatabase provider) : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries
+internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> database, EntitlementsDatabase provider) : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries, ISubscriptionStatisticsQueries
     where TContext : DbContext
 {
     public Task<StoreGrantWriteResult> ApplyStoreGrantAsync(StoreGrant grant, CancellationToken ct = default) =>
@@ -60,6 +60,15 @@ internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> d
 
     public Task<int> CountStoreGrantSubjectsAsync(IReadOnlyCollection<ProductRef> products, DateTimeOffset now, CancellationToken ct = default) =>
         RunAsync(s => s.CountStoreGrantSubjectsAsync(products, now, ct));
+
+    public Task<ActiveSubscriptions> GetActiveSubscriptionsAsync(StoreEnvironments environments, DateTimeOffset now, CancellationToken ct = default) =>
+        RunAsync(s => s.GetActiveSubscriptionsAsync(environments, now, ct));
+
+    public Task<SubscriptionPeriodStatistics> GetPeriodStatisticsAsync(PeriodStatisticsQuery query, CancellationToken ct = default) =>
+        RunAsync(s => s.GetPeriodStatisticsAsync(query, ct));
+
+    public Task<IReadOnlyList<DailyStatistics>> GetDailyStatisticsAsync(DailyStatisticsQuery query, CancellationToken ct = default) =>
+        RunAsync(s => s.GetDailyStatisticsAsync(query, ct));
 
     private async Task<T> RunAsync<T>(Func<EntityFrameworkEntitlementStore, Task<T>> call)
     {

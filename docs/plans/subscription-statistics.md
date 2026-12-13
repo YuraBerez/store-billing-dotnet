@@ -1,6 +1,6 @@
 # Plan: subscription statistics queries
 
-Status: PLAN. Depends on [ADR-0010](../adr/0010-subscription-event-history.md) and [subscription-events](subscription-events.md).
+Status: IMPLEMENTED (see "Implementation notes" at the end). Depends on [ADR-0010](../adr/0010-subscription-event-history.md) and [subscription-events](subscription-events.md).
 Consumer: an admin dashboard that shows active by store, new, auto-renew off, expirations, churn and trial to paid, for any interval (for example "today so far" against "yesterday at the same elapsed time") and as a per-day series.
 
 ## Implementation plan
@@ -18,7 +18,7 @@ record ActiveSubscriptions(IReadOnlyDictionary<Store,int> ByStore, int Subjects)
 record SubscriptionPeriodStatistics(int Started, int StartedTrials, int Resubscribed, int AutoRenewDisabled, int AutoRenewEnabled, int Expired, int Lost, int ActiveAtStart, int Churned, int TrialCohort, int TrialConverted);
 record DailyStatistics(DateOnly Day, DateTimeOffset StartsAt, DateTimeOffset EndsAt, ...the same counters except ActiveAtStart and Churned)   // the series counts each day as an interval;
 ```
-`Now` has no default (tests fix the clock). `From >= To`, `To > Now`, an interval over 400 days, a window below zero, or `Environments.None` throws. A caller counts "same elapsed time" as `[D 00:00, D + (Now - today 00:00))` for day D (local midnights converted to UTC by the caller or by `StatisticsDays`), and the same for last week or month. The series is optional and keeps whole days. `Churn rate` = `Churned / ActiveAtStart`, computed by the caller (no divide by zero in the store). Daily churn is not offered (see questions). Churn for an interval is `Churned / ActiveAtStart` at its `From`.
+`Now` has no default (tests fix the clock). `From >= To`, an interval over 400 days, a window below zero, or `Environments.None` throws. `To > Now` is not an error: `To` is moved back to `Now` (nothing happened after it), and an interval that is empty after that gives zeros. A caller counts "same elapsed time" as `[D 00:00, D + (Now - today 00:00))` for day D (local midnights converted to UTC by the caller or by `StatisticsDays`), and the same for last week or month. The series is optional and keeps whole days. `Churn rate` = `Churned / ActiveAtStart`, computed by the caller (no divide by zero in the store). Daily churn is not offered (see questions). Churn for an interval is `Churned / ActiveAtStart` at its `From`.
 
 **Semantics** (all on the history rows; `Transitions` = the events plus the query-time ends below).
 - Active by store: `store_grants` where `Kind = Subscription`, `SupersededBy` null, `GrantsAccess(now)` (the same expression as `CountStoreGrantSubjectsAsync`), environment in set. `SELECT DISTINCT store, subject_type, subject_id`, then `GROUP BY store`. `Subjects` = distinct `(subject_type, subject_id)` over all stores.
@@ -45,3 +45,12 @@ record DailyStatistics(DateOnly Day, DateTimeOffset StartsAt, DateTimeOffset End
 - Trial to paid uses `Renewed.OccurredAt`, not `ObservedAt`.
 - Legacy chains with no events count in `ActiveAtStart` only with an access-giving head grant at T.
 - The API takes an explicit half-open UTC interval (`GetPeriodStatisticsAsync`). `GetDailyStatisticsAsync` keeps the local-day series. The old `Total` plus `Days` result is split in two calls.
+
+## Implementation notes
+
+- `DailyStatisticsQuery` also has `TrialConversionWindow` (the series counts trials too).
+- The 400 day limit of the series counts days (at most 400 days in the range).
+- An interval that starts at or after `Now` gives zeros (no exception).
+- `ActiveAtStart` counts events strictly before `From` (an event at `From` belongs to the interval), so `Churned <= ActiveAtStart` holds.
+- The SQL filters environments with an equality (no filter when both are asked), because a parameter list of converted enum values does not translate the same on every provider.
+- The index `ix_events_type_time` stays `(type, occurred_at)`: SQL Server cannot index the `environment` column, which has no length, and the column has two values, so a leading `environment` adds little.

@@ -226,6 +226,7 @@ Model:
 | `ManualGrant` | An entitlement given by hand for a window (`StartsAt` inclusive, `EndsAt` exclusive), with who and why; revoked once |
 | `IEntitlementStore`, `IEntitlementCatalogStore` | Storage contracts; in-memory implementations ship in the package (one instance only, data lost on restart) |
 | `SubscriptionChain`, `SubscriptionEvent`, `ISubscriptionEventQueries` | The subscription event history (ADR-0010): one chain for each subscription of one subject and append-only events, recorded by `IEntitlementStore.ApplyStoreGrantAsync` from the difference between the stored grant and the newer snapshot. Optional queries; both shipped stores implement them |
+| `ISubscriptionStatisticsQueries` | Optional dashboard counts over the grants and the event history: active subscriptions by store, and the counts of one UTC interval or of each local day. Counting rules are in `StatisticsMath` (shared); the in-memory store runs them over its dictionaries, the EF Core stores read projected rows by UTC bounds (no SQL time zone function) and count in memory, except the active-at-start and churn counts, which are SQL `EXISTS` queries |
 | `IEntitlementAdminQueries`, `ObservedProduct` | Optional queries over all subjects for an admin tool: the products in the store grants, and the number of subjects with a manual grant of a key or with access through a set of products. Both shipped stores implement it |
 
 Read-time rule (`GetAccessAsync`, `HasFeatureAsync`, `HasEntitlementAsync`):

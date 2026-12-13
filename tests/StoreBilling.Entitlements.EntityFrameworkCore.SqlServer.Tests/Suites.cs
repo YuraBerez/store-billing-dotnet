@@ -29,3 +29,6 @@ public class SqlServerSubscriptionEventContractTests(SqlServerFixture db) : Subs
 
 [Collection(SqlServerTests.Name)]
 public class SqlServerSubscriptionHistoryTests(SqlServerFixture db) : SubscriptionHistorySuite(db);
+
+[Collection(SqlServerTests.Name)]
+public class SqlServerSubscriptionStatisticsContractTests(SqlServerFixture db) : SubscriptionStatisticsContractSuite(db);

@@ -21,6 +21,14 @@ All notable changes are listed here. The format follows
   the optional `ISubscriptionEventQueries` (`FindSubscriptionChainAsync`,
   `ListSubscriptionEventsAsync`), registered by `UseInMemoryStore()` and every EF Core `Use…Store`.
 - Entitlements: `StoreGrant.ChainId`, `AutoRenews`, `OfferType`, `IsFreeTrial` and `StartedAt`.
+- Entitlements: the optional `ISubscriptionStatisticsQueries` for dashboards, implemented by the
+  in-memory store and the EF Core stores and registered by `UseInMemoryStore()` and every EF Core
+  `Use…Store`: `GetActiveSubscriptionsAsync` (active subscriptions now, distinct subjects, by
+  store), `GetPeriodStatisticsAsync` (one half-open UTC interval: new subscriptions and trials,
+  returns, auto-renew off and on, expirations, losses, active at the start, churned, trial to paid
+  for mature trials) and `GetDailyStatisticsAsync` (the same counts for each local day of a range in
+  a time zone). Production is the default; sandbox is opt-in. An interval or a range is at most 400
+  days, and an end after `Now` is moved back to `Now`. No new tables or columns.
 - `SubscriptionSnapshot.IsFreeTrial`: App Store `offerDiscountType = FREE_TRIAL`, Google Play offer
   phase `freeTrial`, Stripe status `trialing`. A paid introductory price is not a free trial.
 
