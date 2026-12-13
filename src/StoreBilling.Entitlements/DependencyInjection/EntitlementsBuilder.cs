@@ -91,7 +91,7 @@ public sealed class EntitlementsBuilder
     /// Registers <see cref="InMemoryEntitlementStore"/> as <see cref="IEntitlementStore"/> and
     /// <see cref="InMemoryEntitlementCatalogStore"/> (with the in-code catalog) as
     /// <see cref="IEntitlementCatalogStore"/> and <see cref="IEntitlementCatalogProvider"/>, all
-    /// singletons, and <see cref="IEntitlementAdminQueries"/> and <see cref="ISubscriptionEventQueries"/> (scoped) as the registered
+    /// singletons, and <see cref="IEntitlementAdminQueries"/> and <see cref="ISubscriptionEventQueries"/> and <see cref="ISubscriptionStatisticsQueries"/> (scoped) as the registered
     /// <see cref="IEntitlementStore"/>. Services that are already registered are kept. The data is lost on restart; do not use it with
     /// more than one instance.
     /// </summary>
@@ -117,6 +117,8 @@ public sealed class EntitlementsBuilder
             (provider.GetRequiredService<IEntitlementStore>() as IEntitlementAdminQueries)!);
         services.TryAddScoped<ISubscriptionEventQueries>(provider =>
             (provider.GetRequiredService<IEntitlementStore>() as ISubscriptionEventQueries)!);
+        services.TryAddScoped<ISubscriptionStatisticsQueries>(provider =>
+            (provider.GetRequiredService<IEntitlementStore>() as ISubscriptionStatisticsQueries)!);
     }
 
     internal EntitlementCatalog BuildCatalog() => EntitlementCatalog.Create(features, entitlements, products);

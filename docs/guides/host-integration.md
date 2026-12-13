@@ -361,6 +361,68 @@ Transactions:
   writer can read the same chain first, and SQLite then ends one of them with `SQLITE_BUSY`.
   Without your transaction, the store opens its own `BEGIN IMMEDIATE` transaction.
 
+#### Subscription statistics
+
+For a dashboard, `ISubscriptionStatisticsQueries` (scoped; `null` when your own `IEntitlementStore`
+does not implement it) counts over the grants and the event history. All times are UTC instants;
+the caller turns local days into instants.
+
+- `GetActiveSubscriptionsAsync(environments, now)`: subscriptions that give access at `now`
+  (not superseded, `ExpiresAt` or, in a grace period, `GracePeriodEndsAt` after `now`), as distinct
+  subjects for each store and over all stores. This is the state now, not at a past time.
+- `GetPeriodStatisticsAsync(PeriodStatisticsQuery)`: the counts of one half-open interval
+  `[From, To)`. Use it for "today so far" against "yesterday at the same elapsed time": the
+  interval of day D is `[D 00:00, D 00:00 + (Now - today 00:00))`, with the local midnights
+  converted to UTC (the same for last week or last month). When a local midnight does not exist
+  (a clock change at midnight), the day starts at the first valid local time. `StartsAt` of a
+  one-day `GetDailyStatisticsAsync` result uses this rule, so you can read the start from there.
+- `GetDailyStatisticsAsync(DailyStatisticsQuery)`: the same counts for each local day of a range in
+  a `TimeZoneInfo` (a day with a clock change has 23 or 25 hours). The series has no churn: churn
+  needs a start state, so ask for it for a whole interval.
+
+Rules for every query:
+
+- `Now` has no default. `To` after `Now` is moved back to `Now`; an interval that is empty after
+  that (it starts at or after `Now`) gives zeros. `From` must be before `To`; an interval or a
+  range is at most 400 days (`ArgumentException`).
+- Production only by default (`Environments`); sandbox is opt-in (`Production | Sandbox`). `Store`
+  limits the counts to one store.
+- Counts are events by `OccurredAt` (see the rules above): new subscriptions are `Started` events,
+  expirations are `Expired` events, losses are `OnHold`, `Expired`, `Refunded` and `Revoked`
+  (a chain that goes on hold and then expires counts two losses). Auto-renew off is the intent to
+  cancel, not a loss of access; a flip off, on, off counts twice.
+- Churn = `Churned / ActiveAtStart`, which the caller divides. `ActiveAtStart` is the chains that
+  gave access just before `From`: a gain (`Started`, `Resubscribed`, `Recovered`) with no later loss
+  (a loss at the same time counts as later) and no query-time end before `From`. `Churned` is
+  those chains that lost access in the interval. It is gross: a chain that is lost and comes back
+  inside the interval is churned, and also counts as `Resubscribed` or `Started`.
+- Trial to paid: the cohort is the free trials that started in the interval and are mature
+  (the trial end plus `TrialConversionWindow`, default 3 days, is not after `Now`). A trial
+  converted when its chain has a paid `Renewed` event that starts by the trial end plus the window.
+  The check uses the period start (`OccurredAt`), never the time that your job observed it, so
+  a late refresh does not change the result. A paid period that starts with a recovery from
+  `OnHold` (billing retry or account hold) starts at the recovery (`Recovered`), not at the trial
+  end, so a recovery after the window is not a conversion. A trial that moves to another plan in the trial
+  (`PlanChanged`, no `Renewed`) counts as not converted.
+
+Store differences for returns:
+
+- Google Play: a user who returns after the end gets a new purchase token, so the return is a
+  new chain: it counts as a new subscription (`Started`), and the old chain counts as a loss
+  (`Expired`, from its head grant when no snapshot ended it). An upgrade or downgrade while the old
+  token still gives access continues the chain: not a start and not a loss.
+- App Store: a return keeps the original transaction, so it is `Resubscribed`, not a start. The
+  loss before it counts when it happened.
+- Stripe: a new subscription after a cancellation is a new chain (a new subscription).
+
+Legacy chains (`IsLegacy`, a grant that was stored before the history) are approximated. They have
+no `Started` event, so they are never a new subscription. When no gain or loss event is before the
+start, they are in `ActiveAtStart` when their current head grant gives access at that time, or when
+they have a loss event at or after it (the loss ends an access that they had until then; it also
+counts in `Churned` when it is in the interval). So a past start state uses the current head state
+only for a chain with no events. Expect a small error for a start time long before the
+upgrade; the error shrinks as the history grows.
+
 #### Admin tools
 
 An admin tool that shows the grants of one user and edits the catalog uses these calls:

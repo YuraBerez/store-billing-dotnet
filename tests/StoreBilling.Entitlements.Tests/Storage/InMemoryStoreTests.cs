@@ -84,3 +84,8 @@ public class InMemorySubscriptionEventTests : SubscriptionEventContract
 {
     protected override Task<IEntitlementStore> CreateStoreAsync() => Task.FromResult<IEntitlementStore>(new InMemoryEntitlementStore());
 }
+
+public class InMemorySubscriptionStatisticsTests : SubscriptionStatisticsContract
+{
+    protected override Task<IEntitlementStore> CreateStoreAsync() => Task.FromResult<IEntitlementStore>(new InMemoryEntitlementStore());
+}

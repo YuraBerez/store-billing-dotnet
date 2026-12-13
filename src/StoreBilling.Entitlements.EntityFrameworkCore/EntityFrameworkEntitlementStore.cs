@@ -32,8 +32,13 @@ namespace StoreBilling.Entitlements.EntityFrameworkCore;
 /// default of <c>Database.BeginTransaction</c>; not a deferred transaction), so that it holds the
 /// write lock from its first read.
 /// </para>
+/// <para>
+/// The <see cref="ISubscriptionStatisticsQueries"/> read the event and chain tables with filters on UTC
+/// times, and count the days of a series in memory from the matching rows, so the SQL has no time zone
+/// function and the three databases count the same way.
+/// </para>
 /// </summary>
-public abstract class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries
+public abstract partial class EntityFrameworkEntitlementStore : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries, ISubscriptionStatisticsQueries
 {
     private readonly DbContext context;
     private readonly EntitlementsDialect dialect;

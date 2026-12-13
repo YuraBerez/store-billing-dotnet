@@ -25,6 +25,7 @@ public abstract class DependencyInjectionSuite(EntitlementsDatabase db)
             Assert.IsAssignableFrom<EntityFrameworkEntitlementStore>(store);
             Assert.IsAssignableFrom<EntityFrameworkEntitlementCatalogStore>(scope.ServiceProvider.GetRequiredService<EntityFrameworkEntitlementCatalogStore>());
             Assert.Same(store, scope.ServiceProvider.GetRequiredService<IEntitlementAdminQueries>());
+            Assert.Same(store, scope.ServiceProvider.GetRequiredService<ISubscriptionStatisticsQueries>());
             Assert.Same(catalogStore, scope.ServiceProvider.GetRequiredService<IEntitlementCatalogProvider>());
             var result = await service.ApplyAsync(TestData.AppStoreSnapshot(), TestData.Alice, TestData.AliceToken, CancellationToken.None);
             Assert.Equal(ApplyOutcome.Applied, result.Outcome);

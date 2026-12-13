@@ -26,3 +26,6 @@ public class SqliteSubscriptionEventContractTests(SqliteFixture db) : Subscripti
 
 [Collection(SqliteTests.Name)]
 public class SqliteSubscriptionHistoryTests(SqliteFixture db) : SubscriptionHistorySuite(db);
+
+[Collection(SqliteTests.Name)]
+public class SqliteSubscriptionStatisticsContractTests(SqliteFixture db) : SubscriptionStatisticsContractSuite(db);

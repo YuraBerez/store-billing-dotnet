@@ -4,9 +4,9 @@ namespace StoreBilling.Entitlements;
 /// An <see cref="IEntitlementStore"/> (and <see cref="IEntitlementAdminQueries"/>) in process memory,
 /// for tests, samples and hosts with one instance. The data is lost on restart; do not use it with
 /// more than one instance. Thread-safe. It records the subscription event history
-/// (<see cref="ISubscriptionEventQueries"/>); one lock covers the grant, its events and its chain.
+/// (<see cref="ISubscriptionEventQueries"/>) and answers <see cref="ISubscriptionStatisticsQueries"/>; one lock covers the grant, its events and its chain.
 /// </summary>
-public sealed class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries
+public sealed partial class InMemoryEntitlementStore : IEntitlementStore, IEntitlementAdminQueries, ISubscriptionEventQueries, ISubscriptionStatisticsQueries
 {
     private readonly object sync = new();
     private readonly Dictionary<(Store Store, string StoreKey), StoreGrant> storeGrants = [];
