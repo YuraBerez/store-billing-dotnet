@@ -17,4 +17,8 @@
     <ProjectReference Include="..\..\src\StoreBilling.Paddle\StoreBilling.Paddle.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StoreBilling.Entitlements\StoreBilling.Entitlements.csproj" />
+  </ItemGroup>
+
 </Project>

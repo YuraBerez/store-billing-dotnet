@@ -161,6 +161,11 @@ When your endpoint was down, find what you missed.
   your endpoint (up to 20; Stripe takes no `*` wildcard in this filter) and put each
   `NotificationId` in the inbox; the worker resolves them as usual. See
   [Web purchases with Stripe](#web-purchases-with-stripe).
+- **Paddle.** Paddle retries a live webhook up to 60 times over about two days (a sandbox webhook three
+  times over about two minutes) and keeps events for 90 days. Call
+  `IPaddleNotificationParser.ListEventsAsync(since, types)` and put each `NotificationId` (the event
+  ID) in the inbox; the worker resolves them with `GetEventAsync`. A failed delivery can also be
+  replayed in the Paddle dashboard. See "Paddle quick start" in the README.
 
 After the recovery, run the reconciliation job once for the outage window.
 

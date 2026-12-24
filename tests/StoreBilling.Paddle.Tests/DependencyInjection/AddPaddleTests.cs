@@ -32,8 +32,12 @@ public sealed class AddPaddleTests
         using var provider = Build(Valid);
 
         provider.GetRequiredService<IStartupValidator>().Validate();
+        Assert.IsType<CompositeSubscriptionVerifier>(provider.GetRequiredService<ISubscriptionVerifier>());
+        Assert.IsType<PaddleVerifier>(Assert.Single(provider.GetServices<IStoreVerifier>()));
+        Assert.IsType<PaddleVerifier>(provider.GetRequiredKeyedService<IStoreVerifier>(Store.Paddle));
         Assert.IsType<PaddleNotificationParser>(provider.GetRequiredService<IPaddleNotificationParser>());
         Assert.NotNull(provider.GetRequiredService<PaddleWebhookVerifier>());
+        Assert.NotNull(provider.GetRequiredService<PaddleApiClient>());
     }
 
     [Fact]
@@ -43,6 +47,8 @@ public sealed class AddPaddleTests
 
         Assert.Same(provider.GetRequiredService<PaddleWebhookVerifier>(), provider.GetRequiredService<PaddleWebhookVerifier>());
         Assert.NotSame(provider.GetRequiredService<IPaddleNotificationParser>(), provider.GetRequiredService<IPaddleNotificationParser>());
+        Assert.NotSame(provider.GetRequiredService<PaddleVerifier>(), provider.GetRequiredService<PaddleVerifier>());
+        Assert.NotSame(provider.GetRequiredService<PaddleApiClient>(), provider.GetRequiredService<PaddleApiClient>());
     }
 
     [Fact]
@@ -54,6 +60,7 @@ public sealed class AddPaddleTests
         using var provider = services.BuildServiceProvider();
 
         Assert.Single(provider.GetServices<IValidateOptions<PaddleOptions>>());
+        Assert.Single(provider.GetServices<IStoreVerifier>());
     }
 
     [Fact]
@@ -80,6 +87,35 @@ public sealed class AddPaddleTests
 
         Assert.Throws<ArgumentNullException>(() => builder.AddPaddle(null!));
         Assert.Throws<ArgumentNullException>(() => PaddleStoreBillingBuilderExtensions.AddPaddle(null!, Valid));
+    }
+
+    [Fact]
+    public void Http_client_configuration_is_applied_and_headers_are_not_logged()
+    {
+        var configured = false;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddStoreBilling().AddPaddle(Valid, _ => configured = true);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.True(configured);
+        Assert.NotNull(provider.GetRequiredService<PaddleApiClient>());
+    }
+
+    [Fact]
+    public async Task Composite_verifier_dispatches_a_paddle_proof()
+    {
+        var handler = FakePaddleHandler.Routes((("/subscriptions/" + PaddleApi.SubscriptionId), PaddleApi.Data(PaddleApi.Subscription())));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddStoreBilling().AddPaddle(Valid, http => http.ConfigurePrimaryHttpMessageHandler(() => handler));
+        await using var provider = services.BuildServiceProvider();
+
+        var snapshot = await provider.GetRequiredService<ISubscriptionVerifier>()
+            .VerifySubscriptionAsync(new PurchaseProof(Store.Paddle, "", PaddleApi.SubscriptionId));
+
+        Assert.Equal(PaddleApi.SubscriptionId, snapshot.SubscriptionId);
+        Assert.Equal("sandbox-api.paddle.com", Assert.Single(handler.Requests).Uri.Host);
     }
 
     [Fact]

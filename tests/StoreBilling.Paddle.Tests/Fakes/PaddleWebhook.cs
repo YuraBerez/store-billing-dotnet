@@ -20,7 +20,7 @@ internal sealed class PaddleWebhook
     public PaddleWebhook()
     {
         Secret = NewSecret();
-        Options = new PaddleOptions { Environment = StoreEnvironment.Sandbox };
+        Options = new PaddleOptions { Environment = StoreEnvironment.Sandbox, ApiKey = PaddleApi.SandboxKey };
         Options.WebhookSecrets.Add(Secret);
     }
 
@@ -36,8 +36,14 @@ internal sealed class PaddleWebhook
 
     public ListLogger<PaddleNotificationParser> ParserLog { get; } = new();
 
-    public PaddleNotificationParser Parser() =>
-        new(Verifier(), Microsoft.Extensions.Options.Options.Create(Options), ParserLog);
+    /// <summary>The parser. Without a handler, any API call fails the test: <c>Parse</c> must make none.</summary>
+    public PaddleNotificationParser Parser(HttpMessageHandler? handler = null)
+    {
+        handler ??= FakePaddleHandler.Throws(new InvalidOperationException("Parse must not call the Paddle API."));
+        var client = PaddleApi.Client(handler, Options, Clock);
+        var verifier = new PaddleVerifier(client, Microsoft.Extensions.Options.Options.Create(Options));
+        return new(Verifier(), client, verifier, Microsoft.Extensions.Options.Options.Create(Options), ParserLog);
+    }
 
     /// <summary>A signed event with the given type and data object.</summary>
     public (byte[] Body, string Header) Signed(string type, string data)
