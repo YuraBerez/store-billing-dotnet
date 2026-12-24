@@ -33,7 +33,7 @@ public sealed class PaddleWebhookVerifierTests
         Assert.Equal("subscription.activated", paddleEvent.EventType);
         Assert.Equal(PaddleWebhook.NotificationId, paddleEvent.NotificationId);
         Assert.Equal(new DateTimeOffset(2026, 12, 4, 9, 59, 58, TimeSpan.Zero).AddTicks(1234560), paddleEvent.OccurredAt);
-        Assert.Equal(PaddleWebhook.SubscriptionId, paddleEvent.DataId);
+        Assert.Equal(PaddleWebhook.SubscriptionId, paddleEvent.Data.Id);
         Assert.Empty(hook.VerifierLog.Entries);
     }
 
@@ -45,7 +45,7 @@ public sealed class PaddleWebhookVerifierTests
         var paddleEvent = hook.Verifier().Verify(body, hook.Header(body));
 
         Assert.Null(paddleEvent.NotificationId);
-        Assert.Null(paddleEvent.DataId);
+        Assert.Null(paddleEvent.Data.Id);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class PaddleWebhookVerifierTests
         var paddleEvent = hook.Verifier().Verify(Encoding.UTF8.GetBytes(body), $"ts=1796378400;h1={h1}");
 
         Assert.Equal("subscription.activated", paddleEvent.EventType);
-        Assert.Equal(PaddleWebhook.SubscriptionId, paddleEvent.DataId);
+        Assert.Equal(PaddleWebhook.SubscriptionId, paddleEvent.Data.Id);
     }
 
     [Fact]

@@ -1,13 +1,28 @@
 #nullable enable
+override sealed StoreBilling.Paddle.PaddleNotification.Equals(StoreBilling.StoreNotification? other) -> bool
 override StoreBilling.Paddle.PaddleEvent.Equals(object? obj) -> bool
 override StoreBilling.Paddle.PaddleEvent.GetHashCode() -> int
 override StoreBilling.Paddle.PaddleEvent.ToString() -> string!
+override StoreBilling.Paddle.PaddleEventData.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleEventData.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleEventData.ToString() -> string!
+override StoreBilling.Paddle.PaddleNotification.<Clone>$() -> StoreBilling.Paddle.PaddleNotification!
+override StoreBilling.Paddle.PaddleNotification.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleNotification.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleNotification.ToString() -> string!
 static StoreBilling.Paddle.PaddleEvent.operator !=(StoreBilling.Paddle.PaddleEvent? left, StoreBilling.Paddle.PaddleEvent? right) -> bool
 static StoreBilling.Paddle.PaddleEvent.operator ==(StoreBilling.Paddle.PaddleEvent? left, StoreBilling.Paddle.PaddleEvent? right) -> bool
+static StoreBilling.Paddle.PaddleEventData.operator !=(StoreBilling.Paddle.PaddleEventData? left, StoreBilling.Paddle.PaddleEventData? right) -> bool
+static StoreBilling.Paddle.PaddleEventData.operator ==(StoreBilling.Paddle.PaddleEventData? left, StoreBilling.Paddle.PaddleEventData? right) -> bool
+static StoreBilling.Paddle.PaddleNotification.operator !=(StoreBilling.Paddle.PaddleNotification? left, StoreBilling.Paddle.PaddleNotification? right) -> bool
+static StoreBilling.Paddle.PaddleNotification.operator ==(StoreBilling.Paddle.PaddleNotification? left, StoreBilling.Paddle.PaddleNotification? right) -> bool
+static StoreBilling.Paddle.PaddleStoreBillingBuilderExtensions.AddPaddle(this StoreBilling.StoreBillingBuilder! builder, System.Action<StoreBilling.Paddle.PaddleOptions!>! configure) -> StoreBilling.StoreBillingBuilder!
+StoreBilling.Paddle.IPaddleNotificationParser
+StoreBilling.Paddle.IPaddleNotificationParser.Parse(System.ReadOnlyMemory<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleNotification!
 StoreBilling.Paddle.PaddleEvent
 StoreBilling.Paddle.PaddleEvent.<Clone>$() -> StoreBilling.Paddle.PaddleEvent!
-StoreBilling.Paddle.PaddleEvent.DataId.get -> string?
-StoreBilling.Paddle.PaddleEvent.DataId.init -> void
+StoreBilling.Paddle.PaddleEvent.Data.get -> StoreBilling.Paddle.PaddleEventData!
+StoreBilling.Paddle.PaddleEvent.Data.init -> void
 StoreBilling.Paddle.PaddleEvent.Equals(StoreBilling.Paddle.PaddleEvent? other) -> bool
 StoreBilling.Paddle.PaddleEvent.EventId.get -> string!
 StoreBilling.Paddle.PaddleEvent.EventId.init -> void
@@ -18,6 +33,40 @@ StoreBilling.Paddle.PaddleEvent.NotificationId.init -> void
 StoreBilling.Paddle.PaddleEvent.OccurredAt.get -> System.DateTimeOffset
 StoreBilling.Paddle.PaddleEvent.OccurredAt.init -> void
 StoreBilling.Paddle.PaddleEvent.PaddleEvent() -> void
+StoreBilling.Paddle.PaddleEventData
+StoreBilling.Paddle.PaddleEventData.<Clone>$() -> StoreBilling.Paddle.PaddleEventData!
+StoreBilling.Paddle.PaddleEventData.Action.get -> string?
+StoreBilling.Paddle.PaddleEventData.Action.init -> void
+StoreBilling.Paddle.PaddleEventData.AdjustmentType.get -> string?
+StoreBilling.Paddle.PaddleEventData.AdjustmentType.init -> void
+StoreBilling.Paddle.PaddleEventData.Equals(StoreBilling.Paddle.PaddleEventData? other) -> bool
+StoreBilling.Paddle.PaddleEventData.Id.get -> string?
+StoreBilling.Paddle.PaddleEventData.Id.init -> void
+StoreBilling.Paddle.PaddleEventData.Origin.get -> string?
+StoreBilling.Paddle.PaddleEventData.Origin.init -> void
+StoreBilling.Paddle.PaddleEventData.PaddleEventData() -> void
+StoreBilling.Paddle.PaddleEventData.ScheduledChangeAction.get -> string?
+StoreBilling.Paddle.PaddleEventData.ScheduledChangeAction.init -> void
+StoreBilling.Paddle.PaddleEventData.Status.get -> string?
+StoreBilling.Paddle.PaddleEventData.Status.init -> void
+StoreBilling.Paddle.PaddleEventData.SubscriptionId.get -> string?
+StoreBilling.Paddle.PaddleEventData.SubscriptionId.init -> void
+StoreBilling.Paddle.PaddleEventData.TransactionId.get -> string?
+StoreBilling.Paddle.PaddleEventData.TransactionId.init -> void
+StoreBilling.Paddle.PaddleNotification
+StoreBilling.Paddle.PaddleNotification.EntityId.get -> string?
+StoreBilling.Paddle.PaddleNotification.EntityId.init -> void
+StoreBilling.Paddle.PaddleNotification.EntityType.get -> string?
+StoreBilling.Paddle.PaddleNotification.EntityType.init -> void
+StoreBilling.Paddle.PaddleNotification.Equals(StoreBilling.Paddle.PaddleNotification? other) -> bool
+StoreBilling.Paddle.PaddleNotification.PaddleNotification() -> void
+StoreBilling.Paddle.PaddleNotification.SubscriptionId.get -> string?
+StoreBilling.Paddle.PaddleNotification.SubscriptionId.init -> void
+StoreBilling.Paddle.PaddleNotification.TransactionId.get -> string?
+StoreBilling.Paddle.PaddleNotification.TransactionId.init -> void
+StoreBilling.Paddle.PaddleNotificationParser
+StoreBilling.Paddle.PaddleNotificationParser.PaddleNotificationParser(StoreBilling.Paddle.PaddleWebhookVerifier! webhookVerifier, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleNotificationParser!>! logger) -> void
+StoreBilling.Paddle.PaddleNotificationParser.Parse(System.ReadOnlyMemory<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleNotification!
 StoreBilling.Paddle.PaddleOptions
 StoreBilling.Paddle.PaddleOptions.AccountTokenCustomDataKey.get -> string!
 StoreBilling.Paddle.PaddleOptions.AccountTokenCustomDataKey.set -> void
@@ -33,6 +82,7 @@ StoreBilling.Paddle.PaddleOptions.PaddleOptions() -> void
 StoreBilling.Paddle.PaddleOptions.WebhookSecrets.get -> System.Collections.Generic.IList<string!>!
 StoreBilling.Paddle.PaddleOptions.WebhookTolerance.get -> System.TimeSpan
 StoreBilling.Paddle.PaddleOptions.WebhookTolerance.set -> void
+StoreBilling.Paddle.PaddleStoreBillingBuilderExtensions
 StoreBilling.Paddle.PaddleWebhookVerifier
 StoreBilling.Paddle.PaddleWebhookVerifier.PaddleWebhookVerifier(Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleWebhookVerifier!>! logger) -> void
 StoreBilling.Paddle.PaddleWebhookVerifier.Verify(System.ReadOnlySpan<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleEvent!

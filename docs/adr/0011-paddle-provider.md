@@ -47,6 +47,46 @@ requests.
 - The "other payment providers" non-goal in the architecture text now reads "other than Stripe and
   Paddle". Another provider needs its own ADR.
 
+## Event mapping
+
+`PaddleNotificationParser.Parse` maps without a network call (as the Stripe parser does); the state
+comes later from the API client. `NotificationId` is the event ID. `RawSubtype` is the adjustment
+`action` or the transaction `origin`.
+
+| Paddle event | Kind |
+|---|---|
+| `subscription.created` | `Unknown` (the state can still be unpaid) |
+| `subscription.activated`, `subscription.trialing` | `SubscriptionPurchased` |
+| `subscription.imported` | `Migration` |
+| `subscription.updated` | `SubscriptionRenewalDisabled` when `scheduled_change.action` is `cancel`, else `SubscriptionUpdated` |
+| `subscription.past_due` | `SubscriptionOnHold` (Q1: no access) |
+| `subscription.paused` / `resumed` / `canceled` | `SubscriptionPaused` / `SubscriptionRecovered` / `SubscriptionExpired` |
+| `transaction.completed`, no subscription | `PurchaseCompleted` |
+| `transaction.completed`, `origin = subscription_recurring` | `SubscriptionRenewed` |
+| `transaction.completed`, other origin of a subscription | `Unknown` (Q4: `subscription.activated` reports the start) |
+| `transaction.past_due` | `SubscriptionRenewalFailed` (subscription), else `Unknown` |
+| `transaction.payment_failed` | `SubscriptionRenewalFailed` (subscription), else `PurchaseCanceled` |
+| `transaction.canceled` | `PurchaseCanceled` |
+| other `transaction.*` | `Unknown` |
+| adjustment `refund`, `approved`, type `full` | `Refunded` |
+| adjustment `refund`, `approved`, type `partial` | `Unknown` (a partial refund keeps the state) |
+| adjustment `refund`, `rejected` | `RefundDeclined` |
+| adjustment `refund`, `pending_approval` | `Unknown` (wait for `adjustment.updated`) |
+| adjustment `chargeback`, `approved` | `Refunded` |
+| adjustment `chargeback_warning`, `approved` | `RefundReviewRequested` |
+| adjustment `chargeback_reverse` or `chargeback_warning_reverse`, `approved` | `RefundReversed` |
+| adjustment `credit`, `credit_reverse`, any other, or status `reversed` on the original | `Unknown` |
+
+Checked in the Paddle docs on 2026-12-24 (adjustments API reference and the guide "Refund or credit a
+transaction"): the actions are `credit`, `refund`, `chargeback`, `chargeback_warning`,
+`chargeback_reverse`, `chargeback_warning_reverse` and `credit_reverse`; the statuses are
+`pending_approval`, `approved`, `rejected` and `reversed`; the adjustment `type` is `full` or `partial`.
+`adjustment.created` fires on creation and `adjustment.updated` when the status changes (for example
+approval or rejection of a refund). A chargeback reversal is a new adjustment with action
+`chargeback_reverse`, so it arrives as `adjustment.created`; Paddle also sets the original to
+`reversed`, which stays `Unknown` here so the reversal is not reported twice. The docs do not say
+which event type announces a reversal; the mapping reads both event types.
+
 ## Consequences
 
 - `StoreBilling.Paddle` has no dependency outside `Microsoft.Extensions.*` and stays

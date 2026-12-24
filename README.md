@@ -21,6 +21,7 @@ Targets .NET 8 and .NET 10.
 | `StoreBilling.AppStore` | Signed data (JWS) verification, App Store Server API, Server Notifications v2 |
 | `StoreBilling.GooglePlay` | Google Play Developer API (subscriptions, one-time purchases, acknowledgement, voided purchases), Real-time Developer Notifications |
 | `StoreBilling.Stripe` | Stripe subscriptions and one-time payments (web), webhook signature verification, refunds and disputes, event recovery. No Stripe SDK dependency |
+| `StoreBilling.Paddle` | Paddle Billing (web): webhook signature verification and notification parsing. Not released yet; the API client and snapshots follow. No Paddle SDK dependency |
 | `StoreBilling.Entitlements` | Optional: a catalog of products, entitlements and features, store and manual grants, access computed at read time. It keeps state only in a store that you select |
 | `StoreBilling.Entitlements.EntityFrameworkCore` | The provider-neutral EF Core storage for `StoreBilling.Entitlements` (a model in your own `DbContext`). The package of your database brings it |
 | `StoreBilling.Entitlements.EntityFrameworkCore.PostgreSql` | Optional: the EF Core store on PostgreSQL (Npgsql provider) |
@@ -267,6 +268,47 @@ StripeNotification resolved = await parser.GetEventAsync(eventId);
   does not change what it reads.
 - See the [host integration guide](docs/guides/host-integration.md#web-purchases-with-stripe) for the
   event list, the key permissions and the store rules on links to web payments.
+
+## Paddle quick start (webhooks)
+
+`StoreBilling.Paddle` is new and not released yet. This part verifies Paddle Billing webhooks and maps
+them to store-neutral kinds. The Paddle API client and the snapshots follow in later releases.
+
+```csharp
+using StoreBilling;
+using StoreBilling.Paddle;
+
+builder.Services.AddStoreBilling()
+    .AddPaddle(o =>
+    {
+        o.Environment = StoreEnvironment.Sandbox; // or Production: one registration, one environment
+        o.ApiKey = builder.Configuration["Paddle:ApiKey"]!;            // pdl_sdbx_apikey_… or pdl_live_apikey_…
+        o.WebhookSecrets.Add(builder.Configuration["Paddle:WebhookSecret"]!); // pdl_ntfset_… of the destination
+    });
+
+// Verify, store the event ID, answer 2xx within 5 seconds. The endpoint makes no Paddle API call.
+app.MapPost("/notifications/paddle", async (HttpRequest http, IPaddleNotificationParser parser, IInbox inbox) =>
+{
+    using var body = new MemoryStream();
+    await http.Body.CopyToAsync(body); // the raw bytes, before any JSON binding or white space change
+    PaddleNotification notification = parser.Parse(body.ToArray(), http.Headers["Paddle-Signature"]);
+    await inbox.AddIfNewAsync(notification.NotificationId); // your durable inbox: Paddle can send an event twice
+    return Results.Ok();
+});
+```
+
+- The signature is HMAC-SHA256 over `{ts}:{raw body}`. The default window for `ts` is 5 seconds
+  (`WebhookTolerance`, at most 1 hour): keep the server clock on NTP. A bad signature throws
+  `SignatureVerificationException`; answer 400 and do not retry.
+- Paddle does not guarantee the order of events. Compare `SentAt` (when the event happened) and read
+  the current state before you change access.
+- `past_due` is `SubscriptionOnHold` (no access). The library reports facts; your code decides any
+  grace policy. A partial refund is `Unknown` with `RawSubtype = "refund"`; only a full approved
+  refund or a chargeback is `Refunded`.
+- A webhook has no live flag. `Environment` comes from your options; use the secret of the destination
+  that belongs to the same environment.
+- Set the account token in `custom_data` on the server when you create the transaction. A client can set
+  `custom_data` in Paddle.js, so do not trust a value that the browser sent.
 
 ## Recovering missed notifications
 
