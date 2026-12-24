@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StoreBilling.Paddle.Tests.Fakes;
 
@@ -32,8 +33,12 @@ public sealed class AddPaddleTests
         using var provider = Build(Valid);
 
         provider.GetRequiredService<IStartupValidator>().Validate();
+        Assert.IsType<CompositeSubscriptionVerifier>(provider.GetRequiredService<ISubscriptionVerifier>());
+        Assert.IsType<PaddleVerifier>(Assert.Single(provider.GetServices<IStoreVerifier>()));
+        Assert.IsType<PaddleVerifier>(provider.GetRequiredKeyedService<IStoreVerifier>(Store.Paddle));
         Assert.IsType<PaddleNotificationParser>(provider.GetRequiredService<IPaddleNotificationParser>());
         Assert.NotNull(provider.GetRequiredService<PaddleWebhookVerifier>());
+        Assert.NotNull(provider.GetRequiredService<PaddleApiClient>());
     }
 
     [Fact]
@@ -43,6 +48,8 @@ public sealed class AddPaddleTests
 
         Assert.Same(provider.GetRequiredService<PaddleWebhookVerifier>(), provider.GetRequiredService<PaddleWebhookVerifier>());
         Assert.NotSame(provider.GetRequiredService<IPaddleNotificationParser>(), provider.GetRequiredService<IPaddleNotificationParser>());
+        Assert.NotSame(provider.GetRequiredService<PaddleVerifier>(), provider.GetRequiredService<PaddleVerifier>());
+        Assert.NotSame(provider.GetRequiredService<PaddleApiClient>(), provider.GetRequiredService<PaddleApiClient>());
     }
 
     [Fact]
@@ -54,6 +61,7 @@ public sealed class AddPaddleTests
         using var provider = services.BuildServiceProvider();
 
         Assert.Single(provider.GetServices<IValidateOptions<PaddleOptions>>());
+        Assert.Single(provider.GetServices<IStoreVerifier>());
     }
 
     [Fact]
@@ -80,6 +88,88 @@ public sealed class AddPaddleTests
 
         Assert.Throws<ArgumentNullException>(() => builder.AddPaddle(null!));
         Assert.Throws<ArgumentNullException>(() => PaddleStoreBillingBuilderExtensions.AddPaddle(null!, Valid));
+    }
+
+    [Fact]
+    public void Http_client_configuration_callback_is_applied()
+    {
+        var configured = false;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddStoreBilling().AddPaddle(Valid, _ => configured = true);
+
+        Assert.True(configured);
+    }
+
+    [Fact]
+    public async Task A_request_through_the_container_logs_no_key_and_no_authorization_header()
+    {
+        var logs = new CapturingLoggerProvider();
+        var handler = FakePaddleHandler.Routes((("/subscriptions/" + PaddleApi.SubscriptionId), PaddleApi.Data(PaddleApi.Subscription())));
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
+        services.AddStoreBilling().AddPaddle(Valid, http => http.ConfigurePrimaryHttpMessageHandler(() => handler));
+        await using var provider = services.BuildServiceProvider();
+
+        await provider.GetRequiredService<PaddleVerifier>().VerifySubscriptionAsync(new PurchaseProof(Store.Paddle, "", PaddleApi.SubscriptionId));
+
+        Assert.Equal("Bearer " + PaddleApi.SandboxKey, Assert.Single(handler.Requests).Headers["Authorization"]); // the key was sent
+        Assert.Contains(logs.Messages, m => m.Contains("GetSubscription", StringComparison.Ordinal)); // the pipeline logs reach the provider
+        Assert.All(logs.Messages, m =>
+        {
+            Assert.DoesNotContain(PaddleApi.SandboxKey, m, StringComparison.Ordinal);
+            Assert.DoesNotContain("Authorization", m, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Bearer", m, StringComparison.OrdinalIgnoreCase);
+        });
+        // The factory's own HTTP logs are removed: none of its categories logs.
+        Assert.DoesNotContain(logs.Categories, c => c.StartsWith("System.Net.Http.HttpClient", StringComparison.Ordinal));
+    }
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        private readonly List<(string Category, string Message)> entries = [];
+
+        public IEnumerable<string> Messages => entries.Select(e => e.Message);
+
+        public IEnumerable<string> Categories => entries.Select(e => e.Category);
+
+        public ILogger CreateLogger(string categoryName) => new Capture(categoryName, entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Capture(string category, List<(string Category, string Message)> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                lock (entries)
+                {
+                    entries.Add((category, formatter(state, exception)));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Composite_verifier_dispatches_a_paddle_proof()
+    {
+        var handler = FakePaddleHandler.Routes((("/subscriptions/" + PaddleApi.SubscriptionId), PaddleApi.Data(PaddleApi.Subscription())));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddStoreBilling().AddPaddle(Valid, http => http.ConfigurePrimaryHttpMessageHandler(() => handler));
+        await using var provider = services.BuildServiceProvider();
+
+        var snapshot = await provider.GetRequiredService<ISubscriptionVerifier>()
+            .VerifySubscriptionAsync(new PurchaseProof(Store.Paddle, "", PaddleApi.SubscriptionId));
+
+        Assert.Equal(PaddleApi.SubscriptionId, snapshot.SubscriptionId);
+        Assert.Equal("sandbox-api.paddle.com", Assert.Single(handler.Requests).Uri.Host);
     }
 
     [Fact]

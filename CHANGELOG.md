@@ -51,6 +51,30 @@ All notable changes are listed here. The format follows
   - README section "Paddle quick start (webhooks)". ADR-0011 has the event table and the result
     of the check of the adjustment actions and statuses against the Paddle docs.
 
+- `StoreBilling.Paddle`, third part (issue #77), the package is complete:
+  - `PaddleApiClient`: GET only, `Bearer` key, `Paddle-Version`, the live or sandbox host by
+    `PaddleOptions.Environment`, no retry (add a resilience handler; a 429 carries `RetryAfter`).
+    Reads subscriptions, transactions, adjustments and the event stream; `StoreApiException` for
+    every failure, without the Paddle error detail.
+  - `PaddleVerifier : IStoreVerifier` (`VerifySubscriptionAsync` with `sub_…` or `txn_…`,
+    `VerifyPurchaseAsync` with `txn_…`, `ListSubscriptionsAsync` for reconciliation) and
+    `PaddleMapper`. `past_due` is `OnHold`; a canceled subscription is `Refunded` or `Revoked` after
+    an approved full refund or chargeback of its last transaction. The README and ADR-0011 have
+    the full mapping.
+  - `IPaddleNotificationParser.GetEventAsync` and `ListEventsAsync`; `PaddleNotification.Subscription`
+    and `.Purchase` hold the current state. The parser constructor takes the client and the verifier.
+  - `AddPaddle(configure, configureHttpClient)` registers the typed `HttpClient`, `PaddleVerifier`
+    (also as `IStoreVerifier` and keyed by `Store.Paddle`) and the parser.
+  - README section "Paddle quick start (web payments)" and the Paddle part of the host guide
+    ("Recovering missed notifications").
+  - Paddle has no read-event-by-ID call: `GetEventAsync` reads the time from the event ID (a ULID) and
+    pages the event stream until the exact ID; it returns `null` for an event that is not in the
+    stream (ADR-0011).
+  - The price reads the decimals of the 33 currencies in the Paddle docs (CLP, JPY, KRW and VND have
+    none); another currency gives no price. A subscription with no end time is `Unknown`. The account
+    token is the subscription's value on every entry point; a differing or transaction-only token gives
+    `null`.
+
 ### Changed
 
 - CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on

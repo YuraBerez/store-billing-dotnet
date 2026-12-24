@@ -27,6 +27,15 @@ public sealed record PaddleNotification : StoreNotification
     /// </summary>
     public string? ScheduledChangeAction { get; init; }
 
+    /// <summary>
+    /// The current state of the subscription, from <see cref="IPaddleNotificationParser.GetEventAsync"/> and the verifier
+    /// (not the state at the time of the event). <see langword="null"/> from <c>Parse</c> and for an event without a subscription.
+    /// </summary>
+    public SubscriptionSnapshot? Subscription { get; init; }
+
+    /// <summary>The current state of the one-time transaction; <see langword="null"/> from <c>Parse</c> and for an event without one.</summary>
+    public PurchaseSnapshot? Purchase { get; init; }
+
     /// <summary>The entity type: the first part of the event type, for example <c>subscription</c>, <c>transaction</c> or <c>adjustment</c>.</summary>
     public string? EntityType { get; init; }
 

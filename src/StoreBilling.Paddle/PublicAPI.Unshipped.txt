@@ -1,24 +1,127 @@
 #nullable enable
 override sealed StoreBilling.Paddle.PaddleNotification.Equals(StoreBilling.StoreNotification? other) -> bool
+override StoreBilling.Paddle.PaddleAdjustment.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleAdjustment.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleAdjustment.ToString() -> string!
+override StoreBilling.Paddle.PaddleBillingPeriod.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleBillingPeriod.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleBillingPeriod.ToString() -> string!
 override StoreBilling.Paddle.PaddleEvent.Equals(object? obj) -> bool
 override StoreBilling.Paddle.PaddleEvent.GetHashCode() -> int
 override StoreBilling.Paddle.PaddleEvent.ToString() -> string!
 override StoreBilling.Paddle.PaddleEventData.Equals(object? obj) -> bool
 override StoreBilling.Paddle.PaddleEventData.GetHashCode() -> int
 override StoreBilling.Paddle.PaddleEventData.ToString() -> string!
+override StoreBilling.Paddle.PaddleList<T>.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleList<T>.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleList<T>.ToString() -> string!
+override StoreBilling.Paddle.PaddleMeta.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleMeta.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleMeta.ToString() -> string!
+override StoreBilling.Paddle.PaddleMoney.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleMoney.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleMoney.ToString() -> string!
 override StoreBilling.Paddle.PaddleNotification.<Clone>$() -> StoreBilling.Paddle.PaddleNotification!
 override StoreBilling.Paddle.PaddleNotification.Equals(object? obj) -> bool
 override StoreBilling.Paddle.PaddleNotification.GetHashCode() -> int
 override StoreBilling.Paddle.PaddleNotification.ToString() -> string!
+override StoreBilling.Paddle.PaddlePagination.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddlePagination.GetHashCode() -> int
+override StoreBilling.Paddle.PaddlePagination.ToString() -> string!
+override StoreBilling.Paddle.PaddlePrice.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddlePrice.GetHashCode() -> int
+override StoreBilling.Paddle.PaddlePrice.ToString() -> string!
+override StoreBilling.Paddle.PaddleScheduledChange.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleScheduledChange.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleScheduledChange.ToString() -> string!
+override StoreBilling.Paddle.PaddleSubscription.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleSubscription.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleSubscription.ToString() -> string!
+override StoreBilling.Paddle.PaddleSubscriptionItem.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleSubscriptionItem.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleSubscriptionItem.ToString() -> string!
+override StoreBilling.Paddle.PaddleSubscriptionQuery.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleSubscriptionQuery.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleSubscriptionQuery.ToString() -> string!
+override StoreBilling.Paddle.PaddleTransaction.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleTransaction.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleTransaction.ToString() -> string!
+override StoreBilling.Paddle.PaddleTransactionItem.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleTransactionItem.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleTransactionItem.ToString() -> string!
+static StoreBilling.Paddle.PaddleAdjustment.operator !=(StoreBilling.Paddle.PaddleAdjustment? left, StoreBilling.Paddle.PaddleAdjustment? right) -> bool
+static StoreBilling.Paddle.PaddleAdjustment.operator ==(StoreBilling.Paddle.PaddleAdjustment? left, StoreBilling.Paddle.PaddleAdjustment? right) -> bool
+static StoreBilling.Paddle.PaddleBillingPeriod.operator !=(StoreBilling.Paddle.PaddleBillingPeriod? left, StoreBilling.Paddle.PaddleBillingPeriod? right) -> bool
+static StoreBilling.Paddle.PaddleBillingPeriod.operator ==(StoreBilling.Paddle.PaddleBillingPeriod? left, StoreBilling.Paddle.PaddleBillingPeriod? right) -> bool
 static StoreBilling.Paddle.PaddleEvent.operator !=(StoreBilling.Paddle.PaddleEvent? left, StoreBilling.Paddle.PaddleEvent? right) -> bool
 static StoreBilling.Paddle.PaddleEvent.operator ==(StoreBilling.Paddle.PaddleEvent? left, StoreBilling.Paddle.PaddleEvent? right) -> bool
 static StoreBilling.Paddle.PaddleEventData.operator !=(StoreBilling.Paddle.PaddleEventData? left, StoreBilling.Paddle.PaddleEventData? right) -> bool
 static StoreBilling.Paddle.PaddleEventData.operator ==(StoreBilling.Paddle.PaddleEventData? left, StoreBilling.Paddle.PaddleEventData? right) -> bool
+static StoreBilling.Paddle.PaddleList<T>.operator !=(StoreBilling.Paddle.PaddleList<T>? left, StoreBilling.Paddle.PaddleList<T>? right) -> bool
+static StoreBilling.Paddle.PaddleList<T>.operator ==(StoreBilling.Paddle.PaddleList<T>? left, StoreBilling.Paddle.PaddleList<T>? right) -> bool
+static StoreBilling.Paddle.PaddleMapper.CustomDataValue(System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>? customData, string! key) -> string?
+static StoreBilling.Paddle.PaddleMapper.ToPurchase(StoreBilling.Paddle.PaddleTransaction! transaction, StoreBilling.StoreEnvironment environment, string? accountToken, StoreBilling.Paddle.PaddleMapper.EndKind end = StoreBilling.Paddle.PaddleMapper.EndKind.None) -> StoreBilling.PurchaseSnapshot!
+static StoreBilling.Paddle.PaddleMapper.ToSubscription(StoreBilling.Paddle.PaddleSubscription! subscription, StoreBilling.StoreEnvironment environment, string? accountToken, StoreBilling.Paddle.PaddleMapper.EndKind end = StoreBilling.Paddle.PaddleMapper.EndKind.None, string? latestTransactionId = null) -> StoreBilling.SubscriptionSnapshot!
+static StoreBilling.Paddle.PaddleMeta.operator !=(StoreBilling.Paddle.PaddleMeta? left, StoreBilling.Paddle.PaddleMeta? right) -> bool
+static StoreBilling.Paddle.PaddleMeta.operator ==(StoreBilling.Paddle.PaddleMeta? left, StoreBilling.Paddle.PaddleMeta? right) -> bool
+static StoreBilling.Paddle.PaddleMoney.operator !=(StoreBilling.Paddle.PaddleMoney? left, StoreBilling.Paddle.PaddleMoney? right) -> bool
+static StoreBilling.Paddle.PaddleMoney.operator ==(StoreBilling.Paddle.PaddleMoney? left, StoreBilling.Paddle.PaddleMoney? right) -> bool
 static StoreBilling.Paddle.PaddleNotification.operator !=(StoreBilling.Paddle.PaddleNotification? left, StoreBilling.Paddle.PaddleNotification? right) -> bool
 static StoreBilling.Paddle.PaddleNotification.operator ==(StoreBilling.Paddle.PaddleNotification? left, StoreBilling.Paddle.PaddleNotification? right) -> bool
-static StoreBilling.Paddle.PaddleStoreBillingBuilderExtensions.AddPaddle(this StoreBilling.StoreBillingBuilder! builder, System.Action<StoreBilling.Paddle.PaddleOptions!>! configure) -> StoreBilling.StoreBillingBuilder!
+static StoreBilling.Paddle.PaddlePagination.operator !=(StoreBilling.Paddle.PaddlePagination? left, StoreBilling.Paddle.PaddlePagination? right) -> bool
+static StoreBilling.Paddle.PaddlePagination.operator ==(StoreBilling.Paddle.PaddlePagination? left, StoreBilling.Paddle.PaddlePagination? right) -> bool
+static StoreBilling.Paddle.PaddlePrice.operator !=(StoreBilling.Paddle.PaddlePrice? left, StoreBilling.Paddle.PaddlePrice? right) -> bool
+static StoreBilling.Paddle.PaddlePrice.operator ==(StoreBilling.Paddle.PaddlePrice? left, StoreBilling.Paddle.PaddlePrice? right) -> bool
+static StoreBilling.Paddle.PaddleScheduledChange.operator !=(StoreBilling.Paddle.PaddleScheduledChange? left, StoreBilling.Paddle.PaddleScheduledChange? right) -> bool
+static StoreBilling.Paddle.PaddleScheduledChange.operator ==(StoreBilling.Paddle.PaddleScheduledChange? left, StoreBilling.Paddle.PaddleScheduledChange? right) -> bool
+static StoreBilling.Paddle.PaddleStoreBillingBuilderExtensions.AddPaddle(this StoreBilling.StoreBillingBuilder! builder, System.Action<StoreBilling.Paddle.PaddleOptions!>! configure, System.Action<Microsoft.Extensions.DependencyInjection.IHttpClientBuilder!>? configureHttpClient = null) -> StoreBilling.StoreBillingBuilder!
+static StoreBilling.Paddle.PaddleSubscription.operator !=(StoreBilling.Paddle.PaddleSubscription? left, StoreBilling.Paddle.PaddleSubscription? right) -> bool
+static StoreBilling.Paddle.PaddleSubscription.operator ==(StoreBilling.Paddle.PaddleSubscription? left, StoreBilling.Paddle.PaddleSubscription? right) -> bool
+static StoreBilling.Paddle.PaddleSubscriptionItem.operator !=(StoreBilling.Paddle.PaddleSubscriptionItem? left, StoreBilling.Paddle.PaddleSubscriptionItem? right) -> bool
+static StoreBilling.Paddle.PaddleSubscriptionItem.operator ==(StoreBilling.Paddle.PaddleSubscriptionItem? left, StoreBilling.Paddle.PaddleSubscriptionItem? right) -> bool
+static StoreBilling.Paddle.PaddleSubscriptionQuery.operator !=(StoreBilling.Paddle.PaddleSubscriptionQuery? left, StoreBilling.Paddle.PaddleSubscriptionQuery? right) -> bool
+static StoreBilling.Paddle.PaddleSubscriptionQuery.operator ==(StoreBilling.Paddle.PaddleSubscriptionQuery? left, StoreBilling.Paddle.PaddleSubscriptionQuery? right) -> bool
+static StoreBilling.Paddle.PaddleTransaction.operator !=(StoreBilling.Paddle.PaddleTransaction? left, StoreBilling.Paddle.PaddleTransaction? right) -> bool
+static StoreBilling.Paddle.PaddleTransaction.operator ==(StoreBilling.Paddle.PaddleTransaction? left, StoreBilling.Paddle.PaddleTransaction? right) -> bool
+static StoreBilling.Paddle.PaddleTransactionItem.operator !=(StoreBilling.Paddle.PaddleTransactionItem? left, StoreBilling.Paddle.PaddleTransactionItem? right) -> bool
+static StoreBilling.Paddle.PaddleTransactionItem.operator ==(StoreBilling.Paddle.PaddleTransactionItem? left, StoreBilling.Paddle.PaddleTransactionItem? right) -> bool
 StoreBilling.Paddle.IPaddleNotificationParser
+StoreBilling.Paddle.IPaddleNotificationParser.GetEventAsync(string! eventId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleNotification?>!
+StoreBilling.Paddle.IPaddleNotificationParser.ListEventsAsync(System.DateTimeOffset since, System.Collections.Generic.IReadOnlyCollection<string!>? types = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.Paddle.PaddleNotification!>!
 StoreBilling.Paddle.IPaddleNotificationParser.Parse(System.ReadOnlyMemory<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleNotification!
+StoreBilling.Paddle.PaddleAdjustment
+StoreBilling.Paddle.PaddleAdjustment.<Clone>$() -> StoreBilling.Paddle.PaddleAdjustment!
+StoreBilling.Paddle.PaddleAdjustment.Action.get -> string?
+StoreBilling.Paddle.PaddleAdjustment.Action.init -> void
+StoreBilling.Paddle.PaddleAdjustment.Equals(StoreBilling.Paddle.PaddleAdjustment? other) -> bool
+StoreBilling.Paddle.PaddleAdjustment.Id.get -> string?
+StoreBilling.Paddle.PaddleAdjustment.Id.init -> void
+StoreBilling.Paddle.PaddleAdjustment.PaddleAdjustment() -> void
+StoreBilling.Paddle.PaddleAdjustment.Status.get -> string?
+StoreBilling.Paddle.PaddleAdjustment.Status.init -> void
+StoreBilling.Paddle.PaddleAdjustment.SubscriptionId.get -> string?
+StoreBilling.Paddle.PaddleAdjustment.SubscriptionId.init -> void
+StoreBilling.Paddle.PaddleAdjustment.TransactionId.get -> string?
+StoreBilling.Paddle.PaddleAdjustment.TransactionId.init -> void
+StoreBilling.Paddle.PaddleAdjustment.Type.get -> string?
+StoreBilling.Paddle.PaddleAdjustment.Type.init -> void
+StoreBilling.Paddle.PaddleApiClient
+StoreBilling.Paddle.PaddleApiClient.FindEventAsync(string! eventId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleEvent?>!
+StoreBilling.Paddle.PaddleApiClient.GetSubscriptionAsync(string! subscriptionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleSubscription!>!
+StoreBilling.Paddle.PaddleApiClient.GetTransactionAsync(string! transactionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleTransaction!>!
+StoreBilling.Paddle.PaddleApiClient.ListAdjustmentsAsync(string! transactionId, string? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleList<StoreBilling.Paddle.PaddleAdjustment!>!>!
+StoreBilling.Paddle.PaddleApiClient.ListCompletedTransactionsAsync(string! subscriptionId, string? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleList<StoreBilling.Paddle.PaddleTransaction!>!>!
+StoreBilling.Paddle.PaddleApiClient.ListEventsAsync(System.DateTimeOffset from, System.Collections.Generic.IReadOnlyCollection<string!>? types = null, string? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleList<StoreBilling.Paddle.PaddleEvent!>!>!
+StoreBilling.Paddle.PaddleApiClient.ListSubscriptionsAsync(StoreBilling.Paddle.PaddleSubscriptionQuery! query, string? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleList<StoreBilling.Paddle.PaddleSubscription!>!>!
+StoreBilling.Paddle.PaddleApiClient.PaddleApiClient(System.Net.Http.HttpClient! httpClient, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleApiClient!>! logger) -> void
+StoreBilling.Paddle.PaddleBillingPeriod
+StoreBilling.Paddle.PaddleBillingPeriod.<Clone>$() -> StoreBilling.Paddle.PaddleBillingPeriod!
+StoreBilling.Paddle.PaddleBillingPeriod.EndsAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleBillingPeriod.EndsAt.init -> void
+StoreBilling.Paddle.PaddleBillingPeriod.Equals(StoreBilling.Paddle.PaddleBillingPeriod? other) -> bool
+StoreBilling.Paddle.PaddleBillingPeriod.PaddleBillingPeriod() -> void
+StoreBilling.Paddle.PaddleBillingPeriod.StartsAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleBillingPeriod.StartsAt.init -> void
 StoreBilling.Paddle.PaddleEvent
 StoreBilling.Paddle.PaddleEvent.<Clone>$() -> StoreBilling.Paddle.PaddleEvent!
 StoreBilling.Paddle.PaddleEvent.Data.get -> StoreBilling.Paddle.PaddleEventData!
@@ -55,6 +158,36 @@ StoreBilling.Paddle.PaddleEventData.SubscriptionId.get -> string?
 StoreBilling.Paddle.PaddleEventData.SubscriptionId.init -> void
 StoreBilling.Paddle.PaddleEventData.TransactionId.get -> string?
 StoreBilling.Paddle.PaddleEventData.TransactionId.init -> void
+StoreBilling.Paddle.PaddleList<T>
+StoreBilling.Paddle.PaddleList<T>.<Clone>$() -> StoreBilling.Paddle.PaddleList<T>!
+StoreBilling.Paddle.PaddleList<T>.Data.get -> System.Collections.Generic.IReadOnlyList<T>?
+StoreBilling.Paddle.PaddleList<T>.Data.init -> void
+StoreBilling.Paddle.PaddleList<T>.Equals(StoreBilling.Paddle.PaddleList<T>? other) -> bool
+StoreBilling.Paddle.PaddleList<T>.HasMore.get -> bool
+StoreBilling.Paddle.PaddleList<T>.Meta.get -> StoreBilling.Paddle.PaddleMeta?
+StoreBilling.Paddle.PaddleList<T>.Meta.init -> void
+StoreBilling.Paddle.PaddleList<T>.PaddleList() -> void
+StoreBilling.Paddle.PaddleMapper
+StoreBilling.Paddle.PaddleMapper.EndKind
+StoreBilling.Paddle.PaddleMapper.EndKind.ChargedBack = 2 -> StoreBilling.Paddle.PaddleMapper.EndKind
+StoreBilling.Paddle.PaddleMapper.EndKind.None = 0 -> StoreBilling.Paddle.PaddleMapper.EndKind
+StoreBilling.Paddle.PaddleMapper.EndKind.Refunded = 1 -> StoreBilling.Paddle.PaddleMapper.EndKind
+StoreBilling.Paddle.PaddleMeta
+StoreBilling.Paddle.PaddleMeta.<Clone>$() -> StoreBilling.Paddle.PaddleMeta!
+StoreBilling.Paddle.PaddleMeta.Equals(StoreBilling.Paddle.PaddleMeta? other) -> bool
+StoreBilling.Paddle.PaddleMeta.PaddleMeta() -> void
+StoreBilling.Paddle.PaddleMeta.Pagination.get -> StoreBilling.Paddle.PaddlePagination?
+StoreBilling.Paddle.PaddleMeta.Pagination.init -> void
+StoreBilling.Paddle.PaddleMeta.RequestId.get -> string?
+StoreBilling.Paddle.PaddleMeta.RequestId.init -> void
+StoreBilling.Paddle.PaddleMoney
+StoreBilling.Paddle.PaddleMoney.<Clone>$() -> StoreBilling.Paddle.PaddleMoney!
+StoreBilling.Paddle.PaddleMoney.Amount.get -> string?
+StoreBilling.Paddle.PaddleMoney.Amount.init -> void
+StoreBilling.Paddle.PaddleMoney.CurrencyCode.get -> string?
+StoreBilling.Paddle.PaddleMoney.CurrencyCode.init -> void
+StoreBilling.Paddle.PaddleMoney.Equals(StoreBilling.Paddle.PaddleMoney? other) -> bool
+StoreBilling.Paddle.PaddleMoney.PaddleMoney() -> void
 StoreBilling.Paddle.PaddleNotification
 StoreBilling.Paddle.PaddleNotification.AdjustmentType.get -> string?
 StoreBilling.Paddle.PaddleNotification.AdjustmentType.init -> void
@@ -64,16 +197,22 @@ StoreBilling.Paddle.PaddleNotification.EntityType.get -> string?
 StoreBilling.Paddle.PaddleNotification.EntityType.init -> void
 StoreBilling.Paddle.PaddleNotification.Equals(StoreBilling.Paddle.PaddleNotification? other) -> bool
 StoreBilling.Paddle.PaddleNotification.PaddleNotification() -> void
+StoreBilling.Paddle.PaddleNotification.Purchase.get -> StoreBilling.PurchaseSnapshot?
+StoreBilling.Paddle.PaddleNotification.Purchase.init -> void
 StoreBilling.Paddle.PaddleNotification.ScheduledChangeAction.get -> string?
 StoreBilling.Paddle.PaddleNotification.ScheduledChangeAction.init -> void
 StoreBilling.Paddle.PaddleNotification.Status.get -> string?
 StoreBilling.Paddle.PaddleNotification.Status.init -> void
+StoreBilling.Paddle.PaddleNotification.Subscription.get -> StoreBilling.SubscriptionSnapshot?
+StoreBilling.Paddle.PaddleNotification.Subscription.init -> void
 StoreBilling.Paddle.PaddleNotification.SubscriptionId.get -> string?
 StoreBilling.Paddle.PaddleNotification.SubscriptionId.init -> void
 StoreBilling.Paddle.PaddleNotification.TransactionId.get -> string?
 StoreBilling.Paddle.PaddleNotification.TransactionId.init -> void
 StoreBilling.Paddle.PaddleNotificationParser
-StoreBilling.Paddle.PaddleNotificationParser.PaddleNotificationParser(StoreBilling.Paddle.PaddleWebhookVerifier! webhookVerifier, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleNotificationParser!>! logger) -> void
+StoreBilling.Paddle.PaddleNotificationParser.GetEventAsync(string! eventId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleNotification?>!
+StoreBilling.Paddle.PaddleNotificationParser.ListEventsAsync(System.DateTimeOffset since, System.Collections.Generic.IReadOnlyCollection<string!>? types = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.Paddle.PaddleNotification!>!
+StoreBilling.Paddle.PaddleNotificationParser.PaddleNotificationParser(StoreBilling.Paddle.PaddleWebhookVerifier! webhookVerifier, StoreBilling.Paddle.PaddleApiClient! client, StoreBilling.Paddle.PaddleVerifier! verifier, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleNotificationParser!>! logger) -> void
 StoreBilling.Paddle.PaddleNotificationParser.Parse(System.ReadOnlyMemory<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleNotification!
 StoreBilling.Paddle.PaddleOptions
 StoreBilling.Paddle.PaddleOptions.AccountTokenCustomDataKey.get -> string!
@@ -90,7 +229,116 @@ StoreBilling.Paddle.PaddleOptions.PaddleOptions() -> void
 StoreBilling.Paddle.PaddleOptions.WebhookSecrets.get -> System.Collections.Generic.IList<string!>!
 StoreBilling.Paddle.PaddleOptions.WebhookTolerance.get -> System.TimeSpan
 StoreBilling.Paddle.PaddleOptions.WebhookTolerance.set -> void
+StoreBilling.Paddle.PaddlePagination
+StoreBilling.Paddle.PaddlePagination.<Clone>$() -> StoreBilling.Paddle.PaddlePagination!
+StoreBilling.Paddle.PaddlePagination.Equals(StoreBilling.Paddle.PaddlePagination? other) -> bool
+StoreBilling.Paddle.PaddlePagination.HasMore.get -> bool?
+StoreBilling.Paddle.PaddlePagination.HasMore.init -> void
+StoreBilling.Paddle.PaddlePagination.PaddlePagination() -> void
+StoreBilling.Paddle.PaddlePagination.PerPage.get -> int?
+StoreBilling.Paddle.PaddlePagination.PerPage.init -> void
+StoreBilling.Paddle.PaddlePrice
+StoreBilling.Paddle.PaddlePrice.<Clone>$() -> StoreBilling.Paddle.PaddlePrice!
+StoreBilling.Paddle.PaddlePrice.Equals(StoreBilling.Paddle.PaddlePrice? other) -> bool
+StoreBilling.Paddle.PaddlePrice.Id.get -> string?
+StoreBilling.Paddle.PaddlePrice.Id.init -> void
+StoreBilling.Paddle.PaddlePrice.PaddlePrice() -> void
+StoreBilling.Paddle.PaddlePrice.ProductId.get -> string?
+StoreBilling.Paddle.PaddlePrice.ProductId.init -> void
+StoreBilling.Paddle.PaddlePrice.UnitPrice.get -> StoreBilling.Paddle.PaddleMoney?
+StoreBilling.Paddle.PaddlePrice.UnitPrice.init -> void
+StoreBilling.Paddle.PaddleScheduledChange
+StoreBilling.Paddle.PaddleScheduledChange.<Clone>$() -> StoreBilling.Paddle.PaddleScheduledChange!
+StoreBilling.Paddle.PaddleScheduledChange.Action.get -> string?
+StoreBilling.Paddle.PaddleScheduledChange.Action.init -> void
+StoreBilling.Paddle.PaddleScheduledChange.EffectiveAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleScheduledChange.EffectiveAt.init -> void
+StoreBilling.Paddle.PaddleScheduledChange.Equals(StoreBilling.Paddle.PaddleScheduledChange? other) -> bool
+StoreBilling.Paddle.PaddleScheduledChange.PaddleScheduledChange() -> void
 StoreBilling.Paddle.PaddleStoreBillingBuilderExtensions
+StoreBilling.Paddle.PaddleSubscription
+StoreBilling.Paddle.PaddleSubscription.<Clone>$() -> StoreBilling.Paddle.PaddleSubscription!
+StoreBilling.Paddle.PaddleSubscription.CanceledAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleSubscription.CanceledAt.init -> void
+StoreBilling.Paddle.PaddleSubscription.CurrencyCode.get -> string?
+StoreBilling.Paddle.PaddleSubscription.CurrencyCode.init -> void
+StoreBilling.Paddle.PaddleSubscription.CurrentBillingPeriod.get -> StoreBilling.Paddle.PaddleBillingPeriod?
+StoreBilling.Paddle.PaddleSubscription.CurrentBillingPeriod.init -> void
+StoreBilling.Paddle.PaddleSubscription.CustomData.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>?
+StoreBilling.Paddle.PaddleSubscription.CustomData.init -> void
+StoreBilling.Paddle.PaddleSubscription.Equals(StoreBilling.Paddle.PaddleSubscription? other) -> bool
+StoreBilling.Paddle.PaddleSubscription.FirstBilledAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleSubscription.FirstBilledAt.init -> void
+StoreBilling.Paddle.PaddleSubscription.Id.get -> string?
+StoreBilling.Paddle.PaddleSubscription.Id.init -> void
+StoreBilling.Paddle.PaddleSubscription.Items.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.Paddle.PaddleSubscriptionItem!>?
+StoreBilling.Paddle.PaddleSubscription.Items.init -> void
+StoreBilling.Paddle.PaddleSubscription.NextBilledAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleSubscription.NextBilledAt.init -> void
+StoreBilling.Paddle.PaddleSubscription.PaddleSubscription() -> void
+StoreBilling.Paddle.PaddleSubscription.PausedAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleSubscription.PausedAt.init -> void
+StoreBilling.Paddle.PaddleSubscription.ScheduledChange.get -> StoreBilling.Paddle.PaddleScheduledChange?
+StoreBilling.Paddle.PaddleSubscription.ScheduledChange.init -> void
+StoreBilling.Paddle.PaddleSubscription.StartedAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleSubscription.StartedAt.init -> void
+StoreBilling.Paddle.PaddleSubscription.Status.get -> string?
+StoreBilling.Paddle.PaddleSubscription.Status.init -> void
+StoreBilling.Paddle.PaddleSubscriptionItem
+StoreBilling.Paddle.PaddleSubscriptionItem.<Clone>$() -> StoreBilling.Paddle.PaddleSubscriptionItem!
+StoreBilling.Paddle.PaddleSubscriptionItem.Equals(StoreBilling.Paddle.PaddleSubscriptionItem? other) -> bool
+StoreBilling.Paddle.PaddleSubscriptionItem.PaddleSubscriptionItem() -> void
+StoreBilling.Paddle.PaddleSubscriptionItem.Price.get -> StoreBilling.Paddle.PaddlePrice?
+StoreBilling.Paddle.PaddleSubscriptionItem.Price.init -> void
+StoreBilling.Paddle.PaddleSubscriptionItem.Quantity.get -> long?
+StoreBilling.Paddle.PaddleSubscriptionItem.Quantity.init -> void
+StoreBilling.Paddle.PaddleSubscriptionItem.Status.get -> string?
+StoreBilling.Paddle.PaddleSubscriptionItem.Status.init -> void
+StoreBilling.Paddle.PaddleSubscriptionItem.TrialDates.get -> StoreBilling.Paddle.PaddleBillingPeriod?
+StoreBilling.Paddle.PaddleSubscriptionItem.TrialDates.init -> void
+StoreBilling.Paddle.PaddleSubscriptionQuery
+StoreBilling.Paddle.PaddleSubscriptionQuery.<Clone>$() -> StoreBilling.Paddle.PaddleSubscriptionQuery!
+StoreBilling.Paddle.PaddleSubscriptionQuery.CustomerId.get -> string?
+StoreBilling.Paddle.PaddleSubscriptionQuery.CustomerId.init -> void
+StoreBilling.Paddle.PaddleSubscriptionQuery.Equals(StoreBilling.Paddle.PaddleSubscriptionQuery? other) -> bool
+StoreBilling.Paddle.PaddleSubscriptionQuery.PaddleSubscriptionQuery() -> void
+StoreBilling.Paddle.PaddleSubscriptionQuery.Status.get -> string?
+StoreBilling.Paddle.PaddleSubscriptionQuery.Status.init -> void
+StoreBilling.Paddle.PaddleTransaction
+StoreBilling.Paddle.PaddleTransaction.<Clone>$() -> StoreBilling.Paddle.PaddleTransaction!
+StoreBilling.Paddle.PaddleTransaction.BilledAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleTransaction.BilledAt.init -> void
+StoreBilling.Paddle.PaddleTransaction.CreatedAt.get -> System.DateTimeOffset?
+StoreBilling.Paddle.PaddleTransaction.CreatedAt.init -> void
+StoreBilling.Paddle.PaddleTransaction.CustomData.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Text.Json.JsonElement>?
+StoreBilling.Paddle.PaddleTransaction.CustomData.init -> void
+StoreBilling.Paddle.PaddleTransaction.Equals(StoreBilling.Paddle.PaddleTransaction? other) -> bool
+StoreBilling.Paddle.PaddleTransaction.Id.get -> string?
+StoreBilling.Paddle.PaddleTransaction.Id.init -> void
+StoreBilling.Paddle.PaddleTransaction.Items.get -> System.Collections.Generic.IReadOnlyList<StoreBilling.Paddle.PaddleTransactionItem!>?
+StoreBilling.Paddle.PaddleTransaction.Items.init -> void
+StoreBilling.Paddle.PaddleTransaction.Origin.get -> string?
+StoreBilling.Paddle.PaddleTransaction.Origin.init -> void
+StoreBilling.Paddle.PaddleTransaction.PaddleTransaction() -> void
+StoreBilling.Paddle.PaddleTransaction.Status.get -> string?
+StoreBilling.Paddle.PaddleTransaction.Status.init -> void
+StoreBilling.Paddle.PaddleTransaction.SubscriptionId.get -> string?
+StoreBilling.Paddle.PaddleTransaction.SubscriptionId.init -> void
+StoreBilling.Paddle.PaddleTransactionItem
+StoreBilling.Paddle.PaddleTransactionItem.<Clone>$() -> StoreBilling.Paddle.PaddleTransactionItem!
+StoreBilling.Paddle.PaddleTransactionItem.Equals(StoreBilling.Paddle.PaddleTransactionItem? other) -> bool
+StoreBilling.Paddle.PaddleTransactionItem.PaddleTransactionItem() -> void
+StoreBilling.Paddle.PaddleTransactionItem.Price.get -> StoreBilling.Paddle.PaddlePrice?
+StoreBilling.Paddle.PaddleTransactionItem.Price.init -> void
+StoreBilling.Paddle.PaddleTransactionItem.Quantity.get -> long?
+StoreBilling.Paddle.PaddleTransactionItem.Quantity.init -> void
+StoreBilling.Paddle.PaddleVerifier
+StoreBilling.Paddle.PaddleVerifier.AcknowledgeAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+StoreBilling.Paddle.PaddleVerifier.ListSubscriptionsAsync(StoreBilling.Paddle.PaddleSubscriptionQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.SubscriptionSnapshot!>!
+StoreBilling.Paddle.PaddleVerifier.PaddleVerifier(StoreBilling.Paddle.PaddleApiClient! client, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleVerifier!>! logger) -> void
+StoreBilling.Paddle.PaddleVerifier.Store.get -> StoreBilling.Store
+StoreBilling.Paddle.PaddleVerifier.VerifyPurchaseAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.PurchaseSnapshot!>!
+StoreBilling.Paddle.PaddleVerifier.VerifySubscriptionAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.SubscriptionSnapshot!>!
 StoreBilling.Paddle.PaddleWebhookVerifier
 StoreBilling.Paddle.PaddleWebhookVerifier.PaddleWebhookVerifier(Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleWebhookVerifier!>! logger) -> void
 StoreBilling.Paddle.PaddleWebhookVerifier.Verify(System.ReadOnlySpan<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleEvent!

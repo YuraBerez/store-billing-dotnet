@@ -125,6 +125,49 @@ repeat under new event IDs. So the kind is always `SubscriptionUpdated`. The rem
 `ScheduledChangeAction` (a level), or read the state with the API client, and compare with your stored
 state to find the change.
 
+## Verifier and state
+
+`PaddleVerifier` is an `IStoreVerifier` (also keyed by `Store.Paddle`), so `CompositeSubscriptionVerifier`
+dispatches Paddle proofs. `VerifySubscriptionAsync` takes `sub_…` or the `txn_…` of a subscription;
+`VerifyPurchaseAsync` takes the `txn_…` of a one-time transaction. `GET` requests only; no retry in the
+client (the host adds a resilience handler; a 429 carries `Retry-After`, and Paddle blocks the IP address for
+60 seconds).
+
+| Paddle subscription | `SubscriptionStatus` |
+|---|---|
+| `active`, `trialing` | `Active` (`IsFreeTrial` for `trialing`); `ExpiresAt` is the end of the current period, or the effective time of a scheduled cancel when it is earlier |
+| `past_due` | `OnHold` (Q1: no access, no grace end) |
+| `paused` | `Paused`; `ExpiresAt` is `paused_at` |
+| `canceled` | `Expired`; `Refunded` or `Revoked` when the latest completed transaction has an approved full refund or chargeback; `ExpiresAt` is `canceled_at` |
+
+- `AutoRenews` is true for `active`, `trialing` and `past_due` without a scheduled cancel or pause.
+- A refund of a live subscription changes nothing (as for Stripe): the host cancels the subscription in Paddle.
+- A one-time transaction: `completed` is `Purchased` (`Refunded` after an approved full refund or chargeback);
+  `draft`, `ready`, `billed`, `paid` and `past_due` are `Pending`; `canceled` is `Canceled`.
+- `Price` is the list price of one item (before tax and discounts), in major units. The decimals come from
+  "Supported currencies" in the Paddle docs (checked 2026-12-24), which lists 33 payment currencies: CLP, JPY,
+  KRW and VND have 0 decimals; ARS, AUD, BRL, CAD, CHF, CNY, COP, CZK, DKK, EUR, GBP, HKD, HUF, ILS, INR, MXN,
+  NOK, NZD, PEN, PLN, RUB, SEK, SGD, THB, TRY, TWD, UAH, USD and ZAR have 2. A test pins every code. A currency
+  that is not listed gives no price (no guess).
+- `ExpiresAt` of an `Expired`, `Refunded` or `Revoked` subscription is `canceled_at`, which is when the cancel was
+  used; a scheduled cancel can end later. It is not the end of paid access. An `active` or `trialing`
+  subscription with no end time (no period, no trial end, no next bill date, no scheduled cancel) is `Unknown`:
+  a missing field never means unlimited access.
+- The account token is `custom_data[AccountTokenCustomDataKey]` of the subscription on every entry point. A
+  `txn_…` proof also reads the transaction: a different token, or a token that only the transaction has, gives
+  `null` (no grant; log events 3001 and 3002). A client can set `custom_data` in Paddle.js: create the
+  transaction on the server.
+- Event lookup. Paddle has no read-by-ID call, and the `filter` of `GET /events` matches IDs in the event payload,
+  not the event's own ID, so the library does not use it. An event ID is a ULID: `FindEventAsync` reads the
+  time from the first 10 characters, lists from five minutes before it, oldest first, and pages by the last
+  event ID until the exact ID matches, or a later ID shows that it is not there. An ID that is not a ULID is
+  searched from 90 days back. `GetEventAsync` returns `null` for an event that is not in the stream (permanent:
+  dead-letter it). It resolves the current state: a subscription (also for a transaction or an adjustment of a
+  subscription) or a one-time transaction. An entity that is gone (404) or is not what the event says gives a
+  notification without state (log event 4002). A transient failure (429, 5xx, network, timeout) or a key problem
+  throws `StoreApiException`: the worker retries or the host fixes its configuration.
+- Entitlements need no change: a Paddle snapshot grants by product and price, like the others.
+
 ## Consequences
 
 - `StoreBilling.Paddle` has no dependency outside `Microsoft.Extensions.*` and stays
