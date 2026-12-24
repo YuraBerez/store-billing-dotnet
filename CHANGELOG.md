@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.2.0] - 2026-12-24
+
 ### Added
 
 - `Store.Paddle`, appended at the end of `Store`, so the existing numeric values do not change. A
