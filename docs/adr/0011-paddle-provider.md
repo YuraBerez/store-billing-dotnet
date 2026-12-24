@@ -47,6 +47,84 @@ requests.
 - The "other payment providers" non-goal in the architecture text now reads "other than Stripe and
   Paddle". Another provider needs its own ADR.
 
+## Event mapping
+
+`PaddleNotificationParser.Parse` maps without a network call (as the Stripe parser does); the state
+comes later from the API client. `NotificationId` is the event ID. `RawSubtype` is the adjustment
+`action` or the transaction `origin`. `Status`, `AdjustmentType` and `ScheduledChangeAction` are on
+the notification, so a host can tell a pending or partial refund (`Unknown`) from the rest. An event
+whose `data` has no valid `id` is `Unknown` for every type.
+
+| Paddle event | Kind |
+|---|---|
+| `subscription.created` | `Unknown` (the state can still be unpaid) |
+| `subscription.trialing` | `SubscriptionPurchased` (the start of a trial subscription) |
+| `subscription.activated`, no trial | `SubscriptionPurchased` |
+| `subscription.activated`, trial before | `SubscriptionUpdated` (the trial ended and Paddle billed the customer) |
+| `subscription.imported` | `Migration` |
+| `subscription.updated` | `SubscriptionUpdated`, always; the pending scheduled change is `ScheduledChangeAction` |
+| `subscription.past_due` | `SubscriptionOnHold` (Q1: no access) |
+| `subscription.paused` / `resumed` / `canceled` | `SubscriptionPaused` / `SubscriptionRecovered` / `SubscriptionExpired` |
+| `transaction.completed`, no subscription | `PurchaseCompleted` |
+| `transaction.completed`, `origin = subscription_recurring` | `SubscriptionRenewed` |
+| `transaction.completed`, `origin = subscription_charge` | `PurchaseCompleted` (a one-off paid charge on a subscription) |
+| `transaction.completed`, other origin of a subscription | `Unknown` (Q4: the start is `trialing` or `activated`; a proration payment is `subscription.updated`) |
+| `transaction.past_due` | `SubscriptionRenewalFailed` (subscription), else `Unknown` |
+| `transaction.payment_failed` | `SubscriptionRenewalFailed` (subscription), else `PurchaseCanceled` |
+| `transaction.canceled` | `PurchaseCanceled` |
+| other `transaction.*` | `Unknown` |
+| adjustment `refund`, `approved`, type `full` | `Refunded` |
+| adjustment `refund` or `chargeback`, `approved`, type `partial` or another type | `Unknown` (a partial amount keeps the state; one rule for both actions) |
+| adjustment `refund`, `rejected` | `RefundDeclined` |
+| adjustment `refund`, `pending_approval` | `Unknown` (wait for `adjustment.updated`) |
+| adjustment `chargeback`, `approved`, type `full` | `Refunded` |
+| adjustment `chargeback_warning`, `approved` | `RefundReviewRequested` (any type) |
+| adjustment `chargeback_reverse` or `chargeback_warning_reverse`, `approved` | `RefundReversed` |
+| adjustment `credit`, `credit_reverse`, any other action or status, or status `reversed` on the original | `Unknown` |
+
+Checked in the Paddle docs on 2026-12-24 (adjustments API reference and the guide "Refund or credit a
+transaction"): the actions are `credit`, `refund`, `chargeback`, `chargeback_warning`,
+`chargeback_reverse`, `chargeback_warning_reverse` and `credit_reverse`; the statuses are
+`pending_approval`, `approved`, `rejected` and `reversed`; the adjustment `type` is `full` or `partial`.
+`adjustment.created` fires on creation and `adjustment.updated` when the status changes (for example
+approval or rejection of a refund).
+
+### Idempotency of refund kinds
+
+Both `adjustment.created` and `adjustment.updated` go through the same mapping, and the docs do not say
+that `updated` never repeats a status. A refund auto-approved at creation, or any later update of an
+approved adjustment, can give a second `Refunded` or `RefundReversed` under a different event ID. So the
+idempotency key of a refund kind is the adjustment ID (`EntityId`) plus `Kind`, not the event ID. The
+event ID still deduplicates redeliveries of the same event.
+
+A chargeback reversal is a new adjustment with action `chargeback_reverse` (or `chargeback_warning_reverse`),
+so it arrives as `adjustment.created`; Paddle also sets the original adjustment to `reversed`. The original
+stays `Unknown`, so the reversal is not reported once for each of the two adjustments. The docs do not say
+which event type announces a reversal, so the mapper reads both.
+
+### Trials (verified)
+
+The Paddle docs say `subscription.trialing` "occurs when a subscription enters trial period" and
+`subscription.activated` "typically follows when the trial ends and Paddle has successfully billed the
+customer" (checked 2026-12-24). So a trial subscription gets `trialing` at the start and `activated` at
+the end of the trial. To avoid two starts, `trialing` is the start (`SubscriptionPurchased`) and an
+`activated` that follows a trial is `SubscriptionUpdated`. The first bill of the converted trial is a
+`transaction.completed` with origin `subscription_recurring`, which is `SubscriptionRenewed`. A trial is
+recognized from the payload: an item has `trial_dates`, or `first_billed_at` is at least one hour after
+`started_at` (the docs say `started_at` can differ from `first_billed_at` after a trial). The docs do not
+say whether `trial_dates` stays set after the trial, so the second rule is the fallback. If both fail, a
+host sees a second `SubscriptionPurchased` for the same subscription ID: make a start idempotent by
+`SubscriptionId` (and `Kind`) as well.
+
+### Scheduled changes
+
+`subscription.updated` has no previous values, so the library cannot tell the update that set a scheduled
+cancel from a later update while it is pending. A level kind such as `SubscriptionRenewalDisabled` would
+repeat under new event IDs. So the kind is always `SubscriptionUpdated`. The removal of a scheduled change
+(`scheduled_change` becomes null) is also a plain update: there is no renewal-enabled signal. Read
+`ScheduledChangeAction` (a level), or read the state with the API client, and compare with your stored
+state to find the change.
+
 ## Consequences
 
 - `StoreBilling.Paddle` has no dependency outside `Microsoft.Extensions.*` and stays

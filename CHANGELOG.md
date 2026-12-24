@@ -28,10 +28,28 @@ All notable changes are listed here. The format follows
     1 hour), a 1 MiB body limit. Returns a `PaddleEvent` (event ID, type, `OccurredAt`,
     notification ID and the ID of `data`). Failures are `SignatureVerificationException` with
     `MalformedData`, `InvalidSignature` or `TimestampOutOfTolerance`.
-  - Options validation (`PaddleOptionsValidator`, internal) for the later `AddPaddle`.
-  - The package is not documented in the README yet; the API client, mapping, verifier,
-    notification parser and `AddPaddle` follow in later releases (issue #77).
+  - Options validation (`PaddleOptionsValidator`, internal), run on start by `AddPaddle`.
 - Release workflow: the package count check expects ten packages.
+- `StoreBilling.Paddle`, second part (issue #77):
+  - `PaddleEvent.Data` (`PaddleEventData`: ID, status, origin, adjustment action and type, scheduled
+    change action, subscription and transaction IDs) replaces `PaddleEvent.DataId`. Both are
+    unreleased, so this breaks nothing.
+  - `IPaddleNotificationParser` and `PaddleNotificationParser.Parse` (no network call) return a
+    `PaddleNotification` (entity type and ID, subscription ID, transaction ID). The kind table is
+    in ADR-0011: `subscription.past_due` is `SubscriptionOnHold`; the first `transaction.completed`
+    of a subscription is `Unknown`; a full approved refund and a chargeback are `Refunded`; a
+    partial refund is `Unknown`; a chargeback warning is `RefundReviewRequested`; a reversal is
+    `RefundReversed`.
+  - `AddPaddle(configure)`: options validated on start, the webhook verifier (singleton) and the
+    parser (transient). No `IStoreVerifier` and no HTTP client yet.
+  - `PaddleNotification` exposes `Status`, `AdjustmentType` and `ScheduledChangeAction`.
+    `subscription.updated` is always `SubscriptionUpdated` (a scheduled change is a level, not an
+    edge). `subscription.trialing` is the start of a trial; `subscription.activated` after a trial is
+    `SubscriptionUpdated` (Paddle sends it when the trial ends). A one-off `subscription_charge`
+    transaction is `PurchaseCompleted`. A partial chargeback is `Unknown`, like a partial refund.
+    A refund kind is idempotent by adjustment ID plus kind, not by event ID alone.
+  - README section "Paddle quick start (webhooks)". ADR-0011 has the event table and the result
+    of the check of the adjustment actions and statuses against the Paddle docs.
 
 ### Changed
 

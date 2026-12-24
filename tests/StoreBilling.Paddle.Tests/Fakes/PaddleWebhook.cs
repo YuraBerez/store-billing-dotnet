@@ -34,6 +34,18 @@ internal sealed class PaddleWebhook
 
     public PaddleWebhookVerifier Verifier() => new(Microsoft.Extensions.Options.Options.Create(Options), Clock, VerifierLog);
 
+    public ListLogger<PaddleNotificationParser> ParserLog { get; } = new();
+
+    public PaddleNotificationParser Parser() =>
+        new(Verifier(), Microsoft.Extensions.Options.Options.Create(Options), ParserLog);
+
+    /// <summary>A signed event with the given type and data object.</summary>
+    public (byte[] Body, string Header) Signed(string type, string data)
+    {
+        var body = Event(type, data);
+        return (body, Header(body));
+    }
+
     public static string NewSecret() => "pdl_ntfset_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
     public static long UnixNow => Now.ToUnixTimeSeconds();
