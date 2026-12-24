@@ -49,9 +49,15 @@ public sealed class PaddleNotificationParser : IPaddleNotificationParser
         FromEvent(webhookVerifier.Verify(body.Span, signatureHeader));
 
     /// <inheritdoc />
-    public async Task<PaddleNotification> GetEventAsync(string eventId, CancellationToken ct = default)
+    public async Task<PaddleNotification?> GetEventAsync(string eventId, CancellationToken ct = default)
     {
-        var paddleEvent = await client.GetEventAsync(eventId, ct).ConfigureAwait(false);
+        var paddleEvent = await client.FindEventAsync(eventId, ct).ConfigureAwait(false);
+        if (paddleEvent is null)
+        {
+            PaddleLog.StateUnavailable(logger, "event not in the stream");
+            return null;
+        }
+
         return await ResolveAsync(FromEvent(paddleEvent), ct).ConfigureAwait(false);
     }
 
@@ -127,6 +133,12 @@ public sealed class PaddleNotificationParser : IPaddleNotificationParser
         catch (StoreApiException e) when (e.StatusCode == 404)
         {
             PaddleLog.StateUnavailable(logger, "not found");
+            return notification;
+        }
+        catch (SignatureVerificationException e)
+        {
+            // The entity is not what the event says (for example a transaction of a subscription): no state.
+            PaddleLog.StateUnavailable(logger, e.Failure.ToString());
             return notification;
         }
     }

@@ -79,7 +79,7 @@ public sealed class PaddleApiClientTests
             [
                 $"/subscriptions/{SubscriptionId}",
                 $"/transactions/{TransactionId}",
-                $"/transactions?subscription_id={SubscriptionId}&status=completed&per_page=30&after={OtherTransactionId}",
+                $"/transactions?subscription_id={SubscriptionId}&status=completed&per_page=30&order_by=id[DESC]&after={OtherTransactionId}",
                 $"/adjustments?transaction_id={TransactionId}&per_page=50&after={AdjustmentId}",
                 $"/subscriptions?per_page=200&order_by=id[ASC]&status=canceled&customer_id={CustomerId}&after={SubscriptionId}",
             ],
@@ -105,29 +105,88 @@ public sealed class PaddleApiClientTests
         Assert.False(page.HasMore);
     }
 
-    [Fact]
-    public async Task Get_event_filters_by_the_id_and_keeps_the_exact_match()
+    // An event ID is a ULID: 01m907y580 is 2026-12-04T10:00:00Z in milliseconds. The client reads the time from the ID.
+    private const string UlidEvent = "evt_01m907y5800000000000000000";
+    private const string LaterEvent = "evt_01m907y5810000000000000000";
+    private const string EarlierEvent = "evt_01m907y57z0000000000000000";
+
+    [Theory]
+    [InlineData("evt_01m907y5800000000000000000", "2026-12-04T10:00:00Z")]
+    [InlineData("evt_01M907Y5800000000000000000", "2026-12-04T10:00:00Z")]
+    [InlineData("evt_00000000010000000000000000", "1970-01-01T00:00:00.001Z")]
+    public void Ulid_time_is_read_from_the_id(string id, string expected)
     {
-        var routes = FakePaddleHandler.Routes(("/events", List(
-            false,
-            Event("evt_01hv8x4k2n3p5q6r7s8t9v0w9z", "transaction.created", $$"""{"id":"{{TransactionId}}"}"""),
-            Event("evt_01hv8x4k2n3p5q6r7s8t9v0w1x", "subscription.activated", $$"""{"id":"{{SubscriptionId}}"}"""))));
+        Assert.Equal(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), PaddleApiClient.UlidTime(id));
+    }
 
-        var found = await Client(routes).GetEventAsync("evt_01hv8x4k2n3p5q6r7s8t9v0w1x");
-
-        Assert.Equal("subscription.activated", found.EventType);
-        Assert.Equal("/events?filter=evt_01hv8x4k2n3p5q6r7s8t9v0w1x&per_page=50", routes.Requests[0].Target);
+    [Theory]
+    [InlineData("evt_01m907y580")]
+    [InlineData("evt_01u907y5800000000000000000")] // 'u' is not in the alphabet
+    [InlineData("evt_81m907y5800000000000000000")] // beyond 48 bits
+    [InlineData("evt_00000000000000000000000000")] // time zero
+    [InlineData("nounderscore")]
+    public void Not_a_ulid_has_no_time(string id)
+    {
+        Assert.Null(PaddleApiClient.UlidTime(id));
     }
 
     [Fact]
-    public async Task Get_event_without_a_match_is_a_not_found_error()
+    public async Task Find_event_lists_from_five_minutes_before_the_id_time_oldest_first_and_keeps_the_exact_match()
     {
-        var empty = FakePaddleHandler.Routes(("/events", List(false)));
+        var routes = FakePaddleHandler.Routes(("/events", List(
+            false,
+            Event(EarlierEvent, "transaction.created", $$"""{"id":"{{TransactionId}}"}"""),
+            Event(UlidEvent, "subscription.activated", $$"""{"id":"{{SubscriptionId}}"}"""),
+            Event(LaterEvent, "transaction.created", $$"""{"id":"{{TransactionId}}"}"""))));
 
-        var e = await Assert.ThrowsAsync<StoreApiException>(() => Client(empty).GetEventAsync("evt_01hv8x4k2n3p5q6r7s8t9v0w1x"));
+        var found = await Client(routes).FindEventAsync(UlidEvent);
 
-        Assert.Equal(404, e.StatusCode);
-        Assert.False(e.IsTransient);
+        Assert.Equal("subscription.activated", found!.EventType);
+        Assert.Equal("/events?per_page=200&order_by=id[ASC]&from=2026-12-04T09:55:00Z", routes.Requests[0].Target);
+    }
+
+    [Fact]
+    public async Task Find_event_pages_by_the_last_id_until_the_match()
+    {
+        var handler = new FakePaddleHandler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            var json = query.Contains("after=" + EarlierEvent, StringComparison.Ordinal)
+                ? List(false, Event(UlidEvent, "subscription.activated", $$"""{"id":"{{SubscriptionId}}"}"""))
+                : List(true, Event(EarlierEvent, "transaction.created", $$"""{"id":"{{TransactionId}}"}"""));
+            return Task.FromResult(FakePaddleHandler.Json(HttpStatusCode.OK, json));
+        });
+
+        var found = await Client(handler).FindEventAsync(UlidEvent);
+
+        Assert.Equal(UlidEvent, found!.EventId);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Find_event_stops_at_a_later_id_and_returns_null()
+    {
+        var handler = FakePaddleHandler.Routes(("/events", List(true, Event(LaterEvent, "transaction.created", $$"""{"id":"{{TransactionId}}"}"""))));
+
+        Assert.Null(await Client(handler).FindEventAsync(UlidEvent));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Find_event_returns_null_for_an_empty_stream_or_when_no_more_pages()
+    {
+        Assert.Null(await Client(FakePaddleHandler.Routes(("/events", List(true)))).FindEventAsync(UlidEvent));
+        Assert.Null(await Client(FakePaddleHandler.Routes(("/events", List(false, Event(EarlierEvent, "a.b", "{}"))))).FindEventAsync(UlidEvent));
+    }
+
+    [Fact]
+    public async Task Find_event_for_an_id_without_a_time_searches_from_ninety_days_back()
+    {
+        var handler = FakePaddleHandler.Routes(("/events", List(false)));
+
+        Assert.Null(await Client(handler).FindEventAsync("evt_01hv8x4k2n"));
+
+        Assert.Contains("from=2026-09-05T09:55:00Z", handler.Requests[0].Target, StringComparison.Ordinal); // 2026-12-04T10:00Z minus 90 days and 5 minutes
     }
 
     [Fact]
@@ -155,7 +214,7 @@ public sealed class PaddleApiClientTests
         await Assert.ThrowsAsync<ArgumentException>(() => client.GetTransactionAsync(id));
         await Assert.ThrowsAsync<ArgumentException>(() => client.ListAdjustmentsAsync(id));
         await Assert.ThrowsAsync<ArgumentException>(() => client.ListCompletedTransactionsAsync(SubscriptionId, id));
-        await Assert.ThrowsAsync<ArgumentException>(() => client.GetEventAsync(id));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.FindEventAsync(id));
         Assert.Empty(handler.Requests);
     }
 

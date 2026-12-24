@@ -89,7 +89,7 @@ public sealed class PaddleApiClient
         CancellationToken cancellationToken = default) =>
         GetAsync(
             "ListTransactions",
-            "transactions?subscription_id=" + Id(subscriptionId, nameof(subscriptionId)) + "&status=completed&per_page=30" + After(after),
+            "transactions?subscription_id=" + Id(subscriptionId, nameof(subscriptionId)) + "&status=completed&per_page=30&order_by=" + Uri.EscapeDataString("id[DESC]") + After(after),
             PaddleJsonContext.Default.PaddleListPaddleTransaction,
             cancellationToken);
 
@@ -135,23 +135,71 @@ public sealed class PaddleApiClient
     }
 
     /// <summary>
-    /// Finds one event of the event stream by its ID. Paddle has no read-by-ID endpoint: the client lists
-    /// events with the ID as <c>filter</c> and keeps the exact match. Events older than 90 days are gone.
+    /// Finds one event of the event stream by its ID. Paddle has no read-by-ID endpoint, so the client uses only
+    /// documented behavior: an event ID is a ULID, so its first characters are the time of the event; the client
+    /// lists events oldest first from a few minutes before that time and pages until the exact <c>event_id</c>
+    /// matches (or a later ID shows that it is not there). An ID that is not a ULID is searched from 90 days back,
+    /// the retention time of Paddle.
     /// </summary>
     /// <param name="eventId">The event ID (<c>evt_…</c>).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <exception cref="StoreApiException">The event is not in the stream (status 404, code <c>event_not_found</c>).</exception>
-    public async Task<PaddleEvent> GetEventAsync(string eventId, CancellationToken cancellationToken = default)
+    /// <returns>The event, or <see langword="null"/> when it is not in the stream (older than 90 days, or not an event of this account).</returns>
+    public async Task<PaddleEvent?> FindEventAsync(string eventId, CancellationToken cancellationToken = default)
     {
-        var id = Id(eventId, nameof(eventId));
-        var page = await GetAsync(
-            "GetEvent",
-            "events?filter=" + id + "&per_page=50",
-            PaddleJsonContext.Default.PaddleListPaddleEventEnvelope,
-            cancellationToken).ConfigureAwait(false);
-        var found = page.Data?.Where(e => e is not null && e.EventId == eventId).Select(e => ToEvent(e, "GetEvent")).FirstOrDefault();
-        return found ?? throw new StoreApiException(
-            Store.Paddle, "Paddle API GetEvent did not find the event.", isTransient: false, statusCode: 404, errorCode: "event_not_found");
+        Id(eventId, nameof(eventId));
+        var from = (UlidTime(eventId) ?? timeProvider.GetUtcNow() - TimeSpan.FromDays(90)) - TimeSpan.FromMinutes(5);
+        string? after = null;
+        while (true)
+        {
+            var page = await ListEventsAsync(from, null, after, cancellationToken).ConfigureAwait(false);
+            var events = page.Data ?? [];
+            foreach (var paddleEvent in events)
+            {
+                var order = string.CompareOrdinal(paddleEvent.EventId, eventId);
+                if (order == 0)
+                {
+                    return paddleEvent;
+                }
+
+                if (order > 0)
+                {
+                    return null; // IDs sort by time: the event would be here
+                }
+            }
+
+            if (!page.HasMore || events.Count == 0)
+            {
+                return null;
+            }
+
+            after = events[^1].EventId;
+        }
+    }
+
+    // The 48-bit millisecond time of a ULID (10 characters of Crockford base 32), or null when the ID is not a ULID.
+    internal static DateTimeOffset? UlidTime(string eventId)
+    {
+        const string alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
+        var separator = eventId.IndexOf('_', StringComparison.Ordinal);
+        var ulid = eventId[(separator + 1)..];
+        if (separator < 0 || ulid.Length != 26 || ulid[0] > '7')
+        {
+            return null;
+        }
+
+        long milliseconds = 0;
+        for (var i = 0; i < 10; i++)
+        {
+            var value = alphabet.IndexOf(char.ToLowerInvariant(ulid[i]), StringComparison.Ordinal);
+            if (value < 0)
+            {
+                return null;
+            }
+
+            milliseconds = (milliseconds << 5) | (uint)value;
+        }
+
+        return milliseconds is > 0 and < 253402300799000 ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds) : null;
     }
 
     /// <summary>Lists events from a time, oldest first (<c>GET /events</c>). Page with <paramref name="after"/>.</summary>

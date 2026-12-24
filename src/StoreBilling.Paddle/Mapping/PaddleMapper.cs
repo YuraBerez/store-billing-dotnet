@@ -6,9 +6,44 @@ namespace StoreBilling.Paddle;
 /// <summary>Maps raw Paddle objects to the store-neutral snapshots. It makes no call.</summary>
 public static class PaddleMapper
 {
-    // ISO 4217 currencies without a minor unit among the ones Paddle sells in. All other currencies are
-    // read as two-decimal values (unverified for every Paddle currency: the price is a list price).
-    private static readonly HashSet<string> zeroDecimal = new(StringComparer.OrdinalIgnoreCase) { "JPY", "KRW" };
+    // The 33 payment currencies of Paddle and their decimals, from "Supported currencies" in the Paddle docs
+    // (checked 2026-12-24): CLP, JPY, KRW and VND have 0 decimals, all others 2. Another currency gives no price.
+    private static readonly Dictionary<string, int> decimals = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ARS"] = 2,
+        ["AUD"] = 2,
+        ["BRL"] = 2,
+        ["CAD"] = 2,
+        ["CHF"] = 2,
+        ["CLP"] = 0,
+        ["CNY"] = 2,
+        ["COP"] = 2,
+        ["CZK"] = 2,
+        ["DKK"] = 2,
+        ["EUR"] = 2,
+        ["GBP"] = 2,
+        ["HKD"] = 2,
+        ["HUF"] = 2,
+        ["ILS"] = 2,
+        ["INR"] = 2,
+        ["JPY"] = 0,
+        ["KRW"] = 0,
+        ["MXN"] = 2,
+        ["NOK"] = 2,
+        ["NZD"] = 2,
+        ["PEN"] = 2,
+        ["PLN"] = 2,
+        ["RUB"] = 2,
+        ["SEK"] = 2,
+        ["SGD"] = 2,
+        ["THB"] = 2,
+        ["TRY"] = 2,
+        ["TWD"] = 2,
+        ["UAH"] = 2,
+        ["USD"] = 2,
+        ["VND"] = 0,
+        ["ZAR"] = 2,
+    };
 
     /// <summary>How a canceled subscription ended, from its adjustments.</summary>
     public enum EndKind
@@ -54,6 +89,13 @@ public static class PaddleMapper
         var trialing = subscription.Status == "trialing";
         var scheduledCancel = subscription.ScheduledChange?.Action == "cancel";
         var status = Status(subscription.Status, end);
+        var expiresAt = ExpiresAt(subscription, items, scheduledCancel);
+        // An active subscription without any end time must not read as unlimited access.
+        if (status == SubscriptionStatus.Active && expiresAt is null)
+        {
+            status = SubscriptionStatus.Unknown;
+        }
+
         var (price, currency) = SubscriptionPrice(items);
         return new SubscriptionSnapshot
         {
@@ -65,7 +107,7 @@ public static class PaddleMapper
             LineItems = lineItems,
             Status = status,
             StartedAt = subscription.StartedAt,
-            ExpiresAt = ExpiresAt(subscription, items, scheduledCancel),
+            ExpiresAt = expiresAt,
             GracePeriodEndsAt = null,
             AutoRenews = subscription.Status is "active" or "trialing" or "past_due"
                 && subscription.ScheduledChange?.Action is not ("cancel" or "pause"),
@@ -117,8 +159,11 @@ public static class PaddleMapper
             ? value.GetString()
             : null;
 
-    internal static decimal ToMajorUnits(long amount, string currency) =>
-        zeroDecimal.Contains(currency) ? amount : amount / 100m;
+    /// <summary>The decimals of every currency that Paddle sells in, by code (upper case). Another currency is not here.</summary>
+    internal static IReadOnlyDictionary<string, int> CurrencyDecimals => decimals;
+
+    internal static decimal? ToMajorUnits(long amount, string currency) =>
+        decimals.TryGetValue(currency, out var places) ? amount / (decimal)Math.Pow(10, places) : null;
 
     private static SubscriptionStatus Status(string? status, EndKind end) => status switch
     {
@@ -174,7 +219,10 @@ public static class PaddleMapper
             return (null, null);
         }
 
-        return (ToMajorUnits(minor * Quantity(items[0].Quantity), currency), currency.ToUpperInvariant());
+        // A currency that Paddle does not list gives no price: the exponent would be a guess.
+        return ToMajorUnits(minor * Quantity(items[0].Quantity), currency) is { } price
+            ? (price, currency.ToUpperInvariant())
+            : (null, null);
     }
 
     private static int Quantity(long? quantity) => quantity is > 0 and <= int.MaxValue ? (int)quantity.Value : 1;

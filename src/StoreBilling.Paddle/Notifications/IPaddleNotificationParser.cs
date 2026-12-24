@@ -19,8 +19,14 @@ public interface IPaddleNotificationParser
     /// </summary>
     /// <param name="eventId">The event ID (<c>evt_…</c>), as <see cref="StoreNotification.NotificationId"/>.</param>
     /// <param name="ct">The cancellation token.</param>
-    /// <exception cref="StoreApiException">The API call failed, or the event is not in the stream (status 404; Paddle keeps events 90 days).</exception>
-    Task<PaddleNotification> GetEventAsync(string eventId, CancellationToken ct = default);
+    /// <returns>
+    /// The notification, or <see langword="null"/> when the event is not in the stream (older than the 90 days that Paddle
+    /// keeps, or not an event of this account): that is permanent, so dead-letter the inbox item and do not retry. When
+    /// the event is found but its entity is gone (404) or is not what the event says, the notification has no state
+    /// (<see cref="PaddleNotification.Subscription"/> and <see cref="PaddleNotification.Purchase"/> are <see langword="null"/>).
+    /// </returns>
+    /// <exception cref="StoreApiException">A transient API failure (429, 5xx, network, timeout) or a key problem: retry or fix the configuration.</exception>
+    Task<PaddleNotification?> GetEventAsync(string eventId, CancellationToken ct = default);
 
     /// <summary>
     /// Lists events from the event stream, oldest first, for recovery after an outage. The notifications carry no state:

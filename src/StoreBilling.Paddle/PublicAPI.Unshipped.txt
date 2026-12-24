@@ -86,7 +86,7 @@ static StoreBilling.Paddle.PaddleTransaction.operator ==(StoreBilling.Paddle.Pad
 static StoreBilling.Paddle.PaddleTransactionItem.operator !=(StoreBilling.Paddle.PaddleTransactionItem? left, StoreBilling.Paddle.PaddleTransactionItem? right) -> bool
 static StoreBilling.Paddle.PaddleTransactionItem.operator ==(StoreBilling.Paddle.PaddleTransactionItem? left, StoreBilling.Paddle.PaddleTransactionItem? right) -> bool
 StoreBilling.Paddle.IPaddleNotificationParser
-StoreBilling.Paddle.IPaddleNotificationParser.GetEventAsync(string! eventId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleNotification!>!
+StoreBilling.Paddle.IPaddleNotificationParser.GetEventAsync(string! eventId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleNotification?>!
 StoreBilling.Paddle.IPaddleNotificationParser.ListEventsAsync(System.DateTimeOffset since, System.Collections.Generic.IReadOnlyCollection<string!>? types = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.Paddle.PaddleNotification!>!
 StoreBilling.Paddle.IPaddleNotificationParser.Parse(System.ReadOnlyMemory<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleNotification!
 StoreBilling.Paddle.PaddleAdjustment
@@ -106,7 +106,7 @@ StoreBilling.Paddle.PaddleAdjustment.TransactionId.init -> void
 StoreBilling.Paddle.PaddleAdjustment.Type.get -> string?
 StoreBilling.Paddle.PaddleAdjustment.Type.init -> void
 StoreBilling.Paddle.PaddleApiClient
-StoreBilling.Paddle.PaddleApiClient.GetEventAsync(string! eventId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleEvent!>!
+StoreBilling.Paddle.PaddleApiClient.FindEventAsync(string! eventId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleEvent?>!
 StoreBilling.Paddle.PaddleApiClient.GetSubscriptionAsync(string! subscriptionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleSubscription!>!
 StoreBilling.Paddle.PaddleApiClient.GetTransactionAsync(string! transactionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleTransaction!>!
 StoreBilling.Paddle.PaddleApiClient.ListAdjustmentsAsync(string! transactionId, string? after = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleList<StoreBilling.Paddle.PaddleAdjustment!>!>!
@@ -210,7 +210,7 @@ StoreBilling.Paddle.PaddleNotification.SubscriptionId.init -> void
 StoreBilling.Paddle.PaddleNotification.TransactionId.get -> string?
 StoreBilling.Paddle.PaddleNotification.TransactionId.init -> void
 StoreBilling.Paddle.PaddleNotificationParser
-StoreBilling.Paddle.PaddleNotificationParser.GetEventAsync(string! eventId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleNotification!>!
+StoreBilling.Paddle.PaddleNotificationParser.GetEventAsync(string! eventId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.Paddle.PaddleNotification?>!
 StoreBilling.Paddle.PaddleNotificationParser.ListEventsAsync(System.DateTimeOffset since, System.Collections.Generic.IReadOnlyCollection<string!>? types = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.Paddle.PaddleNotification!>!
 StoreBilling.Paddle.PaddleNotificationParser.PaddleNotificationParser(StoreBilling.Paddle.PaddleWebhookVerifier! webhookVerifier, StoreBilling.Paddle.PaddleApiClient! client, StoreBilling.Paddle.PaddleVerifier! verifier, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleNotificationParser!>! logger) -> void
 StoreBilling.Paddle.PaddleNotificationParser.Parse(System.ReadOnlyMemory<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleNotification!
@@ -335,7 +335,7 @@ StoreBilling.Paddle.PaddleTransactionItem.Quantity.init -> void
 StoreBilling.Paddle.PaddleVerifier
 StoreBilling.Paddle.PaddleVerifier.AcknowledgeAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 StoreBilling.Paddle.PaddleVerifier.ListSubscriptionsAsync(StoreBilling.Paddle.PaddleSubscriptionQuery! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<StoreBilling.SubscriptionSnapshot!>!
-StoreBilling.Paddle.PaddleVerifier.PaddleVerifier(StoreBilling.Paddle.PaddleApiClient! client, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options) -> void
+StoreBilling.Paddle.PaddleVerifier.PaddleVerifier(StoreBilling.Paddle.PaddleApiClient! client, Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleVerifier!>! logger) -> void
 StoreBilling.Paddle.PaddleVerifier.Store.get -> StoreBilling.Store
 StoreBilling.Paddle.PaddleVerifier.VerifyPurchaseAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.PurchaseSnapshot!>!
 StoreBilling.Paddle.PaddleVerifier.VerifySubscriptionAsync(StoreBilling.PurchaseProof! proof, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<StoreBilling.SubscriptionSnapshot!>!

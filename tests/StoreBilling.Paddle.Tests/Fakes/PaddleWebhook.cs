@@ -41,7 +41,7 @@ internal sealed class PaddleWebhook
     {
         handler ??= FakePaddleHandler.Throws(new InvalidOperationException("Parse must not call the Paddle API."));
         var client = PaddleApi.Client(handler, Options, Clock);
-        var verifier = new PaddleVerifier(client, Microsoft.Extensions.Options.Options.Create(Options));
+        var verifier = new PaddleVerifier(client, Microsoft.Extensions.Options.Options.Create(Options), new ListLogger<PaddleVerifier>());
         return new(Verifier(), client, verifier, Microsoft.Extensions.Options.Options.Create(Options), ParserLog);
     }
 

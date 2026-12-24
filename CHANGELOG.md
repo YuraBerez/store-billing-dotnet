@@ -67,8 +67,13 @@ All notable changes are listed here. The format follows
     (also as `IStoreVerifier` and keyed by `Store.Paddle`) and the parser.
   - README section "Paddle quick start (web payments)" and the Paddle part of the host guide
     ("Recovering missed notifications").
-  - One check is open: Paddle has no read-event-by-ID call, so `GetEventAsync` uses the event
-    stream `filter`; confirm in the sandbox that it matches an event ID (ADR-0011).
+  - Paddle has no read-event-by-ID call: `GetEventAsync` reads the time from the event ID (a ULID) and
+    pages the event stream until the exact ID; it returns `null` for an event that is not in the
+    stream (ADR-0011).
+  - The price reads the decimals of the 33 currencies in the Paddle docs (CLP, JPY, KRW and VND have
+    none); another currency gives no price. A subscription with no end time is `Unknown`. The account
+    token is the subscription's value on every entry point; a differing or transaction-only token gives
+    `null`.
 
 ### Changed
 

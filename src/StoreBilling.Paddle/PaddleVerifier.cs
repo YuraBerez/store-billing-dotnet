@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using StoreBilling.Paddle.Logging;
 
 namespace StoreBilling.Paddle;
 
@@ -16,9 +18,11 @@ namespace StoreBilling.Paddle;
 /// </para>
 /// <para>
 /// Account token: the <c>custom_data</c> value under <see cref="PaddleOptions.AccountTokenCustomDataKey"/> of
-/// the subscription; for a <c>txn_…</c> proof, else the one of the transaction. A client can set
-/// <c>custom_data</c> in Paddle.js, so the token is only as trustworthy as the way you created the transaction:
-/// create it on the server.
+/// the subscription, on every entry point (<c>sub_…</c> or <c>txn_…</c> proof, the list, a notification). With a
+/// <c>txn_…</c> proof the transaction is read too, and the token is <see langword="null"/> (no grant) when the
+/// transaction has a different token, or when only the transaction has one (a conflict is logged, event 3001).
+/// A client can set <c>custom_data</c> in Paddle.js, so the token is only as trustworthy as the way you created
+/// the transaction: create it on the server. Compare the token with the signed-in user: an ID is not a secret.
 /// </para>
 /// <para>
 /// A Paddle object has no live flag: the API host and key (<see cref="PaddleOptions.Environment"/>) decide the
@@ -26,7 +30,12 @@ namespace StoreBilling.Paddle;
 /// <see cref="SubscriptionStatus.OnHold"/> (no access). A canceled subscription is <see cref="SubscriptionStatus.Refunded"/>
 /// or <see cref="SubscriptionStatus.Revoked"/> when its last completed transaction has an approved full refund or
 /// chargeback; a refund of a live subscription changes nothing (cancel it in Paddle to end access). The price is the
-/// list price of one item (before tax and discounts). Paddle has no acknowledgement: <see cref="AcknowledgeAsync"/>
+/// list price of one item (before tax and discounts), in a currency that Paddle lists (else <see langword="null"/>).
+/// For <see cref="SubscriptionStatus.Expired"/>, <see cref="SubscriptionStatus.Refunded"/> and
+/// <see cref="SubscriptionStatus.Revoked"/>, <see cref="SubscriptionSnapshot.ExpiresAt"/> is <c>canceled_at</c> (when the
+/// cancel was used), not the end of paid access: a scheduled cancel can end later, so do not use it to compute
+/// paid-through time. An active subscription with no end time is <see cref="SubscriptionStatus.Unknown"/>, never
+/// unlimited access. Paddle has no acknowledgement: <see cref="AcknowledgeAsync"/>
 /// does nothing. <see cref="SubscriptionSnapshot.ObservedAt"/> is the clock time just before the request that read the state.
 /// </para>
 /// </remarks>
@@ -35,17 +44,21 @@ public sealed class PaddleVerifier : IStoreVerifier
     private readonly PaddleApiClient client;
     private readonly PaddleOptions options;
     private readonly StoreEnvironment environment;
+    private readonly ILogger logger;
 
     /// <summary>Creates the verifier.</summary>
     /// <param name="client">The Paddle API client.</param>
     /// <param name="options">The Paddle options.</param>
-    public PaddleVerifier(PaddleApiClient client, IOptions<PaddleOptions> options)
+    /// <param name="logger">The logger.</param>
+    public PaddleVerifier(PaddleApiClient client, IOptions<PaddleOptions> options, ILogger<PaddleVerifier> logger)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
 
         this.client = client;
         this.options = options.Value;
+        this.logger = logger;
         environment = this.options.Environment
             ?? throw new StoreConfigurationException("PaddleOptions.Environment is required.");
     }
@@ -70,8 +83,7 @@ public sealed class PaddleVerifier : IStoreVerifier
         var observedAt = client.TimeProvider.GetUtcNow();
         var subscription = await client.GetSubscriptionAsync(subscriptionId, ct).ConfigureAwait(false);
         CheckProduct(subscription.Items?.Select(i => i?.Price), proof.ProductId);
-        var accountToken = PaddleMapper.CustomDataValue(subscription.CustomData, options.AccountTokenCustomDataKey)
-            ?? PaddleMapper.CustomDataValue(transaction?.CustomData, options.AccountTokenCustomDataKey);
+        var accountToken = AccountToken(subscription, transaction);
         return await SnapshotAsync(subscription, accountToken, transaction?.Id, ct).ConfigureAwait(false) with { ObservedAt = observedAt };
     }
 
@@ -139,6 +151,29 @@ public sealed class PaddleVerifier : IStoreVerifier
 
             after = subscriptions[^1].Id;
         }
+    }
+
+    // One rule for every entry point: the token of the subscription. A txn_ proof also reads the transaction; a
+    // token that only the transaction has, or that differs, gives no token (and so no grant). Fail closed.
+    private string? AccountToken(PaddleSubscription subscription, PaddleTransaction? transaction)
+    {
+        var fromSubscription = PaddleMapper.CustomDataValue(subscription.CustomData, options.AccountTokenCustomDataKey);
+        var fromTransaction = PaddleMapper.CustomDataValue(transaction?.CustomData, options.AccountTokenCustomDataKey);
+        if (fromTransaction is null || string.Equals(fromSubscription, fromTransaction, StringComparison.Ordinal))
+        {
+            return fromSubscription;
+        }
+
+        if (fromSubscription is null)
+        {
+            PaddleLog.AccountTokenOnTransactionOnly(logger);
+        }
+        else
+        {
+            PaddleLog.AccountTokenConflict(logger);
+        }
+
+        return null;
     }
 
     private async Task<SubscriptionSnapshot> SnapshotAsync(PaddleSubscription subscription, string? accountToken, string? knownTransactionId, CancellationToken ct)

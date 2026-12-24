@@ -54,10 +54,17 @@ internal static class PaddleApi
             logger ?? new ListLogger<PaddleApiClient>());
     }
 
-    public static PaddleVerifier Verifier(HttpMessageHandler handler, PaddleOptions? options = null, TimeProvider? timeProvider = null)
+    public static PaddleVerifier Verifier(
+        HttpMessageHandler handler,
+        PaddleOptions? options = null,
+        TimeProvider? timeProvider = null,
+        ILogger<PaddleVerifier>? logger = null)
     {
         options ??= Options();
-        return new PaddleVerifier(Client(handler, options, timeProvider), Microsoft.Extensions.Options.Options.Create(options));
+        return new PaddleVerifier(
+            Client(handler, options, timeProvider),
+            Microsoft.Extensions.Options.Options.Create(options),
+            logger ?? new ListLogger<PaddleVerifier>());
     }
 
     private static string Iso(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
@@ -80,6 +87,7 @@ internal static class PaddleApi
     public static string Subscription(
         string status = "active",
         string? customToken = Token,
+        string customKey = "account_token",
         string? scheduled = null,
         string[]? items = null,
         bool period = true,
@@ -90,7 +98,7 @@ internal static class PaddleApi
         string? firstBilledAt = null,
         string? nextBilledAt = null)
     {
-        var custom = customToken is null ? "null" : $$$"""{"account_token":"{{{customToken}}}","other":5}""";
+        var custom = customToken is null ? "null" : $$$"""{"{{{customKey}}}":"{{{customToken}}}","other":5}""";
         var change = scheduled is null ? "null" : $$$"""{"action":"{{{scheduled}}}","effective_at":"{{{Iso(PeriodEnd)}}}"}""";
         var billing = period ? $$$"""{"starts_at":"{{{Iso(Start)}}}","ends_at":"{{{Iso(PeriodEnd)}}}"}""" : "null";
         return $$$"""

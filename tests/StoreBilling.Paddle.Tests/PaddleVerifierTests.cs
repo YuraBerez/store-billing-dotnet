@@ -45,27 +45,65 @@ public sealed class PaddleVerifierTests
     }
 
     [Fact]
-    public async Task Subscription_by_transaction_resolves_the_subscription_and_falls_back_to_the_transaction_token()
+    public async Task Subscription_by_transaction_resolves_the_subscription_and_keeps_the_subscription_token()
     {
-        var handler = Routes(
-            subscription: Subscription(customToken: null),
-            transaction: Transaction(subscriptionId: SubscriptionId, customToken: OtherToken));
+        var handler = Routes(transaction: Transaction(subscriptionId: SubscriptionId, customToken: Token));
 
         var snapshot = await Verifier(handler).VerifySubscriptionAsync(Proof(TransactionId));
 
-        Assert.Equal(OtherToken, snapshot.AccountToken);
+        Assert.Equal(Token, snapshot.AccountToken);
         Assert.Equal(TransactionId, snapshot.LatestTransactionId);
         Assert.Equal([$"/transactions/{TransactionId}", $"/subscriptions/{SubscriptionId}"], handler.Requests.Select(r => r.Target));
     }
 
     [Fact]
-    public async Task The_subscription_token_wins_over_the_transaction_token()
+    public async Task A_token_that_differs_between_subscription_and_transaction_is_a_conflict_with_no_token()
     {
+        var log = new ListLogger<PaddleVerifier>();
         var handler = Routes(transaction: Transaction(subscriptionId: SubscriptionId, customToken: OtherToken));
 
-        var snapshot = await Verifier(handler).VerifySubscriptionAsync(Proof(TransactionId));
+        var snapshot = await Verifier(handler, logger: log).VerifySubscriptionAsync(Proof(TransactionId));
 
-        Assert.Equal(Token, snapshot.AccountToken);
+        Assert.Null(snapshot.AccountToken); // fail closed: no token, no grant
+        var entry = Assert.Single(log.Entries);
+        Assert.Equal(3001, entry.EventId.Id);
+        Assert.DoesNotContain(Token, entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(OtherToken, entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_token_that_only_the_transaction_has_is_not_used()
+    {
+        var log = new ListLogger<PaddleVerifier>();
+        var handler = Routes(
+            subscription: Subscription(customToken: null),
+            transaction: Transaction(subscriptionId: SubscriptionId, customToken: OtherToken));
+
+        var snapshot = await Verifier(handler, logger: log).VerifySubscriptionAsync(Proof(TransactionId));
+
+        Assert.Null(snapshot.AccountToken);
+        Assert.Equal(3002, Assert.Single(log.Entries).EventId.Id);
+    }
+
+    [Fact]
+    public async Task Every_entry_point_gives_the_same_token_for_the_same_subscription()
+    {
+        var withTxn = Routes(transaction: Transaction(subscriptionId: SubscriptionId));
+        var byTxn = await Verifier(withTxn).VerifySubscriptionAsync(Proof(TransactionId));
+        var bySub = await Verifier(Routes()).VerifySubscriptionAsync(Proof(SubscriptionId));
+        var listed = await OnlyAsync(Verifier(FakePaddleHandler.Routes(("/subscriptions?", List(false, Subscription())))).ListSubscriptionsAsync(new PaddleSubscriptionQuery()));
+
+        Assert.Equal(Token, byTxn.AccountToken);
+        Assert.Equal(Token, bySub.AccountToken);
+        Assert.Equal(Token, listed.AccountToken);
+    }
+
+    [Fact]
+    public async Task A_token_in_the_other_place_of_the_listed_subscription_is_not_read()
+    {
+        var listed = await OnlyAsync(Verifier(FakePaddleHandler.Routes(("/subscriptions?", List(false, Subscription(customToken: null))))).ListSubscriptionsAsync(new PaddleSubscriptionQuery()));
+
+        Assert.Null(listed.AccountToken);
     }
 
     [Fact]
@@ -88,11 +126,13 @@ public sealed class PaddleVerifierTests
     public async Task Custom_data_key_option_is_used()
     {
         var options = Options();
-        options.AccountTokenCustomDataKey = "other";
+        options.AccountTokenCustomDataKey = "user_ref";
 
-        var snapshot = await Verifier(Routes(), options).VerifySubscriptionAsync(Proof(SubscriptionId));
+        var snapshot = await Verifier(Routes(subscription: Subscription(customToken: OtherToken, customKey: "user_ref")), options).VerifySubscriptionAsync(Proof(SubscriptionId));
+        var ignored = await Verifier(Routes(), options).VerifySubscriptionAsync(Proof(SubscriptionId));
 
-        Assert.Null(snapshot.AccountToken); // "other" is a number in the fixture
+        Assert.Equal(OtherToken, snapshot.AccountToken);
+        Assert.Null(ignored.AccountToken); // the default key is not read when another key is set
     }
 
     [Theory]
@@ -140,7 +180,7 @@ public sealed class PaddleVerifierTests
         Assert.Equal(
             [
                 $"/subscriptions/{SubscriptionId}",
-                $"/transactions?subscription_id={SubscriptionId}&status=completed&per_page=30",
+                $"/transactions?subscription_id={SubscriptionId}&status=completed&per_page=30&order_by=id[DESC]",
                 $"/adjustments?transaction_id={TransactionId}&per_page=50",
             ],
             handler.Requests.Select(r => r.Target));
@@ -326,6 +366,7 @@ public sealed class PaddleVerifierTests
         options.Environment = null;
 
         Assert.Throws<StoreConfigurationException>(() => Verifier(Routes(), options));
+        Assert.Throws<ArgumentNullException>(() => new PaddleVerifier(Client(Routes()), Microsoft.Extensions.Options.Options.Create(Options()), null!));
     }
 
     // Reconciliation
@@ -359,5 +400,16 @@ public sealed class PaddleVerifierTests
             {
             }
         });
+    }
+
+    private static async Task<T> OnlyAsync<T>(IAsyncEnumerable<T> source)
+    {
+        var all = new List<T>();
+        await foreach (var item in source)
+        {
+            all.Add(item);
+        }
+
+        return Assert.Single(all);
     }
 }

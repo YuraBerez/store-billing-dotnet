@@ -289,10 +289,18 @@ builder.Services.AddStoreBilling()
     });
 
 // The web client sends the subscription ID (sub_…) or the transaction ID (txn_…) that Paddle.js returns.
-app.MapPost("/purchases/paddle", async (PaddleVerifier verifier, string subscriptionOrTransactionId) =>
+app.MapPost("/purchases/paddle", async (PaddleVerifier verifier, ICurrentUser user, string subscriptionOrTransactionId) =>
 {
     var snapshot = await verifier.VerifySubscriptionAsync(new PurchaseProof(Store.Paddle, "", subscriptionOrTransactionId));
-    // Grant access from snapshot.LineItems; compare snapshot.AccountToken with the current user.
+
+    // Paddle IDs are not secrets (they are in checkout URLs, receipts and support mail), so the ID alone proves
+    // nothing: bind the purchase to the signed-in user. A missing token gives no grant.
+    if (snapshot.AccountToken is null || !string.Equals(snapshot.AccountToken, user.AccountToken, StringComparison.Ordinal))
+    {
+        return Results.Forbid();
+    }
+
+    // Grant access from snapshot.LineItems, never from the product ID in the request.
     return snapshot.GrantsAccess(TimeProvider.System.GetUtcNow()) ? Results.Ok() : Results.Forbid();
 });
 
@@ -307,8 +315,14 @@ app.MapPost("/notifications/paddle", async (HttpRequest http, IPaddleNotificatio
 });
 
 // The worker reads the event and the current state from the API.
-PaddleNotification resolved = await parser.GetEventAsync(eventId);
-// resolved.Subscription or resolved.Purchase is the fresh state (null for types without a state).
+PaddleNotification? resolved = await parser.GetEventAsync(eventId);
+if (resolved is null)
+{
+    // The event is not in the stream (older than the 90 days that Paddle keeps, or not of this account):
+    // permanent. Dead-letter the inbox item; do not retry.
+}
+// resolved.Subscription or resolved.Purchase is the fresh state; both are null for an entity that is gone
+// or has no state. A StoreApiException (429, 5xx, network) is transient: retry the item.
 ```
 
 - The signature is HMAC-SHA256 over `{ts}:{raw body}`. The default window for `ts` is 5 seconds
@@ -321,9 +335,15 @@ PaddleNotification resolved = await parser.GetEventAsync(eventId);
   `EntityId` (the adjustment ID) plus `Kind`, not by the event ID alone: `adjustment.created` and
   `adjustment.updated` can both carry `approved`.
 - `past_due` is `OnHold` (no access): Paddle has no grace period, and your code decides any grace
-  policy. A paused subscription is `Paused`. A canceled subscription is `Expired`, or `Refunded` or
-  `Revoked` when its last completed transaction has an approved full refund or chargeback. A refund of
-  a live subscription does not end it: cancel the subscription in Paddle to end access.
+  policy. This differs from Stripe: a Stripe `past_due` with a retry planned is `GracePeriod` (access until
+  the next attempt), but a Paddle `past_due` cuts access at the first failed payment, although Paddle also
+  retries. `GracePeriodEndsAt` is always `null`, so a host that wants a grace period adds it itself. A paused
+  subscription is `Paused`. A canceled subscription is `Expired`, or `Refunded` or `Revoked` when its last
+  completed transaction has an approved full refund or chargeback. A refund of a live subscription does not
+  end it: cancel the subscription in Paddle to end access.
+- For `Expired`, `Refunded` and `Revoked`, `ExpiresAt` is `canceled_at` (when the cancel was used), not the
+  end of paid access: a scheduled cancel can end later. Do not use it to compute paid-through time. An
+  `active` subscription that has no end time at all is `Unknown`, never unlimited access.
 - `subscription.updated` is always `SubscriptionUpdated`; `ScheduledChangeAction` shows a pending
   cancel, pause or resume (it repeats while pending). `subscription.activated` also fires when a trial
   ends: it is `SubscriptionPurchased` for a start and `SubscriptionUpdated` after a trial.
@@ -334,11 +354,16 @@ PaddleNotification resolved = await parser.GetEventAsync(eventId);
   Use the secret of the destination that belongs to the same environment.
 - Set the account token in `custom_data` (`account_token`, `AccountTokenCustomDataKey`) on the
   server when you create the transaction; Paddle copies it to the subscription. A client can set
-  `custom_data` in Paddle.js, so do not trust a value that the browser sent.
-- `Price` is the list price of one item (before tax and discounts); it is `null` for several items.
-- `GetEventAsync` finds the event with the stream filter (Paddle has no read-by-ID call), and Paddle
-  keeps events for 90 days. `ListEventsAsync(since, types)` lists them oldest first for recovery after an
-  outage; put each `NotificationId` in the inbox and resolve it in the worker. The client sends GET
+  `custom_data` in Paddle.js, so do not trust a value that the browser sent. The token is read from the
+  subscription on every entry point. With a `txn_…` proof the transaction is read too, and the token is
+  `null` (no grant, a warning in the log) when the transaction has a different token, or when only the
+  transaction has one.
+- `Price` is the list price of one item (before tax and discounts) in major units; it is `null` for several
+  items and for a currency that Paddle does not list. CLP, JPY, KRW and VND have no minor unit.
+- Paddle has no read-event-by-ID call. `GetEventAsync` reads the time from the ID (an event ID is a ULID) and
+  pages the event stream from five minutes before it until the exact ID; Paddle keeps events for 90 days.
+  `ListEventsAsync(since, types)` lists them oldest first for recovery after an outage; put each
+  `NotificationId` in the inbox and resolve it in the worker. The client sends GET
   requests only and does not retry: add a resilience handler through the second argument of `AddPaddle`
   (wait for `StoreApiException.RetryAfter` on a 429; Paddle blocks the IP address for 60 seconds).
 

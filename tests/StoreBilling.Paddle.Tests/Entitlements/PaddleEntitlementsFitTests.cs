@@ -29,12 +29,12 @@ public sealed class PaddleEntitlementsFitTests
         return Verifier(handler).VerifyPurchaseAsync(new PurchaseProof(Store.Paddle, "", TransactionId));
     }
 
-    private static Task<SubscriptionSnapshot> SubscriptionAsync(string status, string? scheduled = null)
+    private static Task<SubscriptionSnapshot> SubscriptionAsync(string status, string? scheduled = null, string? adjustment = null)
     {
         var handler = FakePaddleHandler.Routes(
-            ($"/subscriptions/{SubscriptionId}", Data(Subscription(status, scheduled: scheduled, period: status != "canceled"))),
+            ($"/subscriptions/{SubscriptionId}", Data(Subscription(status, scheduled: scheduled, period: status is not ("canceled" or "paused"), pausedAt: status == "paused" ? "2026-12-04T12:00:00Z" : null))),
             ("/transactions?", List(false, Transaction())),
-            ("/adjustments", List(false)));
+            ("/adjustments", adjustment is null ? List(false) : List(false, adjustment)));
         return Verifier(handler, timeProvider: new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Start.AddDays(1)))
             .VerifySubscriptionAsync(new PurchaseProof(Store.Paddle, "", SubscriptionId));
     }
@@ -98,6 +98,28 @@ public sealed class PaddleEntitlementsFitTests
         Assert.False(await service.HasEntitlementAsync(Subject, "premium"));
     }
 
+    [Theory]
+    [InlineData("paused", null)]
+    [InlineData("canceled", null)]
+    [InlineData("canceled", "refund")]
+    [InlineData("canceled", "chargeback")]
+    public async Task A_subscription_that_is_paused_expired_refunded_or_revoked_gives_no_access(string status, string? action)
+    {
+        await using var provider = Provider();
+        await using var scope = provider.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<IEntitlementService>();
+        await service.ApplyAsync(await SubscriptionAsync("active"), Subject, Token, default);
+        Assert.True(await service.HasEntitlementAsync(Subject, "premium"));
+
+        var ended = await SubscriptionAsync(status, adjustment: action is null ? null : Adjustment(action));
+        await service.RefreshAsync(ended with { ObservedAt = ended.ObservedAt!.Value.AddSeconds(1) }, default);
+
+        Assert.False(await service.HasEntitlementAsync(Subject, "premium"));
+        Assert.Equal(
+            action switch { "refund" => SubscriptionStatus.Refunded, "chargeback" => SubscriptionStatus.Revoked, _ => status == "paused" ? SubscriptionStatus.Paused : SubscriptionStatus.Expired },
+            ended.Status);
+    }
+
     [Fact]
     public async Task Other_account_token_is_not_bound()
     {
@@ -107,7 +129,7 @@ public sealed class PaddleEntitlementsFitTests
 
         var result = await service.ApplyAsync(await PurchaseAsync(refunded: false), Subject, OtherToken, default);
 
-        Assert.NotEqual(ApplyOutcome.Applied, result.Outcome);
+        Assert.Equal(ApplyOutcome.AccountTokenMismatch, result.Outcome);
         Assert.False(await service.HasEntitlementAsync(Subject, "premium"));
     }
 }

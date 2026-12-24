@@ -146,6 +146,68 @@ public sealed class PaddleMapperTests
         Assert.Null(snapshot.Currency);
     }
 
+    // Every payment currency of Paddle with its decimals, from "Supported currencies" in the Paddle docs (2026-12-24).
+    private static readonly string[] ZeroDecimal = ["CLP", "JPY", "KRW", "VND"];
+
+    private static readonly string[] TwoDecimal =
+    [
+        "ARS", "AUD", "BRL", "CAD", "CHF", "CNY", "COP", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "ILS", "INR", "MXN", "NOK",
+        "NZD", "PEN", "PLN", "RUB", "SEK", "SGD", "THB", "TRY", "TWD", "UAH", "USD", "ZAR",
+    ];
+
+    public static TheoryData<string, int> AllCurrencies()
+    {
+        var data = new TheoryData<string, int>();
+        foreach (var code in ZeroDecimal)
+        {
+            data.Add(code, 0);
+        }
+
+        foreach (var code in TwoDecimal)
+        {
+            data.Add(code, 2);
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void The_table_has_exactly_the_33_currencies_of_paddle()
+    {
+        Assert.Equal(33, ZeroDecimal.Length + TwoDecimal.Length);
+        Assert.Equal(
+            ZeroDecimal.Concat(TwoDecimal).Order(StringComparer.Ordinal),
+            PaddleMapper.CurrencyDecimals.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllCurrencies))]
+    public void Every_paddle_currency_reads_its_decimals(string currency, int places)
+    {
+        var snapshot = Map(Subscription(items: [Item(amount: "123456", currency: currency)]));
+
+        Assert.Equal(places == 0 ? 123456m : 1234.56m, snapshot.Price);
+        Assert.Equal(currency, snapshot.Currency);
+    }
+
+    [Theory]
+    [InlineData("BHD")]
+    [InlineData("XYZ")]
+    [InlineData("us")]
+    public void A_currency_that_paddle_does_not_list_gives_no_price(string currency)
+    {
+        var snapshot = Map(Subscription(items: [Item(currency: currency)]));
+
+        Assert.Null(snapshot.Price);
+        Assert.Null(snapshot.Currency);
+    }
+
+    [Fact]
+    public void Chilean_peso_is_not_divided_by_100()
+    {
+        Assert.Equal(8000m, Map(Subscription(items: [Item(amount: "8000", currency: "CLP")])).Price);
+    }
+
     [Theory]
     [InlineData("1999", "USD", 1, 19.99)]
     [InlineData("1999", "usd", 2, 39.98)]
@@ -175,6 +237,29 @@ public sealed class PaddleMapperTests
 
         var item = Assert.Single(snapshot.LineItems);
         Assert.Equal(1, item.Quantity);
+    }
+
+    [Theory]
+    [InlineData("active")]
+    [InlineData("trialing")]
+    public void A_live_subscription_without_any_end_time_is_unknown_never_unlimited(string status)
+    {
+        var json = Subscription(status, period: false).Replace("\"next_billed_at\":null", "\"next_billed_at\":null", StringComparison.Ordinal);
+
+        var snapshot = Map(json);
+
+        Assert.Null(snapshot.ExpiresAt);
+        Assert.Equal(SubscriptionStatus.Unknown, snapshot.Status);
+        Assert.False(snapshot.GrantsAccess(Start));
+    }
+
+    [Fact]
+    public void Past_due_without_an_end_time_stays_on_hold_and_grants_nothing()
+    {
+        var snapshot = Map(Subscription("past_due", period: false));
+
+        Assert.Equal(SubscriptionStatus.OnHold, snapshot.Status);
+        Assert.False(snapshot.GrantsAccess(Start));
     }
 
     [Fact]

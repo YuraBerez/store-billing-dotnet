@@ -6,7 +6,7 @@ namespace StoreBilling.Paddle.Tests.Notifications;
 
 public sealed class PaddleEventResolutionTests
 {
-    private const string EventId = "evt_01hv8x4k2n3p5q6r7s8t9v0w1x";
+    private const string EventId = "evt_01m907y5800000000000000000"; // a ULID: 2026-12-04T10:00:00Z
 
     private readonly PaddleWebhook hook = new();
 
@@ -26,7 +26,7 @@ public sealed class PaddleEventResolutionTests
     {
         var handler = Handler(type, $$"""{"id":"{{SubscriptionId}}","status":"active"}""");
 
-        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+        var notification = (await hook.Parser(handler).GetEventAsync(EventId))!;
 
         Assert.Equal(SubscriptionId, notification.Subscription!.SubscriptionId);
         Assert.Null(notification.Purchase);
@@ -41,7 +41,7 @@ public sealed class PaddleEventResolutionTests
         // The event says active; the API says past due now.
         var handler = Handler("subscription.activated", $$"""{"id":"{{SubscriptionId}}","status":"active"}""", subscription: Subscription("past_due"));
 
-        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+        var notification = (await hook.Parser(handler).GetEventAsync(EventId))!;
 
         Assert.Equal(SubscriptionStatus.OnHold, notification.Subscription!.Status);
     }
@@ -51,7 +51,7 @@ public sealed class PaddleEventResolutionTests
     {
         var handler = Handler("transaction.completed", $$"""{"id":"{{TransactionId}}","origin":"subscription_recurring","subscription_id":"{{SubscriptionId}}"}""");
 
-        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+        var notification = (await hook.Parser(handler).GetEventAsync(EventId))!;
 
         Assert.Equal(NotificationKind.SubscriptionRenewed, notification.Kind);
         Assert.NotNull(notification.Subscription);
@@ -63,7 +63,7 @@ public sealed class PaddleEventResolutionTests
     {
         var handler = Handler("transaction.completed", $$"""{"id":"{{TransactionId}}","origin":"web","subscription_id":null}""");
 
-        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+        var notification = (await hook.Parser(handler).GetEventAsync(EventId))!;
 
         Assert.Equal(NotificationKind.PurchaseCompleted, notification.Kind);
         Assert.Equal(TransactionId, notification.Purchase!.TransactionId);
@@ -77,8 +77,8 @@ public sealed class PaddleEventResolutionTests
         var oneTime = Handler("adjustment.updated", $$"""{"id":"{{AdjustmentId}}","action":"refund","status":"approved","type":"full","transaction_id":"{{TransactionId}}","subscription_id":null}""",
             adjustments: List(false, Adjustment()));
 
-        var first = await hook.Parser(withSubscription).GetEventAsync(EventId);
-        var second = await hook.Parser(oneTime).GetEventAsync(EventId);
+        var first = (await hook.Parser(withSubscription).GetEventAsync(EventId))!;
+        var second = (await hook.Parser(oneTime).GetEventAsync(EventId))!;
 
         Assert.NotNull(first.Subscription);
         Assert.Equal(NotificationKind.Refunded, first.Kind);
@@ -91,7 +91,7 @@ public sealed class PaddleEventResolutionTests
     {
         var handler = Handler("customer.updated", """{"id":"ctm_01hv8x4k2n3p5q6r7s8t9v0w1x"}""");
 
-        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+        var notification = (await hook.Parser(handler).GetEventAsync(EventId))!;
 
         Assert.Null(notification.Subscription);
         Assert.Null(notification.Purchase);
@@ -104,7 +104,7 @@ public sealed class PaddleEventResolutionTests
         var handler = FakePaddleHandler.Routes(
             ("/events", List(false, Event(EventId, "subscription.updated", $$"""{"id":"{{SubscriptionId}}"}"""))));
 
-        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+        var notification = (await hook.Parser(handler).GetEventAsync(EventId))!;
 
         Assert.Null(notification.Subscription);
         var entry = Assert.Single(hook.ParserLog.Entries, e => e.EventId.Id == 4002);
@@ -112,25 +112,47 @@ public sealed class PaddleEventResolutionTests
     }
 
     [Fact]
-    public async Task Other_state_errors_pass_through()
-    {
-        var handler = new FakePaddleHandler((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.StartsWith("/events", StringComparison.Ordinal)
-            ? FakePaddleHandler.Json(HttpStatusCode.OK, List(false, Event(EventId, "subscription.updated", $$"""{"id":"{{SubscriptionId}}"}""")))
-            : FakePaddleHandler.Error(HttpStatusCode.TooManyRequests, "too_many_requests")));
-
-        var e = await Assert.ThrowsAsync<StoreApiException>(() => hook.Parser(handler).GetEventAsync(EventId));
-
-        Assert.True(e.IsTransient);
-    }
-
-    [Fact]
-    public async Task Missing_event_is_a_404()
+    public async Task Missing_event_is_null_not_an_exception_and_logs_no_id()
     {
         var handler = FakePaddleHandler.Routes(("/events", List(false)));
 
+        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+
+        Assert.Null(notification);
+        var entry = Assert.Single(hook.ParserLog.Entries, e => e.EventId.Id == 4002);
+        Assert.DoesNotContain(EventId, entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_transaction_of_a_subscription_in_an_adjustment_without_one_gives_no_state_not_a_crash()
+    {
+        // The adjustment has no subscription_id, but its transaction belongs to a subscription: the purchase read is malformed data.
+        var handler = Handler(
+            "adjustment.created",
+            $$"""{"id":"{{AdjustmentId}}","action":"refund","status":"approved","type":"full","transaction_id":"{{TransactionId}}","subscription_id":null}""",
+            transaction: Transaction(subscriptionId: SubscriptionId));
+
+        var notification = await hook.Parser(handler).GetEventAsync(EventId);
+
+        Assert.NotNull(notification);
+        Assert.Null(notification.Purchase);
+        Assert.Null(notification.Subscription);
+        Assert.Single(hook.ParserLog.Entries, e => e.EventId.Id == 4002);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
+    [InlineData(HttpStatusCode.BadGateway, true)]
+    [InlineData(HttpStatusCode.Unauthorized, false)]
+    public async Task Transient_and_key_errors_are_not_swallowed(HttpStatusCode status, bool transient)
+    {
+        var handler = new FakePaddleHandler((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.StartsWith("/events", StringComparison.Ordinal)
+            ? FakePaddleHandler.Json(HttpStatusCode.OK, List(false, Event(EventId, "subscription.updated", $$"""{"id":"{{SubscriptionId}}"}""")))
+            : FakePaddleHandler.Error(status, "x")));
+
         var e = await Assert.ThrowsAsync<StoreApiException>(() => hook.Parser(handler).GetEventAsync(EventId));
 
-        Assert.Equal(404, e.StatusCode);
+        Assert.Equal(transient, e.IsTransient);
     }
 
     [Fact]
@@ -180,13 +202,13 @@ public sealed class PaddleEventResolutionTests
     {
         var options = Microsoft.Extensions.Options.Options.Create(hook.Options);
         var client = Client(FakePaddleHandler.Routes());
-        var verifier = new PaddleVerifier(client, options);
+        var verifier = new PaddleVerifier(client, options, new ListLogger<PaddleVerifier>());
 
         Assert.Throws<ArgumentNullException>(() => new PaddleNotificationParser(null!, client, verifier, options, hook.ParserLog));
         Assert.Throws<ArgumentNullException>(() => new PaddleNotificationParser(hook.Verifier(), null!, verifier, options, hook.ParserLog));
         Assert.Throws<ArgumentNullException>(() => new PaddleNotificationParser(hook.Verifier(), client, null!, options, hook.ParserLog));
         hook.Options.Environment = null;
-        Assert.Throws<StoreConfigurationException>(() => new PaddleNotificationParser(hook.Verifier(), client, new PaddleVerifier(client, options), options, hook.ParserLog));
+        Assert.Throws<StoreConfigurationException>(() => new PaddleNotificationParser(hook.Verifier(), client, new PaddleVerifier(client, options, new ListLogger<PaddleVerifier>()), options, hook.ParserLog));
         await Task.CompletedTask;
     }
 }
