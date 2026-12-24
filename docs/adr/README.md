@@ -12,3 +12,4 @@
 | [0008](0008-stripe-rest-client.md) | Stripe through an own REST client | ACCEPTED |
 | [0009](0009-ef-core-provider-packages.md) | EF Core store in provider packages with an internal SQL dialect | ACCEPTED |
 | [0010](0010-subscription-event-history.md) | Subscription event history in the entitlements store | ACCEPTED |
+| [0011](0011-paddle-provider.md) | Paddle Billing as a provider with an own REST client | ACCEPTED |

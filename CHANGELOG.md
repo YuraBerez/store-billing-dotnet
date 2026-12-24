@@ -6,6 +6,33 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `Store.Paddle`, appended at the end of `Store`, so the existing numeric values do not change. A
+  `switch` on `Store` without a `default` branch gets a compiler warning (CS8509/CS8524) after
+  the update; add a `default` branch.
+- `PurchaseProof.Token` docs: the Paddle token forms (`sub_…`, `txn_…`).
+- ADR-0011: Paddle Billing as a provider with an own REST client (amends ADR-0003). The
+  non-goal "other payment providers" in `docs/architecture.md` now reads "other than Stripe and
+  Paddle".
+- New package `StoreBilling.Paddle` (AOT-compatible; no dependency outside
+  `Microsoft.Extensions.*`), first part. It has no DI registration, API client or verifier yet:
+  - `PaddleOptions` (environment, API key, webhook secrets, tolerance, API version, account token
+    `custom_data` key, API base URL). The environment is explicit (Production or Sandbox): a
+    Paddle webhook has no live flag. The API key must be a `pdl_live_apikey_…` or
+    `pdl_sdbx_apikey_…` key that matches the environment; keys without the `pdl_` prefix are
+    rejected.
+  - `PaddleWebhookVerifier`: the `Paddle-Signature` header (`ts=…;h1=…`, HMAC-SHA256 over
+    `{ts}:{raw body}`, any matching `h1` for each configured `pdl_ntfset_…` secret, constant-time
+    compare), a timestamp window checked after the signature (default 5 seconds, at most
+    1 hour), a 1 MiB body limit. Returns a `PaddleEvent` (event ID, type, `OccurredAt`,
+    notification ID and the ID of `data`). Failures are `SignatureVerificationException` with
+    `MalformedData`, `InvalidSignature` or `TimestampOutOfTolerance`.
+  - Options validation (`PaddleOptionsValidator`, internal) for the later `AddPaddle`.
+  - The package is not documented in the README yet; the API client, mapping, verifier,
+    notification parser and `AddPaddle` follow in later releases (issue #77).
+- Release workflow: the package count check expects ten packages.
+
 ### Changed
 
 - CI: a failed test is re-run once (`scripts/test-retry.sh`, xUnit on VSTest). A test that passes on

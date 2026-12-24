@@ -1,6 +1,6 @@
 # Architecture
 
-StoreBilling is a server-side .NET SDK for App Store, Google Play and Stripe (web) purchases. It
+StoreBilling is a server-side .NET SDK for App Store, Google Play, Stripe and Paddle (web) purchases. It
 answers three questions for a backend:
 
 1. "Is this purchase real, and what is its state now?" (`ISubscriptionVerifier`)
@@ -17,11 +17,11 @@ selects (ADR-0006, section "Entitlements").
 
 | Goals (0.x) | Non-goals |
 |---|---|
-| Verify that data really comes from Apple, Google or Stripe | Persist purchases or users in the core or the store packages |
+| Verify that data really comes from Apple, Google, Stripe or Paddle | Persist purchases or users in the core or the store packages |
 | Read subscription state from the store APIs | Access rules in the core or the store packages |
 | Read one-time (non-consumable) purchases | Consumables, consumption info, refund requests (after 1.0) |
 | Map every store to one store-neutral model | StoreKit 1 receipts (`verifyReceipt`, deprecated by Apple) |
-| Parse store server notifications | Client-side (device) purchase flows; creating Stripe sessions, prices or refunds (the library only reads); other payment providers |
+| Parse store server notifications | Client-side (device) purchase flows; creating Stripe or Paddle sessions, transactions, prices or refunds (the library only reads); payment providers other than Stripe and Paddle |
 | Acknowledge Google Play purchases | More than one app per registration (planned, see "Later") |
 | Grant or revoke access in the host app: optional, in `StoreBilling.Entitlements` | Consumables and quantities in entitlements, a ready-made reconciliation job |
 
@@ -48,6 +48,12 @@ selects (ADR-0006, section "Entitlements").
 │ deps: Microsoft.Extensions.Http,  │
 │ .Options, .Logging.Abstractions   │
 │ (own REST client, HMAC: ADR-0008) │
+└───────────────────────────────────┘
+┌───────────────────────────────────┐
+│ StoreBilling.Paddle               │
+│ deps: Microsoft.Extensions.Http,  │
+│ .Options, .Logging.Abstractions   │
+│ (own REST client, HMAC: ADR-0011) │
 └───────────────────────────────────┘
 
          optional, stateful through a host-selected store (ADR-0006)
@@ -411,6 +417,7 @@ services.AddStoreBilling()
 | Public API | `PublicApiAnalyzers`, SemVer, breaks in `CHANGELOG.md` | [0004](adr/0004-public-api-tracking.md) |
 | Google Play API access | Own REST client + `Google.Apis.Auth` instead of the generated client | [0005](adr/0005-google-play-rest-client.md) |
 | Stripe API access | Own read-only REST client and webhook HMAC instead of `Stripe.net`; `Stripe-Version` pinned per request | [0008](adr/0008-stripe-rest-client.md) |
+| Paddle API access | Own read-only REST client and webhook HMAC instead of a Paddle SDK; one environment (live or sandbox) for each registration | [0011](adr/0011-paddle-provider.md) |
 | Time | `TimeProvider` injected everywhere a clock is read, except the OIDC token time check inside `Google.Apis.Auth` (its clock is internal) | — |
 | JSON | `System.Text.Json` with source generators | — |
 | Logging | `ILogger` with event IDs; no tokens, payloads, keys or receipts in logs or exception messages | — |

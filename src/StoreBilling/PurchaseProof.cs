@@ -11,7 +11,7 @@ namespace StoreBilling;
 /// <param name="Token">
 /// App Store: a signed transaction (JWS) or a transaction ID. Google Play: the purchase token.
 /// Stripe: a subscription ID (<c>sub_…</c>), a PaymentIntent ID (<c>pi_…</c>) or a Checkout Session
-/// ID (<c>cs_…</c>).
+/// ID (<c>cs_…</c>). Paddle: a subscription ID (<c>sub_…</c>) or a transaction ID (<c>txn_…</c>).
 /// <see cref="object.ToString"/> does not show it.
 /// </param>
 public sealed record PurchaseProof(Store Store, string ProductId, string Token)

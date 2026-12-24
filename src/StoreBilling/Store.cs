@@ -12,4 +12,7 @@ public enum Store
 
     /// <summary>Stripe (web payments).</summary>
     Stripe,
+
+    /// <summary>Paddle Billing (web payments, Paddle as merchant of record).</summary>
+    Paddle,
 }

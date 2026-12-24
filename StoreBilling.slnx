@@ -7,6 +7,7 @@
     <Project Path="src/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite.csproj" />
     <Project Path="src/StoreBilling.Entitlements/StoreBilling.Entitlements.csproj" />
     <Project Path="src/StoreBilling.GooglePlay/StoreBilling.GooglePlay.csproj" />
+    <Project Path="src/StoreBilling.Paddle/StoreBilling.Paddle.csproj" />
     <Project Path="src/StoreBilling.Stripe/StoreBilling.Stripe.csproj" />
     <Project Path="src/StoreBilling/StoreBilling.csproj" />
   </Folder>
@@ -17,6 +18,7 @@
     <Project Path="tests/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite.Tests/StoreBilling.Entitlements.EntityFrameworkCore.Sqlite.Tests.csproj" />
     <Project Path="tests/StoreBilling.Entitlements.Tests/StoreBilling.Entitlements.Tests.csproj" />
     <Project Path="tests/StoreBilling.GooglePlay.Tests/StoreBilling.GooglePlay.Tests.csproj" />
+    <Project Path="tests/StoreBilling.Paddle.Tests/StoreBilling.Paddle.Tests.csproj" />
     <Project Path="tests/StoreBilling.Stripe.Tests/StoreBilling.Stripe.Tests.csproj" />
     <Project Path="tests/StoreBilling.Tests/StoreBilling.Tests.csproj" />
   </Folder>
