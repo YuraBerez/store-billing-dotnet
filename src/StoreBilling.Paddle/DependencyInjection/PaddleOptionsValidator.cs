@@ -25,7 +25,7 @@ internal sealed partial class PaddleOptionsValidator : IValidateOptions<PaddleOp
         }
         else if (!ApiKeyPattern().IsMatch(key))
         {
-            failures.Add("PaddleOptions.ApiKey must look like pdl_live_apikey_… or pdl_sdbx_apikey_…; keys without the pdl_ prefix are not supported.");
+            failures.Add("PaddleOptions.ApiKey must start with pdl_live_apikey_ or pdl_sdbx_apikey_; keys without the pdl_ prefix are not supported.");
         }
         else if (options.Environment is { } environment
             && key.StartsWith(environment == StoreEnvironment.Production ? "pdl_live_" : "pdl_sdbx_", StringComparison.Ordinal) is false)
@@ -65,6 +65,8 @@ internal sealed partial class PaddleOptionsValidator : IValidateOptions<PaddleOp
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 
-    [GeneratedRegex(@"\Apdl_(live|sdbx)_apikey_[a-z0-9]{26}_[a-zA-Z0-9]{22}_[a-zA-Z0-9]{3}\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    // Prefix and a sane body only (as the Stripe validator checks the prefix only): the body format of a
+    // key is Paddle's to change. The prefix gives the environment check and rejects keys without pdl_.
+    [GeneratedRegex(@"\Apdl_(live|sdbx)_apikey_[A-Za-z0-9_]{16,128}\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex ApiKeyPattern();
 }

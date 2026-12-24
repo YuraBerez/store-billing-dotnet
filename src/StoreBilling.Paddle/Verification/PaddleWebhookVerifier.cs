@@ -125,6 +125,8 @@ public sealed class PaddleWebhookVerifier
 
     private bool SignatureMatches(PaddleSignatureHeader header, ReadOnlySpan<byte> body)
     {
+        // The signed text uses the parsed number in canonical form, as Stripe does. A validly signed header
+        // with a leading zero in ts would not verify; Paddle does not send one.
         Span<byte> timestamp = stackalloc byte[20];
         header.Timestamp.TryFormat(timestamp, out var written, provider: CultureInfo.InvariantCulture);
         Span<byte> expected = stackalloc byte[HMACSHA256.HashSizeInBytes];

@@ -15,7 +15,7 @@ public sealed class PaddleOptions
 
     /// <summary>
     /// A Paddle API key (<c>pdl_live_apikey_…</c> or <c>pdl_sdbx_apikey_…</c>). The prefix must match
-    /// <see cref="Environment"/>. Keys from before May 2025 have no <c>pdl_</c> prefix and are not accepted.
+    /// <see cref="Environment"/>. Older keys without the <c>pdl_</c> prefix are not accepted.
     /// </summary>
     public string ApiKey { get; set; } = "";
 

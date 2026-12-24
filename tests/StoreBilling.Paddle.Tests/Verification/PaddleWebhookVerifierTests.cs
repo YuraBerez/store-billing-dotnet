@@ -1,5 +1,13 @@
+// Fixture provenance. Most tests sign with PaddleWebhook.Sign, which follows the same scheme as the
+// verifier, so a shared mistake in the scheme would pass them. Known_answer_vector uses values that
+// were computed once outside this code base, from the documented scheme (HMAC-SHA256 over
+// "{ts}:{raw body}", hex): the secret, ts and body below are made up (no real secret or ID), and the
+// h1 was made with two tools that agree:
+//   printf '%s' '<ts>:' | cat - body.json | openssl dgst -sha256 -hmac '<secret>'
+//   python3: hmac.new(secret.encode(), f"{ts}:".encode() + body, hashlib.sha256).hexdigest()
+// ts 1796378400 is 2026-12-04T10:00:00Z, the fixed clock of PaddleWebhook.Now.
+
 using System.Text;
-using Microsoft.Extensions.Options;
 using StoreBilling.Paddle.Tests.Fakes;
 
 namespace StoreBilling.Paddle.Tests.Verification;
@@ -38,6 +46,34 @@ public sealed class PaddleWebhookVerifierTests
 
         Assert.Null(paddleEvent.NotificationId);
         Assert.Null(paddleEvent.DataId);
+    }
+
+    [Fact]
+    public void Known_answer_vector()
+    {
+        const string secret = "pdl_ntfset_00000000000000000000000000000000";
+        const string body = "{\"event_id\":\"evt_01hv8x4k2n3p5q6r7s8t9v0w1x\",\"event_type\":\"subscription.activated\",\"occurred_at\":\"2026-12-04T09:59:58.123456Z\",\"notification_id\":\"ntf_01hv8x4k2n3p5q6r7s8t9v0w1x\",\"data\":{\"id\":\"sub_01hv8x4k2n3p5q6r7s8t9v0w1x\",\"status\":\"active\"}}";
+        const string h1 = "7a21a8e0017b3a0f157fe0e88c6a27bde6cecb14013eeedf04d3a5858b4c1263";
+        hook.Options.WebhookSecrets.Clear();
+        hook.Options.WebhookSecrets.Add(secret);
+
+        var paddleEvent = hook.Verifier().Verify(Encoding.UTF8.GetBytes(body), $"ts=1796378400;h1={h1}");
+
+        Assert.Equal("subscription.activated", paddleEvent.EventType);
+        Assert.Equal(PaddleWebhook.SubscriptionId, paddleEvent.DataId);
+    }
+
+    [Fact]
+    public void Known_answer_vector_with_one_changed_digit_is_rejected()
+    {
+        const string secret = "pdl_ntfset_00000000000000000000000000000000";
+        const string body = "{\"event_id\":\"evt_01hv8x4k2n3p5q6r7s8t9v0w1x\",\"event_type\":\"subscription.activated\",\"occurred_at\":\"2026-12-04T09:59:58.123456Z\",\"notification_id\":\"ntf_01hv8x4k2n3p5q6r7s8t9v0w1x\",\"data\":{\"id\":\"sub_01hv8x4k2n3p5q6r7s8t9v0w1x\",\"status\":\"active\"}}";
+        hook.Options.WebhookSecrets.Clear();
+        hook.Options.WebhookSecrets.Add(secret);
+
+        var e = Rejected(Encoding.UTF8.GetBytes(body), $"ts=1796378400;h1=7a21a8e0017b3a0f157fe0e88c6a27bde6cecb14013eeedf04d3a5858b4c1262");
+
+        Assert.Equal(VerificationFailure.InvalidSignature, e.Failure);
     }
 
     [Fact]
@@ -130,6 +166,27 @@ public sealed class PaddleWebhookVerifierTests
         var body = PaddleWebhook.Event();
 
         Assert.Equal(VerificationFailure.MalformedData, Rejected(body, header).Failure);
+    }
+
+    [Fact]
+    public void Header_over_eight_kibibytes_is_rejected_even_with_a_valid_signature()
+    {
+        var body = PaddleWebhook.Event();
+        var header = hook.Header(body) + ";pad=" + new string('x', 8 * 1024);
+
+        Assert.Equal(VerificationFailure.MalformedData, Rejected(body, header).Failure);
+    }
+
+    [Theory]
+    [InlineData("zz")]
+    [InlineData("0000")]
+    public void A_bad_h1_next_to_a_good_one_is_ignored(string bad)
+    {
+        var body = PaddleWebhook.Event();
+        var ts = PaddleWebhook.UnixNow;
+        var header = $"ts={ts};h1={bad};h1={PaddleWebhook.Sign(hook.Secret, ts, body)}";
+
+        Assert.Equal(PaddleWebhook.EventId, hook.Verifier().Verify(body, header).EventId);
     }
 
     [Fact]
@@ -295,6 +352,5 @@ public sealed class PaddleWebhookVerifierTests
     public void Default_tolerance_is_five_seconds()
     {
         Assert.Equal(TimeSpan.FromSeconds(5), new PaddleOptions().WebhookTolerance);
-        _ = Options.Create(new PaddleOptions());
     }
 }

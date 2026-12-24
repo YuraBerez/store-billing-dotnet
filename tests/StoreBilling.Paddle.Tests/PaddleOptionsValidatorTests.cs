@@ -63,6 +63,7 @@ public sealed class PaddleOptionsValidatorTests
     [InlineData("0123456789abcdefghij0123456789abcdefghij0123456789")] // legacy key: no pdl_ prefix
     [InlineData("pdl_sdbx_apikey_short")]
     [InlineData("pdl_sdbx_client_aaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    [InlineData("pdl_sdbx_apikey_has space0123456789")]
     public void Bad_or_legacy_api_key_fails_without_echoing_it(string key)
     {
         var options = Valid();
@@ -71,7 +72,45 @@ public sealed class PaddleOptionsValidatorTests
         var result = Validate(options);
 
         Assert.False(result.Succeeded);
-        Assert.All(result.Failures!, f => Assert.DoesNotContain("pdl_sdbx_apikey_short", f, StringComparison.Ordinal));
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            Assert.All(result.Failures!, f => Assert.DoesNotContain(key, f, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Key_body_format_is_not_pinned()
+    {
+        var options = Valid();
+        options.ApiKey = "pdl_sdbx_apikey_" + new string('Z', 40);
+
+        Assert.True(Validate(options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(-1)]
+    public void Undefined_environment_value_fails(int value)
+    {
+        var options = Valid();
+        options.Environment = (StoreEnvironment)value;
+
+        Assert.Contains("Environment", Assert.Single(Validate(options).Failures!), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("pdl_ntfset_ab cd")]
+    [InlineData("pdl_ntfset_\tabcd")]
+    [InlineData("pdl_ntfset_abcd\n")]
+    public void Whitespace_in_a_webhook_secret_fails_without_echoing_it(string secret)
+    {
+        var options = Valid();
+        options.WebhookSecrets.Add(secret);
+
+        var result = Validate(options);
+
+        Assert.False(result.Succeeded);
+        Assert.All(result.Failures!, f => Assert.DoesNotContain("abcd", f, StringComparison.Ordinal));
     }
 
     [Fact]
