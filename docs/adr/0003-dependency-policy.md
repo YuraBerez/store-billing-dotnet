@@ -31,6 +31,8 @@ Every dependency of a library becomes a dependency of its users and can cause ve
   third-party dependency; the host brings the EF Core provider.
 - `StoreBilling.Stripe` (amended 2026-12-04, ADR-0008) may use only the `Microsoft.Extensions.*`
   packages above. It adds no store dependency: no `Stripe.net`, no JSON package.
+- `StoreBilling.Paddle` (amended 2026-12-24, ADR-0011) may use only the `Microsoft.Extensions.*`
+  packages above. It adds no store dependency: no Paddle SDK, no JSON package.
 - A new dependency needs an ADR.
 
 ## Consequences

@@ -1,0 +1,38 @@
+#nullable enable
+override StoreBilling.Paddle.PaddleEvent.Equals(object? obj) -> bool
+override StoreBilling.Paddle.PaddleEvent.GetHashCode() -> int
+override StoreBilling.Paddle.PaddleEvent.ToString() -> string!
+static StoreBilling.Paddle.PaddleEvent.operator !=(StoreBilling.Paddle.PaddleEvent? left, StoreBilling.Paddle.PaddleEvent? right) -> bool
+static StoreBilling.Paddle.PaddleEvent.operator ==(StoreBilling.Paddle.PaddleEvent? left, StoreBilling.Paddle.PaddleEvent? right) -> bool
+StoreBilling.Paddle.PaddleEvent
+StoreBilling.Paddle.PaddleEvent.<Clone>$() -> StoreBilling.Paddle.PaddleEvent!
+StoreBilling.Paddle.PaddleEvent.DataId.get -> string?
+StoreBilling.Paddle.PaddleEvent.DataId.init -> void
+StoreBilling.Paddle.PaddleEvent.Equals(StoreBilling.Paddle.PaddleEvent? other) -> bool
+StoreBilling.Paddle.PaddleEvent.EventId.get -> string!
+StoreBilling.Paddle.PaddleEvent.EventId.init -> void
+StoreBilling.Paddle.PaddleEvent.EventType.get -> string!
+StoreBilling.Paddle.PaddleEvent.EventType.init -> void
+StoreBilling.Paddle.PaddleEvent.NotificationId.get -> string?
+StoreBilling.Paddle.PaddleEvent.NotificationId.init -> void
+StoreBilling.Paddle.PaddleEvent.OccurredAt.get -> System.DateTimeOffset
+StoreBilling.Paddle.PaddleEvent.OccurredAt.init -> void
+StoreBilling.Paddle.PaddleEvent.PaddleEvent() -> void
+StoreBilling.Paddle.PaddleOptions
+StoreBilling.Paddle.PaddleOptions.AccountTokenCustomDataKey.get -> string!
+StoreBilling.Paddle.PaddleOptions.AccountTokenCustomDataKey.set -> void
+StoreBilling.Paddle.PaddleOptions.ApiBaseUrl.get -> System.Uri?
+StoreBilling.Paddle.PaddleOptions.ApiBaseUrl.set -> void
+StoreBilling.Paddle.PaddleOptions.ApiKey.get -> string!
+StoreBilling.Paddle.PaddleOptions.ApiKey.set -> void
+StoreBilling.Paddle.PaddleOptions.ApiVersion.get -> int
+StoreBilling.Paddle.PaddleOptions.ApiVersion.set -> void
+StoreBilling.Paddle.PaddleOptions.Environment.get -> StoreBilling.StoreEnvironment?
+StoreBilling.Paddle.PaddleOptions.Environment.set -> void
+StoreBilling.Paddle.PaddleOptions.PaddleOptions() -> void
+StoreBilling.Paddle.PaddleOptions.WebhookSecrets.get -> System.Collections.Generic.IList<string!>!
+StoreBilling.Paddle.PaddleOptions.WebhookTolerance.get -> System.TimeSpan
+StoreBilling.Paddle.PaddleOptions.WebhookTolerance.set -> void
+StoreBilling.Paddle.PaddleWebhookVerifier
+StoreBilling.Paddle.PaddleWebhookVerifier.PaddleWebhookVerifier(Microsoft.Extensions.Options.IOptions<StoreBilling.Paddle.PaddleOptions!>! options, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger<StoreBilling.Paddle.PaddleWebhookVerifier!>! logger) -> void
+StoreBilling.Paddle.PaddleWebhookVerifier.Verify(System.ReadOnlySpan<byte> body, string? signatureHeader) -> StoreBilling.Paddle.PaddleEvent!

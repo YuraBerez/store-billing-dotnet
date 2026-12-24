@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Paddle Billing support: webhook signature verification (more in later releases).</Description>
+    <PackageTags>paddle;subscriptions;billing;webhooks</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StoreBilling\StoreBilling.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ADR-0003 and ADR-0011: Microsoft.Extensions.* only, no Paddle SDK. -->
+    <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StoreBilling.Paddle.Tests" />
+  </ItemGroup>
+
+</Project>

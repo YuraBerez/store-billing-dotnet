@@ -39,12 +39,13 @@
   <!-- Compare the public API with the last release. A package has a baseline from the release after its first one.
        All packages shipped in 1.0.0 compare with 1.0.0 (a baseline version that does not exist fails restore).
        After each release, raise the version and add the new packages to the list.
-       A package that is new in a release has no baseline until the next one. -->
-  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+       A package that is new in a release has no baseline until the next one.
+       StoreBilling.Paddle is new after 1.1.0, so it has no baseline yet; remove the exclusion after its first release. -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests')) And '$(MSBuildProjectName)' != 'StoreBilling.Paddle'">
     <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'StoreBilling' Or '$(MSBuildProjectName)' == 'StoreBilling.AppStore' Or '$(MSBuildProjectName)' == 'StoreBilling.Entitlements' Or '$(MSBuildProjectName)' == 'StoreBilling.Stripe'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'StoreBilling' Or '$(MSBuildProjectName)' == 'StoreBilling.AppStore' Or '$(MSBuildProjectName)' == 'StoreBilling.Entitlements' Or '$(MSBuildProjectName)' == 'StoreBilling.Stripe' Or '$(MSBuildProjectName)' == 'StoreBilling.Paddle'">
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
