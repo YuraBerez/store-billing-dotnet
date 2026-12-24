@@ -299,12 +299,19 @@ app.MapPost("/notifications/paddle", async (HttpRequest http, IPaddleNotificatio
 
 - The signature is HMAC-SHA256 over `{ts}:{raw body}`. The default window for `ts` is 5 seconds
   (`WebhookTolerance`, at most 1 hour): keep the server clock on NTP. A bad signature throws
-  `SignatureVerificationException`; answer 400 and do not retry.
-- Paddle does not guarantee the order of events. Compare `SentAt` (when the event happened) and read
-  the current state before you change access.
+  `SignatureVerificationException`: answer 400, log the `Failure`, and fix the secret or the clock.
+  Paddle retries every non-2xx answer (live: up to 60 attempts over about two days), so a skewed clock
+  recovers once it is fixed.
+- Paddle does not guarantee the order of events and can send one twice. Compare `SentAt` (when the
+  event happened) and read the current state before you change access. For a refund, dedupe by
+  `EntityId` (the adjustment ID) plus `Kind`, not by the event ID alone: `adjustment.created` and
+  `adjustment.updated` can both carry `approved`.
+- `subscription.updated` is always `SubscriptionUpdated`; `ScheduledChangeAction` shows a pending
+  cancel, pause or resume (it repeats while pending). `subscription.activated` also fires when a trial
+  ends: it is `SubscriptionPurchased` for a start and `SubscriptionUpdated` after a trial.
 - `past_due` is `SubscriptionOnHold` (no access). The library reports facts; your code decides any
-  grace policy. A partial refund is `Unknown` with `RawSubtype = "refund"`; only a full approved
-  refund or a chargeback is `Refunded`.
+  grace policy. A pending or partial refund is `Unknown`: read `Status` and `AdjustmentType` to tell
+  them apart. Only a full approved refund or chargeback is `Refunded`.
 - A webhook has no live flag. `Environment` comes from your options; use the secret of the destination
   that belongs to the same environment.
 - Set the account token in `custom_data` on the server when you create the transaction. A client can set

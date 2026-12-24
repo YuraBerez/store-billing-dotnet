@@ -9,12 +9,15 @@ internal static class PaddleKinds
         return paddleEvent.EventType switch
         {
             "subscription.created" => NotificationKind.Unknown, // the state can still be unpaid
-            "subscription.activated" or "subscription.trialing" => NotificationKind.SubscriptionPurchased,
+            "subscription.trialing" => NotificationKind.SubscriptionPurchased,
+            // Paddle also sends activated when a trial ends and the customer is billed: that is not a second
+            // start (the trialing event was the start). The first transaction of that bill is Renewed.
+            "subscription.activated" => data.HasTrial ? NotificationKind.SubscriptionUpdated : NotificationKind.SubscriptionPurchased,
             "subscription.imported" => NotificationKind.Migration,
-            // Paddle sends no previous values: only a scheduled cancel is a certain change.
-            "subscription.updated" => data.ScheduledChangeAction == "cancel"
-                ? NotificationKind.SubscriptionRenewalDisabled
-                : NotificationKind.SubscriptionUpdated,
+            // Paddle sends no previous values, so a pending scheduled change repeats on every later update:
+            // that is a level, not an edge. The kind stays "changed, read the state"; the level is on the
+            // notification (ScheduledChangeAction).
+            "subscription.updated" => NotificationKind.SubscriptionUpdated,
             // No grace period and no access: OnHold (the host decides its own grace policy).
             "subscription.past_due" => NotificationKind.SubscriptionOnHold,
             "subscription.paused" => NotificationKind.SubscriptionPaused,
@@ -36,8 +39,15 @@ internal static class PaddleKinds
             return NotificationKind.PurchaseCompleted;
         }
 
-        // The first payment of a subscription is reported by subscription.activated (no double start).
-        return data.Origin == "subscription_recurring" ? NotificationKind.SubscriptionRenewed : NotificationKind.Unknown;
+        return data.Origin switch
+        {
+            "subscription_recurring" => NotificationKind.SubscriptionRenewed,
+            // A one-off paid charge on a subscription is a purchase.
+            "subscription_charge" => NotificationKind.PurchaseCompleted,
+            // The first payment is reported by subscription.activated or trialing (no double start); a
+            // proration payment of a plan change is reported by subscription.updated.
+            _ => NotificationKind.Unknown,
+        };
     }
 
     private static NotificationKind Adjustment(PaddleEventData data) => (data.Action, data.Status) switch
@@ -45,8 +55,8 @@ internal static class PaddleKinds
         // A partial refund keeps the state: only a full refund is Refunded.
         ("refund", "approved") => data.AdjustmentType == "full" ? NotificationKind.Refunded : NotificationKind.Unknown,
         ("refund", "rejected") => NotificationKind.RefundDeclined,
-        // Paddle refunds the disputed amount of a chargeback.
-        ("chargeback", "approved") => NotificationKind.Refunded,
+        // Paddle refunds the disputed amount of a chargeback: the same full/partial rule as a refund.
+        ("chargeback", "approved") => data.AdjustmentType == "full" ? NotificationKind.Refunded : NotificationKind.Unknown,
         // An early warning: the disputed amount is refunded, a dispute may follow or be reversed.
         ("chargeback_warning", "approved") => NotificationKind.RefundReviewRequested,
         // The reversal adjustment carries the news; the original (status reversed) stays Unknown, so a

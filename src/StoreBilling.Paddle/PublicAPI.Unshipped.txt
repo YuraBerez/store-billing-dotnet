@@ -40,6 +40,8 @@ StoreBilling.Paddle.PaddleEventData.Action.init -> void
 StoreBilling.Paddle.PaddleEventData.AdjustmentType.get -> string?
 StoreBilling.Paddle.PaddleEventData.AdjustmentType.init -> void
 StoreBilling.Paddle.PaddleEventData.Equals(StoreBilling.Paddle.PaddleEventData? other) -> bool
+StoreBilling.Paddle.PaddleEventData.HasTrial.get -> bool
+StoreBilling.Paddle.PaddleEventData.HasTrial.init -> void
 StoreBilling.Paddle.PaddleEventData.Id.get -> string?
 StoreBilling.Paddle.PaddleEventData.Id.init -> void
 StoreBilling.Paddle.PaddleEventData.Origin.get -> string?
@@ -54,12 +56,18 @@ StoreBilling.Paddle.PaddleEventData.SubscriptionId.init -> void
 StoreBilling.Paddle.PaddleEventData.TransactionId.get -> string?
 StoreBilling.Paddle.PaddleEventData.TransactionId.init -> void
 StoreBilling.Paddle.PaddleNotification
+StoreBilling.Paddle.PaddleNotification.AdjustmentType.get -> string?
+StoreBilling.Paddle.PaddleNotification.AdjustmentType.init -> void
 StoreBilling.Paddle.PaddleNotification.EntityId.get -> string?
 StoreBilling.Paddle.PaddleNotification.EntityId.init -> void
 StoreBilling.Paddle.PaddleNotification.EntityType.get -> string?
 StoreBilling.Paddle.PaddleNotification.EntityType.init -> void
 StoreBilling.Paddle.PaddleNotification.Equals(StoreBilling.Paddle.PaddleNotification? other) -> bool
 StoreBilling.Paddle.PaddleNotification.PaddleNotification() -> void
+StoreBilling.Paddle.PaddleNotification.ScheduledChangeAction.get -> string?
+StoreBilling.Paddle.PaddleNotification.ScheduledChangeAction.init -> void
+StoreBilling.Paddle.PaddleNotification.Status.get -> string?
+StoreBilling.Paddle.PaddleNotification.Status.init -> void
 StoreBilling.Paddle.PaddleNotification.SubscriptionId.get -> string?
 StoreBilling.Paddle.PaddleNotification.SubscriptionId.init -> void
 StoreBilling.Paddle.PaddleNotification.TransactionId.get -> string?

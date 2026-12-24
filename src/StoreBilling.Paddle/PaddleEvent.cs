@@ -47,6 +47,12 @@ public sealed record PaddleEventData
     /// <summary>The <c>action</c> of the <c>scheduled_change</c> of a subscription (<c>cancel</c>, <c>pause</c> or <c>resume</c>), or <see langword="null"/> when none is scheduled.</summary>
     public string? ScheduledChangeAction { get; init; }
 
+    /// <summary>
+    /// <see langword="true"/> when the subscription had a trial: an item has <c>trial_dates</c>, or
+    /// <c>first_billed_at</c> is at least one hour after <c>started_at</c>. Best effort from the payload.
+    /// </summary>
+    public bool HasTrial { get; init; }
+
     /// <summary>The <c>subscription_id</c> field (<c>sub_…</c>) of a transaction or an adjustment.</summary>
     public string? SubscriptionId { get; init; }
 

@@ -22,6 +22,16 @@ public sealed class PaddleNotificationParserTests
         return $"{{\"id\":\"{Sub}\",\"status\":\"active\",\"scheduled_change\":{scheduled}}}";
     }
 
+    private static string TrialData(string status, string? startedAt, string? firstBilledAt, bool trialDates)
+    {
+        var started = startedAt is null ? "null" : $"\"{startedAt}\"";
+        var billed = firstBilledAt is null ? "null" : $"\"{firstBilledAt}\"";
+        var item = trialDates
+            ? "{\"status\":\"trialing\",\"trial_dates\":{\"starts_at\":\"2026-11-20T00:00:00Z\",\"ends_at\":\"2026-12-04T00:00:00Z\"}}"
+            : "{\"status\":\"active\",\"trial_dates\":null}";
+        return $"{{\"id\":\"{Sub}\",\"status\":\"{status}\",\"started_at\":{started},\"first_billed_at\":{billed},\"items\":[{item}]}}";
+    }
+
     private static string TransactionData(string origin, string? subscriptionId, string status = "completed")
     {
         var sub = subscriptionId is null ? "null" : $"\"{subscriptionId}\"";
@@ -59,18 +69,48 @@ public sealed class PaddleNotificationParserTests
         Assert.Null(notification.TransactionId);
     }
 
-    [Fact]
-    public void Updated_with_a_scheduled_cancel_disables_renewal()
-    {
-        Assert.Equal(NotificationKind.SubscriptionRenewalDisabled, Parse("subscription.updated", SubscriptionData("cancel")).Kind);
-    }
-
+    // subscription.updated has no previous values, so a pending scheduled change would repeat on every
+    // later update. The kind stays SubscriptionUpdated (a change: read the state); the level is exposed.
     [Theory]
+    [InlineData("cancel")]
     [InlineData("pause")]
     [InlineData("resume")]
-    public void Updated_with_another_scheduled_change_is_a_plain_update(string action)
+    [InlineData(null)]
+    public void Updated_is_a_plain_update_and_exposes_the_scheduled_change(string? action)
     {
-        Assert.Equal(NotificationKind.SubscriptionUpdated, Parse("subscription.updated", SubscriptionData(action)).Kind);
+        var notification = Parse("subscription.updated", SubscriptionData(action));
+
+        Assert.Equal(NotificationKind.SubscriptionUpdated, notification.Kind);
+        Assert.Equal(action, notification.ScheduledChangeAction);
+        Assert.Equal("active", notification.Status);
+    }
+
+    // subscription.activated also fires when a trial ends and Paddle has billed the customer (Paddle docs).
+    [Theory]
+    [InlineData("2026-12-04T10:00:00Z", "2026-12-04T10:00:00Z", false, NotificationKind.SubscriptionPurchased)] // no trial
+    [InlineData("2026-12-04T10:00:00Z", "2026-12-04T10:00:07Z", false, NotificationKind.SubscriptionPurchased)] // same payment, seconds apart
+    [InlineData("2026-11-20T10:00:00Z", "2026-12-04T10:00:00Z", false, NotificationKind.SubscriptionUpdated)] // billed after the trial
+    [InlineData("2026-12-04T10:00:00Z", "2026-12-04T10:00:00Z", true, NotificationKind.SubscriptionUpdated)] // item has trial dates
+    public void Activated_after_a_trial_is_not_a_second_start(string startedAt, string firstBilledAt, bool trialDates, NotificationKind expected)
+    {
+        var notification = Parse("subscription.activated", TrialData("active", startedAt, firstBilledAt, trialDates));
+
+        Assert.Equal(expected, notification.Kind);
+    }
+
+    [Fact]
+    public void Activated_without_dates_is_a_start()
+    {
+        Assert.Equal(NotificationKind.SubscriptionPurchased, Parse("subscription.activated", TrialData("active", null, null, false)).Kind);
+    }
+
+    [Fact]
+    public void Trialing_is_the_start_of_a_trial_subscription()
+    {
+        var notification = Parse("subscription.trialing", TrialData("trialing", "2026-11-20T10:00:00Z", null, true));
+
+        Assert.Equal(NotificationKind.SubscriptionPurchased, notification.Kind);
+        Assert.Equal("trialing", notification.Status);
     }
 
     // Transaction events
@@ -79,7 +119,7 @@ public sealed class PaddleNotificationParserTests
     [InlineData("subscription_recurring", Sub, NotificationKind.SubscriptionRenewed)]
     [InlineData("web", Sub, NotificationKind.Unknown)] // the first payment: subscription.activated reports the start
     [InlineData("api", Sub, NotificationKind.Unknown)]
-    [InlineData("subscription_charge", Sub, NotificationKind.Unknown)]
+    [InlineData("subscription_charge", Sub, NotificationKind.PurchaseCompleted)] // a one-off paid charge on a subscription
     [InlineData("subscription_update", Sub, NotificationKind.Unknown)]
     [InlineData("subscription_payment_method_change", Sub, NotificationKind.Unknown)]
     [InlineData("web", null, NotificationKind.PurchaseCompleted)]
@@ -125,7 +165,10 @@ public sealed class PaddleNotificationParserTests
     [InlineData("adjustment.updated", "refund", "rejected", "partial", NotificationKind.RefundDeclined)]
     [InlineData("adjustment.created", "refund", "pending_approval", "full", NotificationKind.Unknown)]
     [InlineData("adjustment.created", "chargeback", "approved", "full", NotificationKind.Refunded)]
-    [InlineData("adjustment.created", "chargeback", "approved", "partial", NotificationKind.Refunded)]
+    [InlineData("adjustment.created", "chargeback", "approved", "partial", NotificationKind.Unknown)]
+    [InlineData("adjustment.created", "chargeback", "something_new", "full", NotificationKind.Unknown)]
+    [InlineData("adjustment.created", "refund", "something_new", "full", NotificationKind.Unknown)]
+    [InlineData("adjustment.created", "refund", "approved", "something_new", NotificationKind.Unknown)]
     [InlineData("adjustment.updated", "chargeback", "reversed", "full", NotificationKind.Unknown)]
     [InlineData("adjustment.created", "chargeback_warning", "approved", "full", NotificationKind.RefundReviewRequested)]
     [InlineData("adjustment.updated", "chargeback_warning", "reversed", "full", NotificationKind.Unknown)]
@@ -144,6 +187,36 @@ public sealed class PaddleNotificationParserTests
         Assert.Equal(Txn, notification.TransactionId);
         Assert.Equal(Sub, notification.SubscriptionId);
         Assert.Equal(action, notification.RawSubtype);
+        Assert.Equal(status, notification.Status);
+        Assert.Equal(adjustmentType, notification.AdjustmentType);
+    }
+
+    // Created and updated can both carry "approved" for one adjustment, under different event IDs: the
+    // idempotency key of a refund kind is EntityId (the adjustment ID) plus Kind, not the event ID.
+    [Fact]
+    public void Created_approved_then_updated_approved_share_the_entity_id()
+    {
+        var first = Parse("adjustment.created", AdjustmentData("refund", "approved"));
+        var body = PaddleWebhook.Event("adjustment.updated", AdjustmentData("refund", "approved"), id: "evt_01hv8x4k2n3p5q6r7s8t9v0w1y");
+        var second = hook.Parser().Parse(body, hook.Header(body));
+
+        Assert.Equal(NotificationKind.Refunded, first.Kind);
+        Assert.Equal(NotificationKind.Refunded, second.Kind);
+        Assert.NotEqual(first.NotificationId, second.NotificationId);
+        Assert.Equal(first.EntityId, second.EntityId);
+        Assert.Equal(Adj, second.EntityId);
+    }
+
+    [Fact]
+    public void Pending_then_approved_refund_share_the_entity_id_and_differ_in_kind()
+    {
+        var pending = Parse("adjustment.created", AdjustmentData("refund", "pending_approval"));
+        var approved = Parse("adjustment.updated", AdjustmentData("refund", "approved"));
+
+        Assert.Equal(NotificationKind.Unknown, pending.Kind);
+        Assert.Equal("pending_approval", pending.Status);
+        Assert.Equal(NotificationKind.Refunded, approved.Kind);
+        Assert.Equal(pending.EntityId, approved.EntityId);
     }
 
     [Fact]
@@ -214,6 +287,20 @@ public sealed class PaddleNotificationParserTests
     }
 
     // Behavior
+
+    [Theory]
+    [InlineData("{not json")]
+    [InlineData("{\"event_type\":\"a.b\",\"occurred_at\":\"2026-12-04T09:59:58Z\",\"data\":{}}")]
+    [InlineData("{\"event_id\":\"evt_01hv8x4k2n\",\"event_type\":\"a.b\",\"occurred_at\":\"2026-12-04T09:59:58Z\"}")]
+    public void Signed_but_malformed_body_is_malformed_data(string json)
+    {
+        var body = System.Text.Encoding.UTF8.GetBytes(json);
+
+        var e = Assert.Throws<SignatureVerificationException>(() => hook.Parser().Parse(body, hook.Header(body)));
+
+        Assert.Equal(VerificationFailure.MalformedData, e.Failure);
+        Assert.Empty(hook.ParserLog.Entries);
+    }
 
     [Fact]
     public void Invalid_signature_throws_and_nothing_is_parsed()

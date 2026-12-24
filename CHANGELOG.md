@@ -42,6 +42,12 @@ All notable changes are listed here. The format follows
     `RefundReversed`.
   - `AddPaddle(configure)`: options validated on start, the webhook verifier (singleton) and the
     parser (transient). No `IStoreVerifier` and no HTTP client yet.
+  - `PaddleNotification` exposes `Status`, `AdjustmentType` and `ScheduledChangeAction`.
+    `subscription.updated` is always `SubscriptionUpdated` (a scheduled change is a level, not an
+    edge). `subscription.trialing` is the start of a trial; `subscription.activated` after a trial is
+    `SubscriptionUpdated` (Paddle sends it when the trial ends). A one-off `subscription_charge`
+    transaction is `PurchaseCompleted`. A partial chargeback is `Unknown`, like a partial refund.
+    A refund kind is idempotent by adjustment ID plus kind, not by event ID alone.
   - README section "Paddle quick start (webhooks)". ADR-0011 has the event table and the result
     of the check of the adjustment actions and statuses against the Paddle docs.
 

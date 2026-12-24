@@ -194,10 +194,29 @@ public sealed class PaddleWebhookVerifier
             Action = String(data, "action"),
             AdjustmentType = String(data, "type"),
             ScheduledChangeAction = scheduled,
+            HasTrial = HasTrial(data),
             SubscriptionId = Id(data, "subscription_id"),
             TransactionId = Id(data, "transaction_id"),
         };
     }
+
+    private static bool HasTrial(JsonElement data)
+    {
+        if (data.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array
+            && items.EnumerateArray().Any(i => i.ValueKind == JsonValueKind.Object
+                && i.TryGetProperty("trial_dates", out var dates) && dates.ValueKind == JsonValueKind.Object))
+        {
+            return true;
+        }
+
+        // started_at is the start of the trial; first_billed_at is the first charge (documented to differ after a trial).
+        return Time(data, "started_at") is { } started && Time(data, "first_billed_at") is { } billed
+            && billed - started >= TimeSpan.FromHours(1);
+    }
+
+    private static DateTimeOffset? Time(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+        && value.TryGetDateTimeOffset(out var time) ? time : null;
 
     private static string? String(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
