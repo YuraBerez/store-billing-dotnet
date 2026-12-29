@@ -271,3 +271,4 @@ virtual StoreBilling.StoreNotification.Equals(StoreBilling.StoreNotification? ot
 virtual StoreBilling.StoreNotification.PrintMembers(System.Text.StringBuilder! builder) -> bool
 StoreBilling.SubscriptionSnapshot.IsFreeTrial.get -> bool
 StoreBilling.SubscriptionSnapshot.IsFreeTrial.init -> void
+StoreBilling.Store.Paddle = 3 -> StoreBilling.Store
