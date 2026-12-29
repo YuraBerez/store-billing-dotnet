@@ -16,6 +16,11 @@ All notable changes are listed here. The format follows
 - `JwsReader` maps a base64url `FormatException` to `SignatureVerificationException` with
   `MalformedData`, so one malformed notification cannot break a history read.
 
+### Added
+
+- ADR-0012: the compatibility policy of 1.x (public API, entitlement store contract, wire and
+  storage contracts, enum growth, dependency floors, deprecation). The public API does not change.
+
 ## [1.2.0] - 2026-12-24
 
 ### Added
