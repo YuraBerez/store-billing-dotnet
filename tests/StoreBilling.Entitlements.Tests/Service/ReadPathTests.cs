@@ -8,7 +8,7 @@ public class ReadPathTests
     public async Task Active_subscription_gives_the_mapped_entitlement_and_its_features()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription());
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription());
 
         var access = await harness.Service.GetAccessAsync(TestData.Alice);
 
@@ -54,7 +54,7 @@ public class ReadPathTests
     public async Task A_status_without_access_gives_nothing_before_ExpiresAt(SubscriptionStatus status)
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription() with { SubscriptionStatus = status });
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription() with { SubscriptionStatus = status });
 
         Assert.False(await harness.Service.HasEntitlementAsync(TestData.Alice, "premium"));
     }
@@ -63,7 +63,7 @@ public class ReadPathTests
     public async Task Access_ends_at_ExpiresAt_and_the_now_argument_wins_over_the_clock()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription());
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription());
         var end = TestData.T0.AddDays(30);
 
         Assert.True(await harness.Service.HasFeatureAsync(TestData.Alice, "no_ads", end.AddTicks(-1)));
@@ -76,7 +76,7 @@ public class ReadPathTests
     public async Task Superseded_grant_gives_nothing()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription());
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription());
         await harness.Store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000002");
 
         Assert.Empty((await harness.Service.GetAccessAsync(TestData.Alice)).Entitlements);
@@ -87,7 +87,7 @@ public class ReadPathTests
     {
         var harness = new ServiceHarness();
         var now = harness.Clock.GetUtcNow();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription() with
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription() with
         {
             Store = Store.GooglePlay,
             StoreKey = "test-token-0001",
@@ -110,7 +110,7 @@ public class ReadPathTests
     {
         var harness = new ServiceHarness();
         var now = harness.Clock.GetUtcNow();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription() with
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription() with
         {
             Store = Store.GooglePlay,
             StoreKey = "test-token-0001",
@@ -131,7 +131,7 @@ public class ReadPathTests
     public async Task Grace_period_without_a_known_end_grants_with_no_end()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription() with
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription() with
         {
             SubscriptionStatus = SubscriptionStatus.GracePeriod,
             ExpiresAt = TestData.T0,
@@ -147,7 +147,7 @@ public class ReadPathTests
     public async Task Purchase_grants_with_no_end_until_it_is_refunded()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Purchase());
+        await harness.Store.ApplyStoreGrantAsync(TestData.Purchase());
 
         var access = await harness.Service.GetAccessAsync(TestData.Alice);
 
@@ -155,7 +155,7 @@ public class ReadPathTests
         Assert.Equal("premium", entitlement.Key);
         Assert.Null(entitlement.EndsAt);
 
-        await harness.Store.UpsertStoreGrantAsync(TestData.Purchase() with { PurchaseState = PurchaseState.Refunded, ObservedAt = TestData.T0.AddHours(1) });
+        await harness.Store.ApplyStoreGrantAsync(TestData.Purchase() with { PurchaseState = PurchaseState.Refunded, ObservedAt = TestData.T0.AddHours(1) });
         Assert.False(await harness.Service.HasEntitlementAsync(TestData.Alice, "premium"));
     }
 
@@ -163,8 +163,8 @@ public class ReadPathTests
     public async Task Known_product_without_entitlements_and_unknown_product_give_nothing()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Purchase("t-1") with { Items = [new LineItem { ProductId = "trial_only" }] });
-        await harness.Store.UpsertStoreGrantAsync(TestData.Purchase("t-2") with { Items = [new LineItem { ProductId = "not_in_catalog" }] });
+        await harness.Store.ApplyStoreGrantAsync(TestData.Purchase("t-1") with { Items = [new LineItem { ProductId = "trial_only" }] });
+        await harness.Store.ApplyStoreGrantAsync(TestData.Purchase("t-2") with { Items = [new LineItem { ProductId = "not_in_catalog" }] });
 
         var access = await harness.Service.GetAccessAsync(TestData.Alice);
 
@@ -195,8 +195,8 @@ public class ReadPathTests
     {
         var harness = new ServiceHarness();
         var now = harness.Clock.GetUtcNow();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription() with { ExpiresAt = now.AddDays(5) });
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription("1000000000000002") with { ExpiresAt = now.AddDays(2) });
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription() with { ExpiresAt = now.AddDays(5) });
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription("1000000000000002") with { ExpiresAt = now.AddDays(2) });
         await harness.Store.AddManualGrantAsync(TestData.Manual() with { EndsAt = now.AddDays(9) });
 
         var entitlement = Assert.Single((await harness.Service.GetAccessAsync(TestData.Alice)).Entitlements);
@@ -214,7 +214,7 @@ public class ReadPathTests
     public async Task A_grant_with_two_items_of_one_entitlement_is_one_source()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Subscription() with
+        await harness.Store.ApplyStoreGrantAsync(TestData.Subscription() with
         {
             Items = [new LineItem { ProductId = "premium_monthly" }, new LineItem { ProductId = "premium_monthly", OfferId = "intro" }],
         });
@@ -243,7 +243,7 @@ public class ReadPathTests
     public async Task A_catalog_save_takes_effect_for_stored_grants_at_once()
     {
         var harness = new ServiceHarness();
-        await harness.Store.UpsertStoreGrantAsync(TestData.Purchase() with { Items = [new LineItem { ProductId = "trial_only" }] });
+        await harness.Store.ApplyStoreGrantAsync(TestData.Purchase() with { Items = [new LineItem { ProductId = "trial_only" }] });
         Assert.Empty((await harness.Service.GetAccessAsync(TestData.Alice)).Entitlements);
         var current = await harness.Catalogs.GetCatalogAsync();
         var edited = EntitlementCatalog.Create(

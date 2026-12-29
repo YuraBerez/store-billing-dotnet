@@ -23,6 +23,8 @@ public abstract class EntitlementStoreContract
         Assert.Null(await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"));
     }
 
+    // These tests cover the deprecated UpsertStoreGrantAsync (ADR-0012). It keeps its behavior until 2.0.
+#pragma warning disable CS0618
     [Fact]
     public async Task Upsert_inserts_a_new_grant()
     {
@@ -133,12 +135,13 @@ public abstract class EntitlementStoreContract
         Assert.Equal(TestData.T0.AddSeconds(50), found!.ObservedAt);
         Assert.Equal(TestData.T0.AddDays(50), found.ExpiresAt);
     }
+#pragma warning restore CS0618
 
     [Fact]
     public async Task MarkSuperseded_sets_it_once_and_ignores_an_unknown_key()
     {
         var store = await CreateStoreAsync();
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
 
         await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000002");
         await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000003");
@@ -173,7 +176,7 @@ public abstract class EntitlementStoreContract
             TestData.Purchase("p-pending") with { PurchaseState = PurchaseState.Pending },
         })
         {
-            await store.UpsertStoreGrantAsync(grant);
+            await store.ApplyStoreGrantAsync(grant);
         }
 
         foreach (var status in new[]
@@ -182,7 +185,7 @@ public abstract class EntitlementStoreContract
             SubscriptionStatus.Paused, SubscriptionStatus.Pending, SubscriptionStatus.Unknown,
         })
         {
-            await store.UpsertStoreGrantAsync(TestData.Subscription($"s-{status}") with { SubscriptionStatus = status });
+            await store.ApplyStoreGrantAsync(TestData.Subscription($"s-{status}") with { SubscriptionStatus = status });
         }
 
         await store.MarkSupersededAsync(Store.AppStore, "s-superseded", "s-active");
@@ -248,7 +251,7 @@ public abstract class EntitlementStoreContract
         }
 
         // The same rows for another subject must never be returned.
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
 
         var grants = await store.ListActiveGrantsAsync(TestData.Alice, Now);
 
@@ -314,7 +317,7 @@ public abstract class EntitlementStoreContract
     public async Task Parallel_supersedes_keep_one_value()
     {
         var store = await CreateStoreAsync();
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
         var newKeys = Enumerable.Range(0, 20).Select(i => $"1000000000001{i:D3}").ToList();
 
         await Task.WhenAll(newKeys.Select(k => Task.Run(() => store.MarkSupersededAsync(Store.AppStore, "1000000000000001", k))));
@@ -354,14 +357,14 @@ public abstract class EntitlementStoreContract
         var store = await CreateStoreAsync();
         for (var i = 1; i <= 5; i++)
         {
-            await store.UpsertStoreGrantAsync(TestData.Subscription($"s-{i}") with
+            await store.ApplyStoreGrantAsync(TestData.Subscription($"s-{i}") with
             {
                 SubscriptionStatus = i % 2 == 0 ? SubscriptionStatus.Expired : SubscriptionStatus.Active,
                 ObservedAt = TestData.T0.AddMinutes(i),
             });
         }
 
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
 
         var first = await store.ListStoreGrantsAsync(TestData.Alice, 0, 2);
         var rest = await store.ListStoreGrantsAsync(TestData.Alice, 2, 10);
@@ -409,14 +412,14 @@ public abstract class EntitlementStoreContract
     public async Task ListStoreGrantsToRefresh_returns_old_observations_of_ending_grants_oldest_first()
     {
         var store = await CreateStoreAsync();
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-late") with { ObservedAt = TestData.T0.AddMinutes(2), ExpiresAt = Now });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-early") with { ObservedAt = TestData.T0.AddMinutes(1), ExpiresAt = Now });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob, ObservedAt = TestData.T0.AddMinutes(3), ExpiresAt = Now });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-ends-later") with { ExpiresAt = Now.AddDays(10) });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-fresh") with { ObservedAt = Now, ExpiresAt = Now });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-superseded") with { ExpiresAt = Now });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-late") with { ObservedAt = TestData.T0.AddMinutes(2), ExpiresAt = Now });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-early") with { ObservedAt = TestData.T0.AddMinutes(1), ExpiresAt = Now });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob, ObservedAt = TestData.T0.AddMinutes(3), ExpiresAt = Now });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-ends-later") with { ExpiresAt = Now.AddDays(10) });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-fresh") with { ObservedAt = Now, ExpiresAt = Now });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-superseded") with { ExpiresAt = Now });
         await store.MarkSupersededAsync(Store.AppStore, "s-superseded", "s-late");
-        await store.UpsertStoreGrantAsync(TestData.Purchase("p-no-end"));
+        await store.ApplyStoreGrantAsync(TestData.Purchase("p-no-end"));
 
         var due = await store.ListStoreGrantsToRefreshAsync(Now.AddDays(1), Now, 10);
         var limited = await store.ListStoreGrantsToRefreshAsync(Now.AddDays(1), Now, 2);
@@ -447,8 +450,8 @@ public abstract class EntitlementStoreContract
     public async Task DeleteSubject_removes_only_that_subject()
     {
         var store = await CreateStoreAsync();
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-alice"));
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-alice"));
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-bob") with { Subject = TestData.Bob });
         await store.AddManualGrantAsync(TestData.Manual());
         await store.AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob });
 
@@ -465,7 +468,7 @@ public abstract class EntitlementStoreContract
     {
         var store = await CreateStoreAsync();
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => store.UpsertStoreGrantAsync(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.ApplyStoreGrantAsync(null!));
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.AddManualGrantAsync(null!));
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.ListActiveGrantsAsync(null!, Now));
         await Assert.ThrowsAsync<ArgumentNullException>(() => store.DeleteSubjectAsync(null!));
@@ -492,10 +495,10 @@ public abstract class EntitlementStoreContract
     {
         var store = await CreateStoreAsync();
         var queries = AdminQueries(store);
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-1"));
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-2") with { Subject = TestData.Bob, ObservedAt = TestData.T0.AddHours(2) });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-1"));
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-2") with { Subject = TestData.Bob, ObservedAt = TestData.T0.AddHours(2) });
         await store.MarkSupersededAsync(Store.AppStore, "s-2", "s-3");
-        await store.UpsertStoreGrantAsync(TestData.Subscription("g-1") with
+        await store.ApplyStoreGrantAsync(TestData.Subscription("g-1") with
         {
             Store = Store.GooglePlay,
             Items =
@@ -505,8 +508,8 @@ public abstract class EntitlementStoreContract
             ],
             ObservedAt = TestData.T0.AddHours(1),
         });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("a-1") with { Items = [new LineItem { ProductId = "premium" }], ObservedAt = TestData.T0.AddHours(3) });
-        await store.UpsertStoreGrantAsync(TestData.Purchase());
+        await store.ApplyStoreGrantAsync(TestData.Subscription("a-1") with { Items = [new LineItem { ProductId = "premium" }], ObservedAt = TestData.T0.AddHours(3) });
+        await store.ApplyStoreGrantAsync(TestData.Purchase());
 
         var products = await queries.ListObservedProductsAsync(10);
 
@@ -550,16 +553,16 @@ public abstract class EntitlementStoreContract
         var store = await CreateStoreAsync();
         var queries = AdminQueries(store);
         var googleMonthly = new LineItem { ProductId = "premium", PlanId = "monthly", OfferId = "intro" };
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-alice"));
-        await store.UpsertStoreGrantAsync(TestData.Subscription("g-alice") with { Store = Store.GooglePlay, Items = [googleMonthly] });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("g-bob") with { Store = Store.GooglePlay, Subject = TestData.Bob, Items = [new LineItem { ProductId = "premium", PlanId = "yearly" }] });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-carol") with { Subject = EntitlementSubject.User("user-0003") });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-alice"));
+        await store.ApplyStoreGrantAsync(TestData.Subscription("g-alice") with { Store = Store.GooglePlay, Items = [googleMonthly] });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("g-bob") with { Store = Store.GooglePlay, Subject = TestData.Bob, Items = [new LineItem { ProductId = "premium", PlanId = "yearly" }] });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-carol") with { Subject = EntitlementSubject.User("user-0003") });
         await store.MarkSupersededAsync(Store.AppStore, "s-carol", "s-carol-2");
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-dave") with { Subject = EntitlementSubject.User("user-0004"), ExpiresAt = Now });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("s-erin") with { Subject = EntitlementSubject.User("user-0005"), SubscriptionStatus = SubscriptionStatus.Refunded });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("g-frank") with { Store = Store.GooglePlay, Subject = EntitlementSubject.User("user-0006") });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("a-grace") with { Subject = EntitlementSubject.User("user-0007"), Items = [new LineItem { ProductId = "premium" }] });
-        await store.UpsertStoreGrantAsync(TestData.Purchase());
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-dave") with { Subject = EntitlementSubject.User("user-0004"), ExpiresAt = Now });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("s-erin") with { Subject = EntitlementSubject.User("user-0005"), SubscriptionStatus = SubscriptionStatus.Refunded });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("g-frank") with { Store = Store.GooglePlay, Subject = EntitlementSubject.User("user-0006") });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("a-grace") with { Subject = EntitlementSubject.User("user-0007"), Items = [new LineItem { ProductId = "premium" }] });
+        await store.ApplyStoreGrantAsync(TestData.Purchase());
         ProductRef appStoreMonthly = new() { Store = Store.AppStore, ProductId = "premium_monthly" };
         ProductRef googlePremium = new() { Store = Store.GooglePlay, ProductId = "premium" };
 
@@ -579,7 +582,7 @@ public abstract class EntitlementStoreContract
 
     private static async Task AddAsync(IEntitlementStore store, StoreGrant grant, bool isSuperseded, bool coreRule, HashSet<string> expected, List<string> superseded)
     {
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(grant));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(grant));
         if (isSuperseded)
         {
             superseded.Add(grant.StoreKey);

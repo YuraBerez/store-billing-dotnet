@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Deprecated
+
+- `IEntitlementService.RevokeGrantAsync(Guid, string, string?, CancellationToken)` is `[Obsolete]`. Use the
+  overload with `EntitlementSubject`, which checks the owner of the grant. Removed in 2.0. No behavior change.
+- `IEntitlementStore.UpsertStoreGrantAsync` is `[Obsolete]`. Use `ApplyStoreGrantAsync`. Removed in 2.0, where
+  `ApplyStoreGrantAsync` is the required member. No behavior change.
+- The default body of `IEntitlementStore.FindManualGrantAsync` reads the full manual grant history in pages, so its
+  cost grows with the history. It is removed in 2.0, and the member becomes abstract. Override it in a host store, as
+  the shipped stores do. The member has no `[Obsolete]` attribute, because the member stays. The XML documentation
+  has the remark.
+
 ### Changed
 
 - Package validation now compares every package, `StoreBilling.Paddle` too, with the 1.2.0 release. The

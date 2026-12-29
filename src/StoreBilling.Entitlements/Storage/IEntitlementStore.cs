@@ -41,6 +41,7 @@ public interface IEntitlementStore
     /// </summary>
     /// <param name="grant">The grant from a snapshot.</param>
     /// <param name="ct">Cancels the write.</param>
+    [Obsolete("Use ApplyStoreGrantAsync. Removed in 2.0.")]
     Task<StoreGrantWriteResult> UpsertStoreGrantAsync(StoreGrant grant, CancellationToken ct = default);
 
     /// <summary>
@@ -55,7 +56,9 @@ public interface IEntitlementStore
     /// </summary>
     /// <param name="grant">The grant from a snapshot.</param>
     /// <param name="ct">Cancels the write.</param>
+#pragma warning disable CS0618 // The default body forwards to the member that 2.0 removes.
     Task<StoreGrantWriteResult> ApplyStoreGrantAsync(StoreGrant grant, CancellationToken ct = default) => UpsertStoreGrantAsync(grant, ct);
+#pragma warning restore CS0618
 
     /// <summary>
     /// Sets <see cref="StoreGrant.SupersededBy"/> of the old grant if it is <see langword="null"/>.
@@ -128,7 +131,8 @@ public interface IEntitlementStore
     /// <remarks>
     /// The default body reads <see cref="ListManualGrantsAsync"/> in pages of 100 until it finds the
     /// grant or gets a short page, so its cost grows with the manual grant history of the subject. A
-    /// store overrides it with one query (the shipped stores do).
+    /// store overrides it with one query (the shipped stores do). Deprecated: the default body is
+    /// removed in 2.0, and the member becomes abstract. Override it in a host store.
     /// </remarks>
     /// <param name="subject">The subject.</param>
     /// <param name="id">The grant identifier.</param>

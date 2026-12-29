@@ -17,13 +17,13 @@ public abstract class ParallelTransactionSuite(EntitlementsDatabase db)
         var firstStore = db.CreateStore(first);
         var secondStore = db.CreateStore(second);
 
-        Assert.Equal(StoreGrantWriteResult.Inserted, await firstStore.UpsertStoreGrantAsync(TestData.Subscription()));
-        var racing = secondStore.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(1) });
+        Assert.Equal(StoreGrantWriteResult.Inserted, await firstStore.ApplyStoreGrantAsync(TestData.Subscription()));
+        var racing = secondStore.ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(1) });
         await Task.Delay(200);
         Assert.False(racing.IsCompleted);
         await firstTransaction.CommitAsync();
         var raced = await racing;
-        var stale = await secondStore.UpsertStoreGrantAsync(TestData.Subscription());
+        var stale = await secondStore.ApplyStoreGrantAsync(TestData.Subscription());
         await secondStore.AddManualGrantAsync(TestData.Manual());
         await secondTransaction.CommitAsync();
 
@@ -43,11 +43,11 @@ public abstract class ParallelTransactionSuite(EntitlementsDatabase db)
         await using var second = database.CreateContext();
         await using var firstTransaction = await first.Database.BeginTransactionAsync();
         await using var secondTransaction = await second.Database.BeginTransactionAsync();
-        Assert.Equal(StoreGrantWriteResult.Inserted, await db.CreateStore(first).UpsertStoreGrantAsync(TestData.Subscription("k1")));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await db.CreateStore(first).ApplyStoreGrantAsync(TestData.Subscription("k1")));
         await db.CreateStore(first).AddManualGrantAsync(TestData.Manual());
 
         // Only the written rows are locked (no key-range lock), so the second write does not wait for the first commit.
-        var other = Task.Run(() => db.CreateStore(second).UpsertStoreGrantAsync(TestData.Subscription("k2") with { Subject = TestData.Bob }));
+        var other = Task.Run(() => db.CreateStore(second).ApplyStoreGrantAsync(TestData.Subscription("k2") with { Subject = TestData.Bob }));
         var completed = await Task.WhenAny(other, Task.Delay(TimeSpan.FromSeconds(10)));
         await db.CreateStore(second).AddManualGrantAsync(TestData.Manual() with { Subject = TestData.Bob });
         await firstTransaction.CommitAsync();

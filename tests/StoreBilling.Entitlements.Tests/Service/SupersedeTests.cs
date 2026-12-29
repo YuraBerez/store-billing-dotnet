@@ -78,7 +78,7 @@ public class SupersedeTests
 
         // The replacement is stored as paid, but the supersede did not run (for example, the process stopped).
         var paid = TestData.GoogleSnapshot(TokenB, linkedPurchaseToken: TokenA, observedAt: TestData.T0.AddHours(2));
-        await harness.Store.UpsertStoreGrantAsync(new StoreGrant
+        await harness.Store.ApplyStoreGrantAsync(new StoreGrant
         {
             Store = Store.GooglePlay,
             Environment = StoreEnvironment.Production,

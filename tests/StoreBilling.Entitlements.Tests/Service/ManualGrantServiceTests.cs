@@ -92,6 +92,8 @@ public class ManualGrantServiceTests
         await Assert.ThrowsAsync<ArgumentNullException>(() => harness.Service.GrantAsync(null!));
     }
 
+    // These two tests cover the deprecated Guid overload (ADR-0012). It keeps its behavior until 2.0.
+#pragma warning disable CS0618
     [Fact]
     public async Task RevokeGrantAsync_ends_access_at_once_and_only_once()
     {
@@ -120,6 +122,8 @@ public class ManualGrantServiceTests
         await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(Guid.NewGuid(), " "));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => harness.Service.RevokeGrantAsync(Guid.NewGuid(), "admin-0001", new string('r', ManualGrantRequest.MaxReasonLength + 1)));
     }
+
+#pragma warning restore CS0618
 
     [Fact]
     public async Task RevokeGrantAsync_for_a_subject_revokes_only_a_grant_of_that_subject()
@@ -164,7 +168,7 @@ public class ManualGrantServiceTests
         var harness = new ServiceHarness();
 
         var grant = await harness.Service.GrantAsync(new ManualGrantRequest(TestData.Alice, "pro", "promo", "admin-0001"));
-        await harness.Service.RevokeGrantAsync(grant.Id, "admin-0002");
+        await harness.Service.RevokeGrantAsync(TestData.Alice, grant.Id, "admin-0002");
 
         var created = Assert.Single(harness.Logs.Entries, e => e.EventId.Id == 6006);
         var revoked = Assert.Single(harness.Logs.Entries, e => e.EventId.Id == 6007);

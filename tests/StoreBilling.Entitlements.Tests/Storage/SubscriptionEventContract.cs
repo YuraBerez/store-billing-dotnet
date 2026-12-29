@@ -270,7 +270,10 @@ public abstract class SubscriptionEventContract
     public async Task A_google_upgrade_from_a_legacy_token_keeps_the_chain_when_the_old_token_changes_later()
     {
         var store = await CreateStoreAsync();
+        // The legacy path: the deprecated Upsert writes a grant with no chain (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Google(OldToken));
+#pragma warning restore CS0618
 
         await store.ApplyStoreGrantAsync(Google(NewToken, 1) with { LinkedStoreKey = OldToken, Items = [new LineItem { ProductId = "premium", PlanId = "yearly" }] });
 
@@ -381,7 +384,10 @@ public abstract class SubscriptionEventContract
     public async Task A_legacy_grant_gets_a_legacy_chain_without_a_start_and_without_flips()
     {
         var store = await CreateStoreAsync();
+        // The legacy path: the deprecated Upsert writes a grant with no chain (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(TestData.Subscription());
+#pragma warning restore CS0618
 
         await store.ApplyStoreGrantAsync(AppStore(1) with { AutoRenews = false, Items = [new LineItem { ProductId = "premium_yearly" }] });
 
@@ -401,7 +407,10 @@ public abstract class SubscriptionEventContract
     public async Task An_end_of_a_legacy_grant_with_an_unknown_auto_renew_state_has_the_reason_other()
     {
         var store = await CreateStoreAsync();
+        // The legacy path: the deprecated Upsert writes a grant with no chain (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(TestData.Subscription());
+#pragma warning restore CS0618
 
         await store.ApplyStoreGrantAsync(AppStore(1) with { SubscriptionStatus = SubscriptionStatus.Expired });
 
@@ -415,8 +424,14 @@ public abstract class SubscriptionEventContract
         var store = await CreateStoreAsync();
         await store.ApplyStoreGrantAsync(AppStore());
 
+        // The legacy path: the deprecated Upsert writes a grant with no chain (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(AppStore(1) with { ChainId = null });
+#pragma warning restore CS0618
+        // The legacy path: the deprecated Upsert writes a grant with no chain (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(AppStore(2) with { ChainId = "other" });
+#pragma warning restore CS0618
 
         Assert.Equal(Key, (await store.FindStoreGrantAsync(Store.AppStore, Key))!.ChainId);
     }

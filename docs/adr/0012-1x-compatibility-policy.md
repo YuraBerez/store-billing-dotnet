@@ -151,7 +151,10 @@ A patch release has fixes only. It adds no public API, no schema change and no f
   - `IEntitlementStore.UpsertStoreGrantAsync`. Use `ApplyStoreGrantAsync`. In 2.0 the upsert
     becomes a member of the implementation only, and `ApplyStoreGrantAsync` is the required member.
   - The paging default body of `IEntitlementStore.FindManualGrantAsync`. The member stays. In 2.0 it
-    has no default body, because a read of the full history costs more for each grant.
+    has no default body, because a read of the full history costs more for each grant. In 1.x this
+    default body has no `[Obsolete]` attribute, because the member stays in 2.0 and an attribute would
+    warn every caller of a member that still works, so its deprecation is the `<remarks>` text and a
+    `### Deprecated` CHANGELOG entry.
   The `[Obsolete]` attributes of these members come in a separate pull request (issue #84). They
   need changes to many call sites, including the 6 test calls of the `Guid` overload of
   `RevokeGrantAsync` and the 126 test calls of `UpsertStoreGrantAsync`, and the build treats

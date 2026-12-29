@@ -19,11 +19,11 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
         var store = db.CreateStore(context);
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
         var before = await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001");
         var activeBefore = await store.ListActiveGrantsAsync(TestData.Alice, Now);
 
-        await store.UpsertStoreGrantAsync(TestData.Subscription() with { SubscriptionStatus = SubscriptionStatus.Refunded, ObservedAt = TestData.T0.AddMinutes(1) });
+        await store.ApplyStoreGrantAsync(TestData.Subscription() with { SubscriptionStatus = SubscriptionStatus.Refunded, ObservedAt = TestData.T0.AddMinutes(1) });
         await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000002");
 
         var after = await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001");
@@ -60,7 +60,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var results = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => Task.Run(async () =>
         {
             await using var context = database.CreateContext();
-            return await db.CreateStore(context).UpsertStoreGrantAsync(TestData.Subscription());
+            return await db.CreateStore(context).ApplyStoreGrantAsync(TestData.Subscription());
         })));
 
         Assert.Equal(1, results.Count(r => r == StoreGrantWriteResult.Inserted));
@@ -93,7 +93,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         await using (var setup = database.CreateContext())
         {
             var setupStore = db.CreateStore(setup);
-            await setupStore.UpsertStoreGrantAsync(TestData.Subscription("s-old"));
+            await setupStore.ApplyStoreGrantAsync(TestData.Subscription("s-old"));
             await setupStore.AddManualGrantAsync(TestData.Manual() with { Id = Guid.Parse("00000000-0000-4000-8000-000000000001") });
         }
 
@@ -101,8 +101,8 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var store = db.CreateStore(context);
         await using (var transaction = await context.Database.BeginTransactionAsync())
         {
-            await store.UpsertStoreGrantAsync(TestData.Subscription("s-new"));
-            await store.UpsertStoreGrantAsync(TestData.Subscription("s-old") with { ObservedAt = TestData.T0.AddDays(1), SubscriptionStatus = SubscriptionStatus.Expired });
+            await store.ApplyStoreGrantAsync(TestData.Subscription("s-new"));
+            await store.ApplyStoreGrantAsync(TestData.Subscription("s-old") with { ObservedAt = TestData.T0.AddDays(1), SubscriptionStatus = SubscriptionStatus.Expired });
             await store.MarkSupersededAsync(Store.AppStore, "s-old", "s-new");
             await store.AddManualGrantAsync(TestData.Manual());
             await store.RevokeManualGrantAsync(Guid.Parse("00000000-0000-4000-8000-000000000001"), TestData.T0, "admin-0001", null);
@@ -128,7 +128,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var store = db.CreateStore(context);
         context.Notes.Add(new Note { Text = "not saved yet" });
 
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
         await store.AddManualGrantAsync(TestData.Manual());
         await store.MarkSupersededAsync(Store.AppStore, "1000000000000001", "1000000000000002");
         await store.DeleteSubjectAsync(TestData.Bob);
@@ -179,10 +179,10 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         };
         var manual = TestData.Manual() with { StartsAt = TestData.T0.ToOffset(plus3), EndsAt = TestData.T0.AddDays(7).ToOffset(plus3), GrantedAt = TestData.T0.ToOffset(plus3) };
 
-        await store.UpsertStoreGrantAsync(grant);
+        await store.ApplyStoreGrantAsync(grant);
         await store.AddManualGrantAsync(manual);
         Assert.True(await store.RevokeManualGrantAsync(manual.Id, TestData.T0.AddDays(8).ToOffset(-plus3), "admin-0001", null));
-        var newer = await store.UpsertStoreGrantAsync(grant with { ObservedAt = TestData.T0.AddHours(2).ToOffset(plus3) });
+        var newer = await store.ApplyStoreGrantAsync(grant with { ObservedAt = TestData.T0.AddHours(2).ToOffset(plus3) });
 
         var found = (await store.FindStoreGrantAsync(Store.AppStore, grant.StoreKey))!;
         var stored = Assert.Single(await store.ListManualGrantsAsync(TestData.Alice, 0, 10));
@@ -210,7 +210,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
             new() { ProductId = "addon \"quoted\" 'x' {0} ünïcode" },
         ];
 
-        await store.UpsertStoreGrantAsync(TestData.Subscription() with { Items = items });
+        await store.ApplyStoreGrantAsync(TestData.Subscription() with { Items = items });
 
         Assert.Equal(items, (await store.FindStoreGrantAsync(Store.AppStore, "1000000000000001"))!.Items);
     }
@@ -222,7 +222,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         await using var context = database.CreateContext();
         var store = db.CreateStore(context);
 
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription()));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription()));
         await store.AddManualGrantAsync(TestData.Manual());
 
         Assert.Equal(1, await EntitlementsDatabase.CountAsync(context, "store_grants", schema: null));
@@ -243,8 +243,8 @@ public abstract class StoreSuite(EntitlementsDatabase db)
 
         Assert.Contains(operations, o => o is CreateIndexOperation { Filter: "\"superseded_by\" IS NULL" });
         var store = db.CreateStore(context);
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription()));
-        Assert.Equal(StoreGrantWriteResult.Stale, await store.UpsertStoreGrantAsync(TestData.Subscription()));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription()));
+        Assert.Equal(StoreGrantWriteResult.Stale, await store.ApplyStoreGrantAsync(TestData.Subscription()));
         await store.AddManualGrantAsync(TestData.Manual());
         var active = await store.ListActiveGrantsAsync(TestData.Alice, Now);
         Assert.Single(active.StoreGrants);
@@ -295,9 +295,9 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         await using var context = database.CreateContext();
         var store = db.CreateStore(context);
 
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(5) }));
-        var same = await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(9), SubscriptionStatus = SubscriptionStatus.Expired });
-        var newer = await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(10), SubscriptionStatus = SubscriptionStatus.Expired });
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(5) }));
+        var same = await store.ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(9), SubscriptionStatus = SubscriptionStatus.Expired });
+        var newer = await store.ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddTicks(10), SubscriptionStatus = SubscriptionStatus.Expired });
 
         Assert.Equal(StoreGrantWriteResult.Stale, same);
         Assert.Equal(StoreGrantWriteResult.Updated, newer);
@@ -313,9 +313,9 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var upper = new EntitlementSubject("user", "Alice");
         var lower = new EntitlementSubject("user", "alice");
 
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription("key-a") with { Subject = upper }));
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription("KEY-A") with { Subject = upper }));
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription("Key-B") with { Subject = lower }));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription("key-a") with { Subject = upper }));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription("KEY-A") with { Subject = upper }));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription("Key-B") with { Subject = lower }));
         await store.AddManualGrantAsync(TestData.Manual() with { Subject = lower });
 
         Assert.Equal(["KEY-A", "key-a"], (await store.ListStoreGrantsAsync(upper, 0, 10)).Select(g => g.StoreKey));
@@ -333,8 +333,8 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
         var store = db.CreateStore(context);
-        await store.UpsertStoreGrantAsync(TestData.Subscription("k1") with { Items = [new LineItem { ProductId = "premium" }] });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("k2") with { Subject = TestData.Bob, Items = [new LineItem { ProductId = "Premium" }] });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("k1") with { Items = [new LineItem { ProductId = "premium" }] });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("k2") with { Subject = TestData.Bob, Items = [new LineItem { ProductId = "Premium" }] });
 
         var products = await store.ListObservedProductsAsync(10);
         var lowerCount = await store.CountStoreGrantSubjectsAsync([new ProductRef { Store = Store.AppStore, ProductId = "premium" }], Now);
@@ -353,8 +353,8 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var store = db.CreateStore(context);
         var spaced = new EntitlementSubject("user", "alice ");
 
-        await Assert.ThrowsAsync<ArgumentException>(() => store.UpsertStoreGrantAsync(TestData.Subscription("key ")));
-        await Assert.ThrowsAsync<ArgumentException>(() => store.UpsertStoreGrantAsync(TestData.Subscription() with { Subject = spaced }));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ApplyStoreGrantAsync(TestData.Subscription("key ")));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ApplyStoreGrantAsync(TestData.Subscription() with { Subject = spaced }));
         await Assert.ThrowsAsync<ArgumentException>(() => store.AddManualGrantAsync(TestData.Manual() with { Subject = new EntitlementSubject("user ", "alice") }));
         await Assert.ThrowsAsync<ArgumentException>(() => store.FindStoreGrantAsync(Store.AppStore, "key "));
         await Assert.ThrowsAsync<ArgumentException>(() => store.MarkSupersededAsync(Store.AppStore, "a", "b "));
@@ -363,7 +363,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         await Assert.ThrowsAsync<ArgumentException>(() => store.ListManualGrantsAsync(spaced, 0, 10));
         await Assert.ThrowsAsync<ArgumentException>(() => store.FindManualGrantAsync(spaced, Guid.NewGuid()));
         await Assert.ThrowsAsync<ArgumentException>(() => store.DeleteSubjectAsync(spaced));
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription(" key") with { Subject = new EntitlementSubject("user", " alice") }));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription(" key") with { Subject = new EntitlementSubject("user", " alice") }));
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
             }
             else
             {
-                await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddSeconds(i) });
+                await store.ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddSeconds(i) });
             }
         }));
         await Task.WhenAll(work);
@@ -396,7 +396,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
         var store = db.CreateStore(context);
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
         await store.AddManualGrantAsync(TestData.Manual());
 
         await using (var transaction = await context.Database.BeginTransactionAsync())
@@ -418,7 +418,7 @@ public abstract class StoreSuite(EntitlementsDatabase db)
         var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
         var store = db.CreateStore(context);
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
         await store.AddManualGrantAsync(TestData.Manual());
         await db.BlockStoreGrantDeletesAsync(context);
 
