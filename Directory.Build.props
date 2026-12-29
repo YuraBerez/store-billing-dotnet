@@ -36,13 +36,14 @@
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
-  <!-- Compare the public API with the last release. A package has a baseline from the release after its first one.
-       All packages shipped in 1.0.0 compare with 1.0.0 (a baseline version that does not exist fails restore).
-       After each release, raise the version and add the new packages to the list.
-       A package that is new in a release has no baseline until the next one.
-       StoreBilling.Paddle is new after 1.1.0, so it has no baseline yet; remove the exclusion after its first release. -->
-  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests')) And '$(MSBuildProjectName)' != 'StoreBilling.Paddle'">
-    <PackageValidationBaselineVersion>1.0.0</PackageValidationBaselineVersion>
+  <!-- Compare the public API with the last release (1.2.0). Every package shipped in 1.2.0 has a baseline.
+       After each release, raise the version. A package that is new in a release has no baseline until the next
+       one: exclude it here for that time (a baseline version that does not exist fails restore). -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <PackageValidationBaselineVersion>1.2.0</PackageValidationBaselineVersion>
+    <!-- A local or CI pack has no release version. The assembly version must not be lower than the baseline.
+         The release workflow overrides the version with -p:Version. -->
+    <VersionPrefix>$(PackageValidationBaselineVersion)</VersionPrefix>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'StoreBilling' Or '$(MSBuildProjectName)' == 'StoreBilling.AppStore' Or '$(MSBuildProjectName)' == 'StoreBilling.Entitlements' Or '$(MSBuildProjectName)' == 'StoreBilling.Stripe' Or '$(MSBuildProjectName)' == 'StoreBilling.Paddle'">
