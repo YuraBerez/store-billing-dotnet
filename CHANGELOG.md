@@ -6,7 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- `JwsReader` maps a base64url `FormatException` to `SignatureVerificationException` with
+  `MalformedData`, so one malformed notification cannot break a history read.
 
 ## [1.2.0] - 2026-12-24
 

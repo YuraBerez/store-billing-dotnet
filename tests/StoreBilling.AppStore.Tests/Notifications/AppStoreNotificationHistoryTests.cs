@@ -65,6 +65,19 @@ public sealed class AppStoreNotificationHistoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Notification_with_a_malformed_base64url_part_is_a_failure_and_the_good_ones_stay()
+    {
+        var handler = FakeHttpMessageHandler.Json(HttpStatusCode.OK, Page(false, null, SignedNotification("DID_RENEW"), "AAAAA.AAAA.AAAA"));
+
+        var page = await History(handler).GetPageAsync(StoreEnvironment.Sandbox, Request());
+
+        Assert.Single(page.Items);
+        var failure = Assert.Single(page.Failures);
+        Assert.Equal(1, failure.Index);
+        Assert.Equal(VerificationFailure.MalformedData, failure.Reason);
+    }
+
+    [Fact]
     public async Task Failure_and_item_have_the_send_attempts_and_the_failure_has_no_payload()
     {
         var forged = SignedNotification("DID_RENEW") + "x";
