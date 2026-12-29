@@ -6,7 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- ADR-0012: the compatibility policy of 1.x (public API, entitlement store contract, wire and
+  storage contracts, enum growth, dependency floors, deprecation). The public API does not change.
 
 ## [1.2.0] - 2026-12-24
 

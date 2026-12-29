@@ -38,6 +38,8 @@ scripts/test-retry.sh ./test-results StoreBilling.slnx -c Release
   members to the `PublicAPI.Unshipped.txt` file of that project. Use the code fix "Add to the
   public API" in your IDE, or copy the symbol from the error message. A release moves the lines
   to `PublicAPI.Shipped.txt`.
+- A change to the public API, a wire or storage contract or a dependency range names the rule of
+  [ADR-0012](docs/adr/0012-1x-compatibility-policy.md) that it follows.
 - Samples use neutral placeholders such as `com.example.app` and `premium_monthly`.
 
 ## Releases
