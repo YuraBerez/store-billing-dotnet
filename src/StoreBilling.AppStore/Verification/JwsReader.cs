@@ -70,7 +70,14 @@ internal static class JwsReader
         }
 
         buffer.AsSpan(value.Length).Fill('=');
-        return Convert.FromBase64CharArray(buffer, 0, buffer.Length);
+        try
+        {
+            return Convert.FromBase64CharArray(buffer, 0, buffer.Length);
+        }
+        catch (FormatException e)
+        {
+            throw Malformed("A JWS part is not valid base64url.", e);
+        }
     }
 
     private static SignatureVerificationException Malformed(string message, Exception? inner = null) =>

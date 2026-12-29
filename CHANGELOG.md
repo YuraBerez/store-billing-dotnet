@@ -11,6 +11,11 @@ All notable changes are listed here. The format follows
 - Package validation now compares every package, `StoreBilling.Paddle` too, with the 1.2.0 release. The
   Paddle API lines moved to `PublicAPI.Shipped.txt`. A local pack without `-p:Version` now uses the baseline version.
 
+### Fixed
+
+- `JwsReader` maps a base64url `FormatException` to `SignatureVerificationException` with
+  `MalformedData`, so one malformed notification cannot break a history read.
+
 ## [1.2.0] - 2026-12-24
 
 ### Added
