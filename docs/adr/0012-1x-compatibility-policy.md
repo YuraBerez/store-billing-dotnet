@@ -5,11 +5,13 @@ Date: 2026-12-29
 
 ## Context
 
-ADR-0004 lets a minor version before 1.0 break the API. Since 1.0.0 a host must update a minor
-or patch version with no code change. The one allowed manual step is a documented additive
-migration (see "Storage contracts"). Release 1.1.0 needed such a migration, and release 1.2.0 added
-`Store.Paddle` to an enum. This ADR states what 1.x promises, so a reviewer can reject a change
-that breaks the promise. ADR-0004 stays valid for the tracking tools. Its rule "a minor version
+ADR-0004 lets a minor version before 1.0 break the API. Since 1.0.0 a host can update a minor
+or patch version with no source change in the normal case. A release can list host steps in its
+CHANGELOG `### Upgrade notes`. Release 1.1.0 needed two: an additive migration (see "Storage
+contracts") and a `BEGIN IMMEDIATE` transaction on SQLite. Release 1.2.0 added `Store.Paddle` to an
+enum, so a host `switch` on `Store` without a `default` branch gets warning CS8509/CS8524, which
+fails a build with warnings as errors. This ADR states what 1.x promises, so a reviewer can reject a
+change that breaks the promise. ADR-0004 stays valid for the tracking tools. Its rule "a minor version
 can break the API" ended at 1.0.0. A breaking change needs a new major version.
 
 ## Decision
@@ -31,9 +33,11 @@ The values of the `Store` and other enums are public too (see "Enums").
 - The text of an exception message, a log message and the log event IDs are not public API. A
   log event ID does not change after release, but a new ID can appear.
 - Internal types are not public API.
-- Package validation compares each package with the last release and fails the pack on a break.
-  `Directory.Build.props` sets `PackageValidationBaselineVersion`. The release PR moves it to the new
-  version after each release, and a package that is new in a release gets its baseline in the next one.
+- Package validation compares each package with the baseline version that `Directory.Build.props`
+  sets in `PackageValidationBaselineVersion`, and fails the pack on a break. Until the in-flight
+  change that moves the baseline to 1.2.0 lands (an open pull request does it), the baseline is
+  1.0.0. From then on the release PR moves it to each new version, and a package that is new in a
+  release gets its baseline in the next one.
   A `CompatibilitySuppressions.xml` entry is not allowed in 1.x for a change in this list.
 - `PublicAPI.Unshipped.txt` content moves to `PublicAPI.Shipped.txt` at each release. An entry in
   `Shipped` is not removed or changed in 1.x.
@@ -79,9 +83,12 @@ These contracts are public API too.
   the host must fill.
 - **A minor release can require a host migration**, if the change only adds (the case of 1.1.0:
   two tables and five nullable columns). The packages ship no migrations (ADR-0007), so the
-  host runs `dotnet ef migrations add` and applies it before the first deploy.
-- A release that needs a migration lists it under `### Upgrade notes` in `CHANGELOG.md`, names each
-  new table and column, and has a README section "Update from X.Y" with the steps. The text says
+  host runs `dotnet ef migrations add` and applies it before the first deploy. This differs on
+  purpose from ExperimentKit ADR-0010, which treats a host migration as breaking: this package's
+  modules own host-visible tables, and additive migrations in minor releases are the shipped
+  precedent (1.1.0).
+- A release that needs a migration must list it under `### Upgrade notes` in `CHANGELOG.md`, name
+  each new table and column, and has a README section "Update from X.Y" with the steps. The text says
   that the migration changes no data.
 - A patch release has no schema change.
 - All provider packages get the same schema change in the same release.
@@ -92,7 +99,10 @@ These contracts are public API too.
 ### Enums
 
 - A new member of a public enum is allowed in a minor release, as `Store.Paddle` was in 1.2.0.
-  It goes at the end, so the existing numeric values stay. A test pins the numeric values.
+  It goes at the end, so the existing numeric values stay. A test pins the numeric values. This
+  differs on purpose from ExperimentKit ADR-0010, which treats a new enum member as breaking,
+  because StoreBilling enums are host-consumed with a documented `Unknown` and `default`-branch
+  convention since 1.2.0, so growth is additive here.
 - The XML documentation of each public enum says "More values can be added in a minor release".
 - A host code that reads a library enum has a `default` branch (`docs/architecture.md`). The CHANGELOG
   entry of a new value says that a `switch` without a `default` branch gets warning CS8509.
@@ -130,7 +140,9 @@ A patch release has fixes only. It adds no public API, no schema change and no f
   release. It keeps its behavior and its tests.
 - A deprecation is under `### Deprecated` in the release that adds it. The removal is under
   `### Breaking` of the major release. A 1.x release has no `### Breaking` section.
-- A default body of an interface member cannot carry `[Obsolete]` alone. Its deprecation is a
+- A default body of an interface member can carry `[Obsolete]`, as any member can. The attribute
+  comes with the test changes of issue #84, not with this policy: it makes each test call site warn,
+  and the build treats warnings as errors. Until then, the deprecation of such a member is a
   `<remarks>` text in the XML documentation and an entry under `### Deprecated`. In 2.0 the member
   becomes abstract, or the body stays if a correct default exists.
 - Members that are planned for removal in 2.0:
@@ -140,7 +152,8 @@ A patch release has fixes only. It adds no public API, no schema change and no f
     becomes a member of the implementation only, and `ApplyStoreGrantAsync` is the required member.
   - The paging default body of `IEntitlementStore.FindManualGrantAsync`. The member stays. In 2.0 it
     has no default body, because a read of the full history costs more for each grant.
-  The `[Obsolete]` attributes of these members come in a separate pull request (issue #84). They need changes to many call sites, including the 14 test calls of
+  The `[Obsolete]` attributes of these members come in a separate pull request (issue #84). They
+  need changes to many call sites, including the 6 test calls of the `Guid` overload of
   `RevokeGrantAsync` and the 126 test calls of `UpsertStoreGrantAsync`, and the build treats
   warnings as errors.
 
@@ -159,8 +172,9 @@ names the rule of this ADR that it follows. `CONTRIBUTING.md` links this ADR.
 
 ## Consequences
 
-- A host on 1.x updates a minor or patch version with no source change. It applies the additive
-  migration that the CHANGELOG names.
+- A host on 1.x updates a minor or patch version with no source change in the normal case. It
+  applies each host step that the CHANGELOG names, such as an additive migration, a `BEGIN IMMEDIATE`
+  transaction on SQLite or a `default` branch.
 - A new store member needs a default body or an optional interface, so some code has one more
   run-time check.
 - Breaking changes collect for 2.0.0. `[Obsolete]`, `CHANGELOG.md` and this ADR track them.
