@@ -75,7 +75,10 @@ public abstract class SubscriptionHistorySuite(EntitlementsDatabase db)
         var store = db.CreateStore(context);
 
         // A grant stored before the history, by the plain upsert: a stale apply must not leave a chain row behind.
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(5) });
+#pragma warning restore CS0618
         Assert.Equal(StoreGrantWriteResult.Stale, await store.ApplyStoreGrantAsync(TestData.Subscription()));
 
         Assert.Equal(0, await EntitlementsDatabase.CountAsync(context, "sb_subscription_chains", Schema));

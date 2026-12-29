@@ -25,7 +25,7 @@ public class AddEntitlementsTests
         var service = scope.ServiceProvider.GetRequiredService<IEntitlementService>();
         var store = provider.GetRequiredService<IEntitlementStore>();
         var catalogStore = provider.GetRequiredService<IEntitlementCatalogStore>();
-        await store.UpsertStoreGrantAsync(TestData.Subscription() with { ExpiresAt = DateTimeOffset.UtcNow.AddDays(1) });
+        await store.ApplyStoreGrantAsync(TestData.Subscription() with { ExpiresAt = DateTimeOffset.UtcNow.AddDays(1) });
 
         Assert.True(await service.HasFeatureAsync(TestData.Alice, "no_ads"));
         Assert.IsType<InMemoryEntitlementStore>(store);

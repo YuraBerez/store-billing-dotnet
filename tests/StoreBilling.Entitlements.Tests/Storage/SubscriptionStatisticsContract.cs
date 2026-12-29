@@ -191,11 +191,20 @@ public abstract class SubscriptionStatisticsContract
     public async Task A_legacy_chain_is_in_the_denominator_only_when_its_head_grant_gives_access_and_is_never_a_start()
     {
         var store = await CreateStoreAsync();
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Grant("l1", "alice", D(-5), D(-10), D(30)));
+#pragma warning restore CS0618
         await store.ApplyStoreGrantAsync(Grant("l1", "alice", D(-4), D(-10), D(30), auto: false));
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Grant("l2", "bob", D(-5), D(-10), D(-1)) with { SubscriptionStatus = SubscriptionStatus.Expired });
+#pragma warning restore CS0618
         await store.ApplyStoreGrantAsync(Grant("l2", "bob", D(-4), D(-10), D(-1)) with { SubscriptionStatus = SubscriptionStatus.Expired });
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Grant("l3", "carol", D(-5), D(-10), D(-1)) with { SubscriptionStatus = SubscriptionStatus.Revoked });
+#pragma warning restore CS0618
         await store.ApplyStoreGrantAsync(Grant("l3", "carol", D(-4), D(-10), D(-1)) with { SubscriptionStatus = SubscriptionStatus.Revoked });
 
         var s = await Q(store).GetPeriodStatisticsAsync(Period(D(0), D(10), D(10)));
@@ -212,11 +221,17 @@ public abstract class SubscriptionStatisticsContract
     {
         var store = await CreateStoreAsync();
         // Stored before the history, then expires at D5: the head grant no longer gives access, but the loss proves access at D0.
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Grant("l1", "alice", D(-5), D(-10), D(5)));
+#pragma warning restore CS0618
         await store.ApplyStoreGrantAsync(Grant("l1", "alice", D(-4), D(-10), D(5), auto: false));
         await store.ApplyStoreGrantAsync(Grant("l1", "alice", D(5).AddHours(1), D(-10), D(5), auto: false) with { SubscriptionStatus = SubscriptionStatus.Expired });
         // Goes on hold at D7 (billing retry).
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Grant("l2", "bob", D(-5), D(-10), D(7)));
+#pragma warning restore CS0618
         await store.ApplyStoreGrantAsync(Grant("l2", "bob", D(7).AddHours(1), D(-10), D(7)) with { SubscriptionStatus = SubscriptionStatus.OnHold });
 
         var s = await Q(store).GetPeriodStatisticsAsync(Period(D(0), D(10), D(10)));
@@ -235,10 +250,16 @@ public abstract class SubscriptionStatisticsContract
     {
         var store = await CreateStoreAsync();
         // Stored as active, but its period ended at D-3; the snapshot that says so comes inside the interval.
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Grant("l1", "alice", D(-5), D(-40), D(-3)));
+#pragma warning restore CS0618
         await store.ApplyStoreGrantAsync(Grant("l1", "alice", D(2), D(-40), D(-3)) with { SubscriptionStatus = SubscriptionStatus.Expired });
         // Stored as expired, and expired again.
+        // The deprecated Upsert writes a grant with no chain: a legacy fixture (ADR-0012).
+#pragma warning disable CS0618
         await store.UpsertStoreGrantAsync(Grant("l2", "bob", D(-5), D(-40), D(-10)) with { SubscriptionStatus = SubscriptionStatus.Expired });
+#pragma warning restore CS0618
         await store.ApplyStoreGrantAsync(Grant("l2", "bob", D(2), D(-40), D(-10)) with { SubscriptionStatus = SubscriptionStatus.Expired });
 
         var s = await Q(store).GetPeriodStatisticsAsync(Period(D(0), D(10), D(10)));

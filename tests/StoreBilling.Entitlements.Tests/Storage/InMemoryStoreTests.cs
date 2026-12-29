@@ -9,7 +9,7 @@ public class InMemoryEntitlementStoreTests : EntitlementStoreContract
     {
         var store = new InMemoryEntitlementStore();
         var items = new List<LineItem> { new() { ProductId = "premium_monthly" } };
-        await store.UpsertStoreGrantAsync(Fakes.TestData.Subscription() with { Items = items });
+        await store.ApplyStoreGrantAsync(Fakes.TestData.Subscription() with { Items = items });
 
         items.Add(new LineItem { ProductId = "premium_yearly" });
 

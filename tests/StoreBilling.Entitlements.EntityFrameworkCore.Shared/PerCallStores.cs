@@ -22,8 +22,10 @@ internal sealed class PerCallEntitlementStore<TContext>(TestDatabase<TContext> d
     public Task<StoreGrant?> FindStoreGrantAsync(Store store, string storeKey, CancellationToken ct = default) =>
         RunAsync(s => s.FindStoreGrantAsync(store, storeKey, ct));
 
+#pragma warning disable CS0618 // Forwards the deprecated member (ADR-0012).
     public Task<StoreGrantWriteResult> UpsertStoreGrantAsync(StoreGrant grant, CancellationToken ct = default) =>
         RunAsync(s => s.UpsertStoreGrantAsync(grant, ct));
+#pragma warning restore CS0618
 
     public Task MarkSupersededAsync(Store store, string oldStoreKey, string newStoreKey, CancellationToken ct = default) =>
         RunAsync(async s => { await s.MarkSupersededAsync(store, oldStoreKey, newStoreKey, ct); return true; });

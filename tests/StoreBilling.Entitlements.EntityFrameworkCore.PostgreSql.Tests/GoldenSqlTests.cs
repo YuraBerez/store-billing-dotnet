@@ -33,7 +33,7 @@ public class GoldenSqlTests(PostgresFixture db)
         await using var context = new TestDbContext(options);
         var store = new PostgreSqlEntitlementStore(context);
 
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
         await store.ApplyStoreGrantAsync(TestData.Subscription("1000000000000002") with { AutoRenews = true });
         await store.AddManualGrantAsync(TestData.Manual());
         await store.DeleteSubjectAsync(TestData.Bob);

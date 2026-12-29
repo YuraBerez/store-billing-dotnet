@@ -104,6 +104,7 @@ public interface IEntitlementService
     /// <param name="reason">Why, at most <see cref="ManualGrantRequest.MaxReasonLength"/> characters.</param>
     /// <param name="ct">Cancels the write.</param>
     /// <returns><see langword="false"/> when the grant is not stored or is already revoked.</returns>
+    [Obsolete("Use RevokeGrantAsync(EntitlementSubject, Guid, string, string?, CancellationToken), which checks the owner of the grant. Removed in 2.0.")]
     Task<bool> RevokeGrantAsync(Guid grantId, string revokedBy, string? reason = null, CancellationToken ct = default);
 
     /// <summary>

@@ -51,12 +51,12 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
         var longest = new EntitlementSubject(new string('t', 64), new string('s', 768));
         var key = new string('k', 800);
 
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription(key) with { Subject = longest }));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription(key) with { Subject = longest }));
         await store.AddManualGrantAsync(TestData.Manual() with { Subject = longest });
         Assert.Equal(key, (await store.FindStoreGrantAsync(Store.AppStore, key))!.StoreKey);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => store.UpsertStoreGrantAsync(TestData.Subscription(key + "k")));
-        await Assert.ThrowsAsync<ArgumentException>(() => store.UpsertStoreGrantAsync(TestData.Subscription() with { Subject = new EntitlementSubject(new string('t', 65), "a") }));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ApplyStoreGrantAsync(TestData.Subscription(key + "k")));
+        await Assert.ThrowsAsync<ArgumentException>(() => store.ApplyStoreGrantAsync(TestData.Subscription() with { Subject = new EntitlementSubject(new string('t', 65), "a") }));
         await Assert.ThrowsAsync<ArgumentException>(() => store.AddManualGrantAsync(TestData.Manual() with { Subject = new EntitlementSubject("user", new string('s', 769)) }));
         Assert.Equal(1, await EntitlementsDatabase.CountAsync(context, "sb_store_grants"));
     }
@@ -69,7 +69,7 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
         var results = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => Task.Run(async () =>
         {
             await using var context = database.CreateContext();
-            return await db.CreateStore(context).UpsertStoreGrantAsync(TestData.Subscription());
+            return await db.CreateStore(context).ApplyStoreGrantAsync(TestData.Subscription());
         })));
 
         Assert.Equal(1, results.Count(r => r == StoreGrantWriteResult.Inserted));
@@ -83,7 +83,7 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
         await using var context = database.CreateContext();
         var store = db.CreateStore(context);
 
-        Assert.Equal(StoreGrantWriteResult.Inserted, await store.UpsertStoreGrantAsync(TestData.Subscription()));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await store.ApplyStoreGrantAsync(TestData.Subscription()));
         await store.AddManualGrantAsync(TestData.Manual());
         await store.DeleteSubjectAsync(TestData.Alice);
 
@@ -99,13 +99,13 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
         var store = db.CreateStore(context);
         var grant = TestData.Manual();
         await store.AddManualGrantAsync(grant);
-        await store.UpsertStoreGrantAsync(TestData.Subscription());
+        await store.ApplyStoreGrantAsync(TestData.Subscription());
         await using var transaction = await context.Database.BeginTransactionAsync();
         await context.Database.ExecuteSqlRawAsync("SET XACT_ABORT ON");
 
         await Assert.ThrowsAsync<ArgumentException>(() => store.AddManualGrantAsync(grant));
-        Assert.Equal(StoreGrantWriteResult.Stale, await store.UpsertStoreGrantAsync(TestData.Subscription()));
-        Assert.Equal(StoreGrantWriteResult.Updated, await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(1) }));
+        Assert.Equal(StoreGrantWriteResult.Stale, await store.ApplyStoreGrantAsync(TestData.Subscription()));
+        Assert.Equal(StoreGrantWriteResult.Updated, await store.ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(1) }));
         await store.AddManualGrantAsync(TestData.Manual());
         await transaction.CommitAsync();
 
@@ -117,7 +117,7 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
     {
         var database = await db.CreateDatabaseAsync();
         await using var context = database.CreateContext();
-        await db.CreateStore(context).UpsertStoreGrantAsync(TestData.Subscription("key"));
+        await db.CreateStore(context).ApplyStoreGrantAsync(TestData.Subscription("key"));
 
         // The database rule that the store guards against: SQL Server ignores trailing spaces in "=".
         var matches = (await context.Database.SqlQueryRaw<int>("SELECT CASE WHEN N'key' = N'key ' COLLATE Latin1_General_100_BIN2 THEN 1 ELSE 0 END AS [Value]").ToListAsync())[0];
@@ -150,7 +150,7 @@ public class SqlServerModelAndBatchTests(SqlServerFixture db)
                 }
                 else
                 {
-                    await store.UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddSeconds(i) });
+                    await store.ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddSeconds(i) });
                 }
             })));
         }

@@ -57,8 +57,8 @@ public class SqliteModelAndLockTests(SqliteFixture db)
         var old = new DateTimeOffset(1950, 6, 1, 12, 0, 0, TimeSpan.FromHours(2)).AddTicks(15);
         var far = new DateTimeOffset(9000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-        await store.UpsertStoreGrantAsync(TestData.Subscription("old") with { ObservedAt = old, ExpiresAt = far });
-        await store.UpsertStoreGrantAsync(TestData.Subscription("new") with { ObservedAt = TestData.T0, ExpiresAt = old });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("old") with { ObservedAt = old, ExpiresAt = far });
+        await store.ApplyStoreGrantAsync(TestData.Subscription("new") with { ObservedAt = TestData.T0, ExpiresAt = old });
 
         var page = await store.ListStoreGrantsAsync(TestData.Alice, 0, 10);
         var active = await store.ListActiveGrantsAsync(TestData.Alice, TestData.T0);
@@ -76,7 +76,7 @@ public class SqliteModelAndLockTests(SqliteFixture db)
         await using var first = database.CreateContext();
         await using var second = database.CreateContext();
         await using var firstTransaction = await first.Database.BeginTransactionAsync();
-        Assert.Equal(StoreGrantWriteResult.Inserted, await db.CreateStore(first).UpsertStoreGrantAsync(TestData.Subscription()));
+        Assert.Equal(StoreGrantWriteResult.Inserted, await db.CreateStore(first).ApplyStoreGrantAsync(TestData.Subscription()));
 
         // Microsoft.Data.Sqlite starts a transaction with BEGIN IMMEDIATE: the second one waits for the
         // write lock. Its async methods block the thread, so the wait runs on another thread.
@@ -85,7 +85,7 @@ public class SqliteModelAndLockTests(SqliteFixture db)
         Assert.False(secondTransaction.IsCompleted);
         await firstTransaction.CommitAsync();
         await using var started = await secondTransaction;
-        var raced = await db.CreateStore(second).UpsertStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(1) });
+        var raced = await db.CreateStore(second).ApplyStoreGrantAsync(TestData.Subscription() with { ObservedAt = TestData.T0.AddMinutes(1) });
         await started.CommitAsync();
 
         Assert.Equal(StoreGrantWriteResult.Updated, raced);
@@ -98,7 +98,7 @@ public class SqliteModelAndLockTests(SqliteFixture db)
         var shortTimeout = new SqliteConnectionStringBuilder(database.ConnectionString) { DefaultTimeout = 1 }.ConnectionString;
         await using var holder = database.CreateContext();
         await using var transaction = await holder.Database.BeginTransactionAsync();
-        await db.CreateStore(holder).UpsertStoreGrantAsync(TestData.Subscription());
+        await db.CreateStore(holder).ApplyStoreGrantAsync(TestData.Subscription());
         await using var waiting = new TestDbContext(new DbContextOptionsBuilder<TestDbContext>().UseSqlite(shortTimeout).Options);
 
         var error = await Assert.ThrowsAsync<SqliteException>(() => db.CreateStore(waiting).AddManualGrantAsync(TestData.Manual()));
