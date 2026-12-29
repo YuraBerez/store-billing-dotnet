@@ -6,7 +6,10 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Package validation now compares every package, `StoreBilling.Paddle` too, with the 1.2.0 release. The
+  Paddle API lines moved to `PublicAPI.Shipped.txt`. A local pack without `-p:Version` now uses the baseline version.
 
 ## [1.2.0] - 2026-12-24
 
